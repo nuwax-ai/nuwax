@@ -1,5 +1,4 @@
 import SvgIcon from '@/components/base/SvgIcon';
-import { ICON_DEFAULT } from '@/constants/fileTreeImages.constants';
 import { FileNode } from '@/types/interfaces/appDev';
 import { getFileIcon } from '@/utils/fileTree';
 import type { InputRef } from 'antd';
@@ -130,9 +129,7 @@ const AppDevFileTree: React.FC<AppDevFileTreeProps> = ({
             style={{ marginLeft: level * 8 }}
           >
             <div
-              className={`${styles.folderHeader} ${
-                isRenaming ? styles.renameMode : ''
-              }`}
+              className={styles.folderHeader}
               onClick={() => !isRenaming && onToggleFolder(node.id)}
               onContextMenu={(e) => onContextMenu(e, node)}
             >
@@ -173,7 +170,7 @@ const AppDevFileTree: React.FC<AppDevFileTreeProps> = ({
             key={nodeKey}
             className={`${styles.fileItem} ${
               isSelected ? styles.activeFile : ''
-            } ${isRenaming ? styles.renameMode : ''}`}
+            }`}
             onClick={() => {
               // 跳过以"."为前缀的隐藏文件和重命名模式
               if (node.name.startsWith('.') || isRenaming) {
@@ -190,12 +187,10 @@ const AppDevFileTree: React.FC<AppDevFileTreeProps> = ({
             onContextMenu={(e) => onContextMenu(e, node)}
             style={{ marginLeft: level * 8 }}
           >
-            {node.name.startsWith('.') ? (
-              <ICON_DEFAULT />
-            ) : (
-              getFileIcon(node.name)
-            )}
+            {/* 文件图标 */}
+            {getFileIcon(node.name)}
 
+            {/* 重命名输入框 */}
             {isRenaming ? (
               <Input
                 ref={renameInputRef}
@@ -207,6 +202,7 @@ const AppDevFileTree: React.FC<AppDevFileTreeProps> = ({
                 size="small"
               />
             ) : (
+              // 文件名
               <span
                 className={`${styles.fileName} ${
                   node.name.startsWith('.') ? styles.hiddenFile : ''
