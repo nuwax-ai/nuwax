@@ -23,6 +23,7 @@ export interface FileTreeViewRef {
  * 文件树视图组件属性
  */
 export interface FileTreeViewProps {
+  className?: string;
   // 是否显示视图模式切换按钮
   showViewModeButtons?: boolean;
   // 是否显示文件树展开/折叠按钮
