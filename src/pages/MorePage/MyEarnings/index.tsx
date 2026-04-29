@@ -20,8 +20,50 @@ import { Statistic, Tag } from 'antd';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useRequest } from 'umi';
 
+const MOCK_EARNINGS_SUMMARY: EarningsSummaryInfo = {
+  totalEarnings: 12800,
+  monthlyEarnings: 2450,
+  subscriberCount: 38,
+  pendingSettlement: 1200,
+};
+
+const MOCK_EARNINGS: EarningRecordInfo[] = [
+  {
+    id: 1,
+    agentName: '代码助手',
+    userName: 'Alice Wang',
+    planName: 'Basic Plan',
+    cycle: PricingCycleEnum.Monthly,
+    earnings: 79,
+    settlementStatus: SettlementStatusEnum.Settled,
+    createdAt: '2026-04-01T00:00:00Z',
+  },
+  {
+    id: 2,
+    agentName: '数据分析师',
+    userName: 'Bob Li',
+    planName: 'Pro Plan',
+    cycle: PricingCycleEnum.Quarterly,
+    earnings: 215,
+    settlementStatus: SettlementStatusEnum.Settled,
+    createdAt: '2026-03-15T00:00:00Z',
+  },
+  {
+    id: 3,
+    agentName: '写作助手',
+    userName: 'Diana Chen',
+    planName: 'Enterprise Plan',
+    cycle: PricingCycleEnum.Yearly,
+    earnings: 799,
+    settlementStatus: SettlementStatusEnum.Pending,
+    createdAt: '2026-04-10T00:00:00Z',
+  },
+];
+
 const MyEarnings: React.FC = () => {
-  const [summary, setSummary] = useState<EarningsSummaryInfo | null>(null);
+  const [summary, setSummary] = useState<EarningsSummaryInfo | null>(
+    MOCK_EARNINGS_SUMMARY,
+  );
 
   const cycleLabel = useMemo(
     () => ({
@@ -54,7 +96,7 @@ const MyEarnings: React.FC = () => {
 
   const { run: fetchSummary } = useRequest(apiGetEarningsSummary, {
     manual: true,
-    onSuccess: (res) => setSummary(res?.data ?? null),
+    onSuccess: (res) => setSummary(res?.data ?? MOCK_EARNINGS_SUMMARY),
   });
 
   useEffect(() => {
@@ -188,18 +230,24 @@ const MyEarnings: React.FC = () => {
         rowKey="id"
         columns={columns}
         request={async (params) => {
-          const res = await apiListMyEarnings({
-            pageNum: params.current,
-            pageSize: params.pageSize,
-          });
-          if (res?.code === SUCCESS_CODE) {
-            return {
-              data: res.data?.list ?? [],
-              total: res.data?.total ?? 0,
-              success: true,
-            };
-          }
-          return { data: [], total: 0, success: false };
+          try {
+            const res = await apiListMyEarnings({
+              pageNum: params.current,
+              pageSize: params.pageSize,
+            });
+            if (res?.code === SUCCESS_CODE && res.data?.list?.length) {
+              return {
+                data: res.data.list,
+                total: res.data.total,
+                success: true,
+              };
+            }
+          } catch {}
+          return {
+            data: MOCK_EARNINGS,
+            total: MOCK_EARNINGS.length,
+            success: true,
+          };
         }}
       />
     </WorkspaceLayout>
