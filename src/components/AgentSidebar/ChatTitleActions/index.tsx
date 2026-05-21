@@ -63,7 +63,7 @@ const ChatTitleActions: React.FC<ChatTitleActionsProps> = ({
           }
         })
         .catch(() => {
-          message.error(dict('PC.Components.ChatTitleActions.uncollectFailed'));
+          // message.error(dict('PC.Components.ChatTitleActions.uncollectFailed'));
         });
     } else {
       // 添加收藏
@@ -76,7 +76,7 @@ const ChatTitleActions: React.FC<ChatTitleActionsProps> = ({
           }
         })
         .catch(() => {
-          message.error(dict('PC.Components.ChatTitleActions.collectFailed'));
+          // message.error(dict('PC.Components.ChatTitleActions.collectFailed'));
         });
     }
   }, [agentInfo?.statistics?.targetId, isCollected]);
