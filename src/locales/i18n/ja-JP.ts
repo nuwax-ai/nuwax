@@ -6531,6 +6531,7 @@ export const JA_JP: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '接続状態',
   'PC.Pages.ConnectorManage.columnModified': '更新日時',
   'PC.Pages.ConnectorManage.actionView': '表示',
+  'PC.Pages.ConnectorManage.actionTools': 'ツール',
   'PC.Pages.ConnectorManage.statusEnabled': '有効',
   'PC.Pages.ConnectorManage.statusDisabled': '無効',
   'PC.Pages.ConnectorManage.authNoAuth': '認証不要',

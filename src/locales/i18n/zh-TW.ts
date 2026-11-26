@@ -6531,6 +6531,7 @@ export const ZH_TW: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '連線狀態',
   'PC.Pages.ConnectorManage.columnModified': '更新時間',
   'PC.Pages.ConnectorManage.actionView': '檢視',
+  'PC.Pages.ConnectorManage.actionTools': '工具',
   'PC.Pages.ConnectorManage.statusEnabled': '啟用',
   'PC.Pages.ConnectorManage.statusDisabled': '停用',
   'PC.Pages.ConnectorManage.authNoAuth': '免鑑權',
