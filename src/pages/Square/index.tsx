@@ -10,7 +10,7 @@ import { TENANT_CONFIG_INFO } from '@/constants/home.constants';
 import useAgentPaymentIntercept from '@/hooks/useAgentPaymentIntercept';
 import useSpaceSquare from '@/hooks/useSpaceSquare';
 import useSubscription from '@/hooks/useSubscription';
-import { isAppTabLimitReached } from '@/models/openedAppTabs';
+import { getAppTabNavPath, isAppTabLimitReached } from '@/models/openedAppTabs';
 import { dict } from '@/services/i18nRuntime';
 import {
   apiPublishedAgentList,
@@ -251,13 +251,12 @@ const Square: React.FC = () => {
 
   /**
    * 网页应用（Agent + PageApp）点击与女娲应用页一致：
-   * 标签满 5 个只提示；不上报最近使用；登记多开标签后打开智能体页。
+   * 标签满 5 个时提示并拦截打开；不上报最近使用；登记多开标签后打开智能体页。
    */
   const handlePageAppClick = (app: SquarePublishedItemInfo) => {
     const routePath = `/agent/${app.targetId}`;
     if (isAppTabLimitReached(openedAppTabs, routePath)) {
-      // message.warning(dict('PC.Pages.NuwaApps.appTabLimitReached'));
-      history.push(routePath);
+      message.warning(dict('PC.Pages.NuwaApps.appTabLimitReached'));
       return;
     }
     openApp({
@@ -650,8 +649,30 @@ const Square: React.FC = () => {
                         item.targetType === AgentComponentTypeEnum.UserApp ||
                         item.targetType === AgentComponentTypeEnum.ThirdApp
                       ) {
+                        const routePath = `/user-app/${item.targetId}`;
+                        // 三方应用主页地址:有值时随标签保存并附 query 跳转
+                        const homepageUrl =
+                          item.targetType === AgentComponentTypeEnum.ThirdApp
+                            ? item.homepageUrl?.trim() || undefined
+                            : undefined;
+                        // 与女娲应用页一致:标签满 5 个时提示并拦截打开
+                        if (isAppTabLimitReached(openedAppTabs, routePath)) {
+                          message.warning(
+                            dict('PC.Pages.NuwaApps.appTabLimitReached'),
+                          );
+                          return;
+                        }
                         runRecentlyUsedAdd(item);
-                        history.push(`/user-app/${item.targetId}`);
+                        openApp({
+                          targetId: item.targetId,
+                          name: item.name,
+                          icon: item.icon,
+                          routePath,
+                          homepageUrl,
+                        });
+                        history.push(
+                          getAppTabNavPath({ routePath, homepageUrl }),
+                        );
                         return;
                       }
 
