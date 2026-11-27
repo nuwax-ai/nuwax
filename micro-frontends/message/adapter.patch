@@ -104,32 +104,15 @@ diff --git a/nuwax-im-web/src/api/upload.ts b/nuwax-im-web/src/api/upload.ts
 index 627f6ccd..4e3e344e 100644
 --- a/nuwax-im-web/src/api/upload.ts
 +++ b/nuwax-im-web/src/api/upload.ts
-@@ -36,21 +36,12 @@
+@@ -36,6 +36,7 @@
   * <p>★绝不 {@code console.log} 文件内容 / URL 查询串 / 凭据（DEV-88 同源纪律）。
   */
  import { dispatchAuthExpired } from '../lib/authEvents';
--import { makeStallGuard, type StallReason } from '../lib/uploadStall';
-+import { makeStallGuard } from '../lib/uploadStall';
++import { getMessageRequestGeneration, isMessageRequestCurrent } from '../hostRuntime';
+ import { makeStallGuard, type StallReason } from '../lib/uploadStall';
  import { ApiError, tokenStore } from './client';
  import { parseServerJson } from './json';
- import type { ReqResult } from './types';
--import {
--  UPLOAD_FIELD_NAME,
--  extractUploadUrl,
--  describeEnvelope,
--  formatSize,
--  // ★鉴权判定住在零依赖侧（uploadUrl.ts），那里有它的单测 ——
--  //   本文件 import 了 authMode.ts（读 import.meta.env），裸 Node 加载不动，
--  //   判定逻辑留在这里就等于"测不到"。见 uploadUrl.test.ts 的文件头。
--  isAuthFailure,
--  type UploadResult,
--} from './uploadUrl';
-+import { UPLOAD_FIELD_NAME, extractUploadUrl, describeEnvelope, formatSize } from './uploadUrl';
-+import { getMessageRequestGeneration, isMessageRequestCurrent } from '../hostRuntime';
- 
- // ★再导出：调用方统一从 '../api/upload' 取，不必知道纯函数住在哪个文件。
- export { UPLOAD_FIELD_NAME, safeMediaUrl, formatSize, extractUploadUrl } from './uploadUrl';
-@@ -92,12 +83,14 @@ export const UPLOAD_MAX_MB: number = (() => {
+@@ -92,12 +93,14 @@ export const UPLOAD_MAX_MB: number = (() => {
   * 但仍要调：用户可能"mock 构建 → 平台构建"切换过，磁盘上还留着上一版的
   * {@code mock-token-*}，不在此刻清掉它就永远躺在那儿。
   */
@@ -150,7 +133,7 @@ index 627f6ccd..4e3e344e 100644
    return new ApiError('IM_10401', '登录状态已失效，请重新登录后再上传', status);
  }
  
-@@ -278,6 +271,7 @@ export async function uploadFile(
+@@ -278,6 +281,7 @@ export async function uploadFile(
    signal?: AbortSignal,
    onProgress?: UploadProgressHandler,
  ): Promise<UploadResult> {
@@ -158,7 +141,7 @@ index 627f6ccd..4e3e344e 100644
    if (file.size === 0) {
      throw new ApiError('BAD_REQUEST', `「${file.name}」是空文件，没有可上传的内容`);
    }
-@@ -311,7 +305,7 @@ export async function uploadFile(
+@@ -311,7 +315,7 @@ export async function uploadFile(
    );
  
    if (isAuthFailure(resp.status)) {
@@ -167,7 +150,7 @@ index 627f6ccd..4e3e344e 100644
    }
  
    const text = resp.text;
-@@ -329,7 +323,7 @@ export async function uploadFile(
+@@ -329,7 +333,7 @@ export async function uploadFile(
      // ★★未登录（HTTP 200 + 4010）必须<b>先于</b>下面的"原样透出"被拦下，
      //   否则登录态失效被降级成一条普通业务错误（理由见 isAuthFailure）。
      if (isAuthFailure(resp.status, envelope.code)) {
