@@ -4,7 +4,7 @@
   "sourceDir": "submodules/nuwax-im",
   "projectDir": "nuwax-im-web",
   "branch": "feat-video-meeting",
-  "pin": "de92c090261f7f0fd3638c8dd5e3337cc7c29e97",
+  "pin": "b2e7b386dbc954a025428419a65785af9569f0f9",
   "patch": "adapter.patch",
   "overlay": "overlay",
   "entry": "/micro-apps/message/index.html",
