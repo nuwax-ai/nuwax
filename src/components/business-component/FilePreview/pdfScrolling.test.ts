@@ -103,8 +103,10 @@ it('面板宽度变化重建后，按页内相对位置恢复 PDF 阅读位置',
     renderList: vi.fn(),
   };
   improvePdfScrolling(previewer, { top: 2020, pageHeight: 1000 });
+  expect(wrapper.dataset.previewResizeScroll).toBe('pending');
   previewer.renderList();
   nextFrame(0);
+  expect(wrapper.dataset.previewResizeScroll).toBeUndefined();
   expect(wrapper.scrollTop).toBe(1420);
   expect(previewer.pdfDocument.getPage).toHaveBeenCalledWith(3);
 });
