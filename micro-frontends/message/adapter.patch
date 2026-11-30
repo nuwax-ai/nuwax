@@ -1,16 +1,40 @@
 diff --git a/nuwax-im-web/src/App.tsx b/nuwax-im-web/src/App.tsx
-index b4abbcc4..cc78d46a 100644
+index b4abbcc43..79c85563e 100644
 --- a/nuwax-im-web/src/App.tsx
 +++ b/nuwax-im-web/src/App.tsx
-@@ -11,6 +11,7 @@ import MeetingPopout from './components/MeetingPopout';
+@@ -1,4 +1,5 @@
+ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
++import { createPortal } from 'react-dom';
+ import { Alert, App as AntApp } from 'antd';
+ import { PLATFORM_LOGIN_URL, isPlatformMode } from './authMode';
+ import LoginPage from './pages/LoginPage';
+@@ -11,6 +12,7 @@ import MeetingPopout from './components/MeetingPopout';
  import { readAuthExpiredDetail } from './lib/authEvents';
  import { buildLoginUrl, readInviteNo, readReplayToken } from './lib/meetingLink';
  import { useChatStore } from './store/chat';
-+import { getMessageElementById, getMessageInputRoot, getMessagePortalRoot } from './hostRuntime';
++import { getMessageCallRoot, getMessageEntrySearch, getMessageElementById, getMessageInputRoot, getMessagePortalRoot } from './hostRuntime';
  // ★★DEV-389：周期兜底对账的间隔（45s）。★刻意从 lib 取而不是在这里写 45000 ——
  //   那个常量带着"为什么取区间中点而不是 30/60"的理由与单测（见 lib/reconcilePoll.ts）。
  import { RECONCILE_POLL_INTERVAL_MS } from './lib/reconcilePoll';
-@@ -219,13 +220,13 @@ function Shell() {
+@@ -97,7 +99,7 @@ function Shell() {
+    * <p>★未登录 + 有这个参数 ⇒ 走访客入会页（见下面的渲染矩阵）；
+    * 已登录时仍然走原来的 IM 客户端（{@code MeetingPane} 会打开"加入会议"弹窗）。
+    */
+-  const [inviteRoom] = useState(() => readInviteNo(window.location.search));
++  const [inviteRoom] = useState(() => readInviteNo(getMessageEntrySearch()));
+ 
+   /**
+    * ★★回放分享链接里的令牌（{@code ?replay=<token>}）。
+@@ -109,7 +111,7 @@ function Shell() {
+    * {@link ReplayPage}；未登录会被送去平台登录页，并把这个 {@code ?replay=}
+    * 原样当成 {@code redirect} 带上，登完回来才能落回这段回放。
+    */
+-  const [replayToken] = useState(() => readReplayToken(window.location.search));
++  const [replayToken] = useState(() => readReplayToken(getMessageEntrySearch()));
+ 
+   /**
+    * ★★刷新恢复会话 —— 本次接入平台登录态的入口点。
+@@ -219,13 +221,13 @@ function Shell() {
      const opts = { capture: true, passive: true } as const;
      window.addEventListener('focus', onLooking);
      document.addEventListener('visibilitychange', onLooking);
@@ -28,7 +52,7 @@ index b4abbcc4..cc78d46a 100644
      };
    }, []);
  
-@@ -346,7 +347,7 @@ function Shell() {
+@@ -346,7 +348,7 @@ function Shell() {
     * （开发态热更新、或将来某次改动删掉了 HTML 里那段），不该为此抛错。
     */
    useLayoutEffect(() => {
@@ -37,15 +61,37 @@ index b4abbcc4..cc78d46a 100644
    }, []);
  
    /**
-@@ -512,7 +513,7 @@ function Shell() {
+@@ -511,21 +513,17 @@ function Shell() {
+ }
  
  export default function App() {
-   return (
+-  return (
 -    <AntApp>
+-      <Shell />
+-      {/*
+-        ★通话浮层挂在根节点、与登录态无关：它是全局唯一的"电话"，
+-        切会话、切标签都不该让它消失（见 components/CallOverlay.tsx 头注释）。
+-        ★未登录时它恒为 idle，渲染 null，不会挡住登录页。
+-      */}
++  const callRoot = getMessageCallRoot();
++  const callOverlays = (
++    <>
+       <CallOverlay />
+-      {/*
+-        ★★会议邀请的「来电页」（见 components/MeetingInviteOverlay.tsx）：
+-        与通话浮层并列挂在根节点 —— 收到会议邀请时不论用户在哪个会话，都要看得见。
+-        ★它自己管铃声；一旦进了通话/会议会自动收队（不会与通话铃声叠加）。
+-      */}
+       <MeetingInviteOverlay />
++    </>
++  );
++  return (
 +    <AntApp message={{ getContainer: getMessagePortalRoot }} notification={{ getContainer: getMessagePortalRoot }}>
-       <Shell />
++      <Shell />
++      {callRoot ? createPortal(callOverlays, callRoot) : callOverlays}
        {/*
-         ★通话浮层挂在根节点、与登录态无关：它是全局唯一的"电话"，
+         ★★会中面板的"独立窗口"宿主（见 components/MeetingPopout.tsx）：
+         本页这一个只管开/关窗口，窗口里那棵 React 树渲染的是 `<CallOverlay standalone />`。
 diff --git a/nuwax-im-web/src/api/client.ts b/nuwax-im-web/src/api/client.ts
 index 1375c89d..d9fa3a9d 100644
 --- a/nuwax-im-web/src/api/client.ts
