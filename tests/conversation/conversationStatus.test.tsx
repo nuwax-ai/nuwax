@@ -5,7 +5,11 @@ import type { MessageInfo } from '@/types/interfaces/conversationInfo';
 import { act, cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 
-vi.mock('@/components/ChatView/RunOver', () => ({ default: () => null }));
+vi.mock('@/components/ChatView/RunOver', () => ({
+  default: ({ messageInfo }: { messageInfo: MessageInfo }) => (
+    <span data-testid="status" data-status={messageInfo.status} />
+  ),
+}));
 vi.mock('@/services/i18nRuntime', () => ({
   dict: (key: string, value: string) => `${value}（按工具记录估算）`,
 }));
@@ -94,6 +98,30 @@ it('历史缺少有效耗时显示短横线，有最终结果时优先使用最�
     />,
   );
   expect(screen.getByText('00:10')).toBeInTheDocument();
+});
+
+it('不足一秒的工具时间窗不能显示为整轮耗时 00:00', () => {
+  const user = message('user', AssistantRoleEnum.USER);
+  const assistant = message('assistant', AssistantRoleEnum.ASSISTANT, {
+    text: historyTag('fast-tool'),
+    componentExecutedList: [historyTool('fast-tool', 10000, 10003)],
+  });
+  render(<ConversationStatus messageList={[user, assistant]} />);
+  expect(screen.getByText('—')).toBeInTheDocument();
+  expect(screen.queryByText('00:00（按工具记录估算）')).toBeNull();
+});
+
+it('历史消息包含精确的取消异常时只修正展示状态', () => {
+  const assistant = message('assistant', AssistantRoleEnum.ASSISTANT, {
+    text: 'java.util.concurrent.CancellationException',
+    finished: true,
+  });
+  render(<ConversationStatus messageList={[assistant]} />);
+  expect(screen.getByTestId('status')).toHaveAttribute(
+    'data-status',
+    'stopped',
+  );
+  expect(assistant.status).toBeUndefined();
 });
 
 it('从历史快照的毫秒时间戳恢复本轮计时', () => {
