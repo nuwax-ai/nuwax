@@ -1,5 +1,5 @@
 diff --git a/nuwax-im-web/src/App.tsx b/nuwax-im-web/src/App.tsx
-index b4abbcc..cc78d46 100644
+index b4abbcc4..cc78d46a 100644
 --- a/nuwax-im-web/src/App.tsx
 +++ b/nuwax-im-web/src/App.tsx
 @@ -11,6 +11,7 @@ import MeetingPopout from './components/MeetingPopout';
@@ -47,7 +47,7 @@ index b4abbcc..cc78d46 100644
        {/*
          ★通话浮层挂在根节点、与登录态无关：它是全局唯一的"电话"，
 diff --git a/nuwax-im-web/src/api/client.ts b/nuwax-im-web/src/api/client.ts
-index 1375c89..d9fa3a9 100644
+index 1375c89d..d9fa3a9d 100644
 --- a/nuwax-im-web/src/api/client.ts
 +++ b/nuwax-im-web/src/api/client.ts
 @@ -32,6 +32,7 @@
@@ -77,7 +77,7 @@ index 1375c89..d9fa3a9 100644
      }
 diff --git a/nuwax-im-web/src/api/conversationTasks.ts b/nuwax-im-web/src/api/conversationTasks.ts
 new file mode 100644
-index 0000000..afbb51f
+index 00000000..afbb51fa
 --- /dev/null
 +++ b/nuwax-im-web/src/api/conversationTasks.ts
 @@ -0,0 +1,19 @@
@@ -101,7 +101,7 @@ index 0000000..afbb51f
 +  },
 +};
 diff --git a/nuwax-im-web/src/api/upload.ts b/nuwax-im-web/src/api/upload.ts
-index 4babfea..bf2ce1a 100644
+index 627f6ccd..4e3e344e 100644
 --- a/nuwax-im-web/src/api/upload.ts
 +++ b/nuwax-im-web/src/api/upload.ts
 @@ -36,6 +36,7 @@
@@ -109,10 +109,10 @@ index 4babfea..bf2ce1a 100644
   */
  import { dispatchAuthExpired } from '../lib/authEvents';
 +import { getMessageRequestGeneration, isMessageRequestCurrent } from '../hostRuntime';
+ import { makeStallGuard, type StallReason } from '../lib/uploadStall';
  import { ApiError, tokenStore } from './client';
  import { parseServerJson } from './json';
- import type { ReqResult } from './types';
-@@ -91,12 +92,14 @@ export const UPLOAD_MAX_MB: number = (() => {
+@@ -92,12 +93,14 @@ export const UPLOAD_MAX_MB: number = (() => {
   * 但仍要调：用户可能"mock 构建 → 平台构建"切换过，磁盘上还留着上一版的
   * {@code mock-token-*}，不在此刻清掉它就永远躺在那儿。
   */
@@ -133,7 +133,7 @@ index 4babfea..bf2ce1a 100644
    return new ApiError('IM_10401', '登录状态已失效，请重新登录后再上传', status);
  }
  
-@@ -204,6 +207,7 @@ export async function uploadFile(
+@@ -278,6 +281,7 @@ export async function uploadFile(
    signal?: AbortSignal,
    onProgress?: UploadProgressHandler,
  ): Promise<UploadResult> {
@@ -141,7 +141,7 @@ index 4babfea..bf2ce1a 100644
    if (file.size === 0) {
      throw new ApiError('BAD_REQUEST', `「${file.name}」是空文件，没有可上传的内容`);
    }
-@@ -237,7 +241,7 @@ export async function uploadFile(
+@@ -311,7 +315,7 @@ export async function uploadFile(
    );
  
    if (isAuthFailure(resp.status)) {
@@ -150,7 +150,7 @@ index 4babfea..bf2ce1a 100644
    }
  
    const text = resp.text;
-@@ -255,7 +259,7 @@ export async function uploadFile(
+@@ -329,7 +333,7 @@ export async function uploadFile(
      // ★★未登录（HTTP 200 + 4010）必须<b>先于</b>下面的"原样透出"被拦下，
      //   否则登录态失效被降级成一条普通业务错误（理由见 isAuthFailure）。
      if (isAuthFailure(resp.status, envelope.code)) {
@@ -161,7 +161,7 @@ index 4babfea..bf2ce1a 100644
      //   翻译成 IM 的码会让"平台到底怎么说的"这条最重要的线索消失。
 diff --git a/nuwax-im-web/src/components/ChatTasksPanel.css b/nuwax-im-web/src/components/ChatTasksPanel.css
 new file mode 100644
-index 0000000..dd8d255
+index 00000000..dd8d255c
 --- /dev/null
 +++ b/nuwax-im-web/src/components/ChatTasksPanel.css
 @@ -0,0 +1,92 @@
@@ -259,7 +259,7 @@ index 0000000..dd8d255
 +}
 diff --git a/nuwax-im-web/src/components/ChatTasksPanel.tsx b/nuwax-im-web/src/components/ChatTasksPanel.tsx
 new file mode 100644
-index 0000000..36ba2ec
+index 00000000..36ba2ec7
 --- /dev/null
 +++ b/nuwax-im-web/src/components/ChatTasksPanel.tsx
 @@ -0,0 +1,453 @@
@@ -717,7 +717,7 @@ index 0000000..36ba2ec
 +  );
 +}
 diff --git a/nuwax-im-web/src/components/ChatWindow.tsx b/nuwax-im-web/src/components/ChatWindow.tsx
-index baab281..fe07998 100644
+index baab2810..fe07998a 100644
 --- a/nuwax-im-web/src/components/ChatWindow.tsx
 +++ b/nuwax-im-web/src/components/ChatWindow.tsx
 @@ -1,4 +1,5 @@
@@ -869,7 +869,7 @@ index baab281..fe07998 100644
        {/* ★★DEV-256：顶栏右侧那个「添加群员」图标打开的弹窗。
            ★与「成员」面板里那个图标用的是**同一个组件** —— 两个入口一份实现。
 diff --git a/nuwax-im-web/src/components/ManageTabsModal.tsx b/nuwax-im-web/src/components/ManageTabsModal.tsx
-index ebcfad1..8c213e7 100644
+index ebcfad1d..8c213e74 100644
 --- a/nuwax-im-web/src/components/ManageTabsModal.tsx
 +++ b/nuwax-im-web/src/components/ManageTabsModal.tsx
 @@ -56,6 +56,7 @@ export default function ManageTabsModal({
@@ -892,10 +892,10 @@ index ebcfad1..8c213e7 100644
    //   它们必须在下一次 onChange 时被**原样补回**偏好里 —— 理由见下面那段（实测得来）。
    const listableKeys = new Set(listable.map((t) => t.key));
 diff --git a/nuwax-im-web/src/components/MessageBubble.tsx b/nuwax-im-web/src/components/MessageBubble.tsx
-index 784376c..3d8f110 100644
+index 5d7771ba..a8e37900 100644
 --- a/nuwax-im-web/src/components/MessageBubble.tsx
 +++ b/nuwax-im-web/src/components/MessageBubble.tsx
-@@ -1783,7 +1783,7 @@ function MessageBubble({
+@@ -1806,7 +1806,7 @@ function MessageBubble({
    const viewerIsManager = useChatStore((s) => isOwnerOrManager(s.convs.find((c) => String(c.convId) === String(m.convId)), s.userId));
    const [editing, setEditing] = useState(false);
    const [editText, setEditText] = useState('');
@@ -904,7 +904,7 @@ index 784376c..3d8f110 100644
    const self = m.senderId != null && userId != null && String(m.senderId) === String(userId);
    // ★NW-260：自己 → 当前登录用户头像优先，快照兜底；别人 → 服务端下发值（原有口径）。
    const shownAvatar = self ? (myAvatar || m.senderAvatar) : m.senderAvatar;
-@@ -2441,7 +2441,7 @@ function MessageBubble({
+@@ -2464,7 +2464,7 @@ function MessageBubble({
  
    const doRevoke = () => {
      if (activeConvId == null) return;
@@ -913,7 +913,7 @@ index 784376c..3d8f110 100644
        title: '撤回这条消息？',
        // ★业务失败（如 IM_20001 超撤回时限）必须 toast 出来 ——
        //   静默失败的表现是「弹窗关了但消息还在」，用户会反复重试（S8 E2E 实测教训）
-@@ -2459,7 +2459,7 @@ function MessageBubble({
+@@ -2482,7 +2482,7 @@ function MessageBubble({
     */
    const doDeleteMe = () => {
      if (activeConvId == null) return;
@@ -922,7 +922,7 @@ index 784376c..3d8f110 100644
        title: '删除这条消息？',
        content: '仅从你自己的聊天记录中删除，对方的记录不受影响。',
        okText: '删除',
-@@ -2478,7 +2478,7 @@ function MessageBubble({
+@@ -2501,7 +2501,7 @@ function MessageBubble({
     */
    const doDeleteAll = () => {
      if (activeConvId == null) return;
@@ -932,7 +932,7 @@ index 784376c..3d8f110 100644
        content: '将从所有群成员的聊天记录中删除，各端会看到「消息已被管理员删除」占位，不可恢复。',
        okText: '删除',
 diff --git a/nuwax-im-web/src/components/TabIcon.tsx b/nuwax-im-web/src/components/TabIcon.tsx
-index 46598dc..dd10e35 100644
+index 46598dc3..dd10e355 100644
 --- a/nuwax-im-web/src/components/TabIcon.tsx
 +++ b/nuwax-im-web/src/components/TabIcon.tsx
 @@ -37,6 +37,7 @@ import type { ReactElement } from 'react';
@@ -953,7 +953,7 @@ index 46598dc..dd10e35 100644
  /**
 diff --git a/nuwax-im-web/src/dev/conversationTasksMock.ts b/nuwax-im-web/src/dev/conversationTasksMock.ts
 new file mode 100644
-index 0000000..f3365d9
+index 00000000..f3365d9b
 --- /dev/null
 +++ b/nuwax-im-web/src/dev/conversationTasksMock.ts
 @@ -0,0 +1,254 @@
@@ -1213,7 +1213,7 @@ index 0000000..f3365d9
 +}
 diff --git a/nuwax-im-web/src/lib/conversationTasks.test.ts b/nuwax-im-web/src/lib/conversationTasks.test.ts
 new file mode 100644
-index 0000000..04c32a3
+index 00000000..04c32a33
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasks.test.ts
 @@ -0,0 +1,543 @@
@@ -1762,7 +1762,7 @@ index 0000000..04c32a3
 +});
 diff --git a/nuwax-im-web/src/lib/conversationTasks.ts b/nuwax-im-web/src/lib/conversationTasks.ts
 new file mode 100644
-index 0000000..d1e4e18
+index 00000000..d1e4e18c
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasks.ts
 @@ -0,0 +1,158 @@
@@ -1926,7 +1926,7 @@ index 0000000..d1e4e18
 +}
 diff --git a/nuwax-im-web/src/lib/conversationTasksController.ts b/nuwax-im-web/src/lib/conversationTasksController.ts
 new file mode 100644
-index 0000000..8b1cf77
+index 00000000..8b1cf77e
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasksController.ts
 @@ -0,0 +1,204 @@
@@ -2135,7 +2135,7 @@ index 0000000..8b1cf77
 +  }
 +}
 diff --git a/nuwax-im-web/src/lib/customEvents.ts b/nuwax-im-web/src/lib/customEvents.ts
-index 8ee5552..ccd9ff5 100644
+index 8ee55520..ccd9ff56 100644
 --- a/nuwax-im-web/src/lib/customEvents.ts
 +++ b/nuwax-im-web/src/lib/customEvents.ts
 @@ -159,6 +159,11 @@ export function customEventSubscriberCount(): number {
@@ -2151,7 +2151,7 @@ index 8ee5552..ccd9ff5 100644
   * ★安装 {@code window.__im} 桥（业务方从浏览器控制台接入的那扇门）。
   *
 diff --git a/nuwax-im-web/src/lib/notify.ts b/nuwax-im-web/src/lib/notify.ts
-index cfc84a8..6f6ee5e 100644
+index cfc84a8b..6f6ee5e2 100644
 --- a/nuwax-im-web/src/lib/notify.ts
 +++ b/nuwax-im-web/src/lib/notify.ts
 @@ -34,6 +34,7 @@
@@ -2210,7 +2210,7 @@ index cfc84a8..6f6ee5e 100644
    if (cur !== 'default') return cur;
    const w = globalThis as unknown as {
 diff --git a/nuwax-im-web/src/lib/selfChat.test.ts b/nuwax-im-web/src/lib/selfChat.test.ts
-index aaf9613..5464d15 100644
+index aaf96139..5464d151 100644
 --- a/nuwax-im-web/src/lib/selfChat.test.ts
 +++ b/nuwax-im-web/src/lib/selfChat.test.ts
 @@ -310,11 +310,11 @@ describe('★纪律：ChatWindow 把 isSelfP2p 传进【两个】投影（漏一
@@ -2228,7 +2228,7 @@ index aaf9613..5464d15 100644
      );
    });
 diff --git a/nuwax-im-web/src/lib/titleBadge.ts b/nuwax-im-web/src/lib/titleBadge.ts
-index 71ca56f..bb7cf22 100644
+index 71ca56fd..bb7cf221 100644
 --- a/nuwax-im-web/src/lib/titleBadge.ts
 +++ b/nuwax-im-web/src/lib/titleBadge.ts
 @@ -1,3 +1,4 @@
@@ -2246,7 +2246,7 @@ index 71ca56f..bb7cf22 100644
    const next = formatUnreadTitle(baseTitle, unread);
    write(next);
 diff --git a/nuwax-im-web/src/lib/topTabs.test.ts b/nuwax-im-web/src/lib/topTabs.test.ts
-index 24d53cd..b5345d5 100644
+index 24d53cd3..b5345d5e 100644
 --- a/nuwax-im-web/src/lib/topTabs.test.ts
 +++ b/nuwax-im-web/src/lib/topTabs.test.ts
 @@ -58,7 +58,7 @@ test('★没有存过偏好（null / 空串）⇒ 默认全量（用户本轮把
@@ -2294,7 +2294,7 @@ index 24d53cd..b5345d5 100644
    );
    // ★资料库排除是用户**逐字拍板**的（它是一整个平台页面，塞进 320px 直接不可用）。
 diff --git a/nuwax-im-web/src/lib/topTabs.ts b/nuwax-im-web/src/lib/topTabs.ts
-index 39ee60c..1ca66ff 100644
+index 39ee60ca..1ca66ff3 100644
 --- a/nuwax-im-web/src/lib/topTabs.ts
 +++ b/nuwax-im-web/src/lib/topTabs.ts
 @@ -36,7 +36,8 @@ export type TopTabKey =
@@ -2397,7 +2397,7 @@ index 39ee60c..1ca66ff 100644
  
  /**
 diff --git a/nuwax-im-web/src/lib/userPresence.ts b/nuwax-im-web/src/lib/userPresence.ts
-index e9e7938..04251f1 100644
+index e9e79387..04251f19 100644
 --- a/nuwax-im-web/src/lib/userPresence.ts
 +++ b/nuwax-im-web/src/lib/userPresence.ts
 @@ -1,3 +1,4 @@
@@ -2413,7 +2413,7 @@ index e9e7938..04251f1 100644
 +  return isMessageActive() && doc != null && doc.visibilityState === 'visible' && doc.hasFocus() === true;
  }
 diff --git a/nuwax-im-web/src/store/chat.ts b/nuwax-im-web/src/store/chat.ts
-index 4e40fda..6d00fdd 100644
+index 4e40fda2..6d00fdd2 100644
 --- a/nuwax-im-web/src/store/chat.ts
 +++ b/nuwax-im-web/src/store/chat.ts
 @@ -1,3 +1,4 @@
@@ -2918,7 +2918,7 @@ index 4e40fda..6d00fdd 100644
  export async function fetchReadCounts(convId: IdInput, msgIds: IdInput[]) {
 diff --git a/nuwax-im-web/src/tasksRuntime.ts b/nuwax-im-web/src/tasksRuntime.ts
 new file mode 100644
-index 0000000..71c173f
+index 00000000..71c173f2
 --- /dev/null
 +++ b/nuwax-im-web/src/tasksRuntime.ts
 @@ -0,0 +1,17 @@
@@ -2940,7 +2940,7 @@ index 0000000..71c173f
 +      )
 +    : unavailableTasksProvider;
 diff --git a/nuwax-im-web/src/vite-env.d.ts b/nuwax-im-web/src/vite-env.d.ts
-index 282cf1e..b6e9a10 100644
+index 282cf1ea..b6e9a105 100644
 --- a/nuwax-im-web/src/vite-env.d.ts
 +++ b/nuwax-im-web/src/vite-env.d.ts
 @@ -18,6 +18,8 @@ interface ImportMetaEnv {
@@ -2953,7 +2953,7 @@ index 282cf1e..b6e9a10 100644
  
  interface ImportMeta {
 diff --git a/nuwax-im-web/src/ws/ImSocket.ts b/nuwax-im-web/src/ws/ImSocket.ts
-index 1101c4b..6c6e192 100644
+index 1101c4bb..6c6e1925 100644
 --- a/nuwax-im-web/src/ws/ImSocket.ts
 +++ b/nuwax-im-web/src/ws/ImSocket.ts
 @@ -115,6 +115,9 @@ export interface SocketListeners {
@@ -3244,7 +3244,7 @@ index 1101c4b..6c6e192 100644
        clearTimeout(this.reconnectTimer);
        this.reconnectTimer = null;
 diff --git a/nuwax-im-web/tsconfig.node.json b/nuwax-im-web/tsconfig.node.json
-index 9d92f0d..8387ffb 100644
+index 9d92f0dc..8387ffb1 100644
 --- a/nuwax-im-web/tsconfig.node.json
 +++ b/nuwax-im-web/tsconfig.node.json
 @@ -13,5 +13,5 @@
@@ -3255,7 +3255,7 @@ index 9d92f0d..8387ffb 100644
 +  "include": ["vite.config.ts", "vite.upstream.config.ts"]
  }
 diff --git a/nuwax-im-web/tsconfig.test.json b/nuwax-im-web/tsconfig.test.json
-index b71e842..d99b12d 100644
+index 818d5cd4..9125a2c2 100644
 --- a/nuwax-im-web/tsconfig.test.json
 +++ b/nuwax-im-web/tsconfig.test.json
 @@ -39,6 +39,7 @@
