@@ -59,6 +59,10 @@ export default function FilePreviewViewport({
         const element = parent ? find(parent, key.slice(split + 1)) : null;
         if (!element || element.clientHeight === 0) continue;
         restoredElements.set(key, element);
+        if (element.getAttribute('data-preview-resize-scroll') === 'pending') {
+          pending.delete(key);
+          continue;
+        }
         // 等正文/图片撑开高度，不能把加载中的 0 当成恢复完成。
         element.scrollTop = offset.top;
         element.scrollLeft = offset.left;
