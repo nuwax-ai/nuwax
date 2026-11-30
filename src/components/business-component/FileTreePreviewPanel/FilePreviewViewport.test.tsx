@@ -113,6 +113,35 @@ it('滚动节点内部的画布变化不会把正在滚动的位置拉回旧值'
   expect(body.scrollTop).toBe(650);
 });
 
+it('PDF 调整宽度时由预览器按缩放比例恢复位置，不覆盖为旧像素值', async () => {
+  const onChange = vi.fn();
+  const props = { identity: 'pdf', active: true, onPositionChange: onChange };
+  const { getByTestId, rerender } = render(
+    <FilePreviewViewport {...props}>
+      <div key="old" data-testid="body" />
+    </FilePreviewViewport>,
+  );
+  getByTestId('body').scrollTop = 500;
+  fireEvent.scroll(getByTestId('body'));
+  rerender(
+    <FilePreviewViewport {...props}>
+      <div key="new" data-testid="body" data-preview-resize-scroll="pending" />
+    </FilePreviewViewport>,
+  );
+  await Promise.resolve();
+  const body = getByTestId('body');
+  expect(body.scrollTop).toBe(0);
+  body.removeAttribute('data-preview-resize-scroll');
+  body.scrollTop = 700;
+  fireEvent.scroll(body);
+  body.appendChild(document.createElement('canvas'));
+  await Promise.resolve();
+  expect(body.scrollTop).toBe(700);
+  expect(onChange).toHaveBeenLastCalledWith({
+    'root:0': { top: 700, left: 0 },
+  });
+});
+
 it('同源 HTML iframe 的文档滚动可记录并在重新加载后恢复', () => {
   const onChange = vi.fn();
   const { container } = render(
