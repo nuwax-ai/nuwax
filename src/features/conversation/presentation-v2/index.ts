@@ -2,6 +2,7 @@
  * V2 可控会话渲染 · 投影纯函数层出口（无 React 依赖）。
  * React 层入口见 ./react；页面/组件消费约定见 eslint no-restricted-imports。
  */
+export { stripInterruptedOutput } from './interruptedOutput';
 export { parseMessageSegments, stripCustomTags } from './parseMessageSegments';
 export {
   createConversationProjector,

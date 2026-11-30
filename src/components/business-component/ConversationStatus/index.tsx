@@ -1,5 +1,8 @@
 import RunOver from '@/components/ChatView/RunOver';
-import { projectConversation } from '@/features/conversation/presentation-v2';
+import {
+  projectConversation,
+  stripInterruptedOutput,
+} from '@/features/conversation/presentation-v2';
 import { dict } from '@/services/i18nRuntime';
 import { AssistantRoleEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
@@ -93,7 +96,9 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
   const elapsedSeconds =
     timer?.roundKey === roundKey ? timer.elapsedSeconds : undefined;
   const finalSeconds =
-    terminalMetrics?.elapsedMs === undefined
+    terminalMetrics?.elapsedMs === undefined ||
+    (terminalMetrics.elapsedSource === 'tools' &&
+      terminalMetrics.elapsedMs < 1000)
       ? undefined
       : Math.floor(terminalMetrics.elapsedMs / 1000);
   const secondsToDisplay = isRunning
@@ -111,6 +116,7 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
         ).padStart(2, '0')}`;
   const estimated =
     !isRunning &&
+    finalSeconds !== undefined &&
     (elapsedSeconds === undefined ||
       (status !== MessageStatusEnum.Stopped &&
         finalSeconds !== undefined &&
@@ -118,7 +124,15 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
     terminalMetrics?.elapsedSource === 'tools';
 
   // 已落库的历史消息可能没有临时 status，仍需展示状态栏。
-  const statusMessage = status
+  const interrupted =
+    !isRunning &&
+    stripInterruptedOutput(
+      lastAssistantMessage.text ?? '',
+      lastAssistantMessage,
+    ).interrupted;
+  const statusMessage = interrupted
+    ? { ...lastAssistantMessage, status: MessageStatusEnum.Stopped }
+    : status
     ? lastAssistantMessage
     : {
         ...lastAssistantMessage,
