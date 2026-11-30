@@ -192,7 +192,10 @@ export async function apiUserAppTasksActive(
   });
 }
 
-/** 版本是否可生产部署（releaseId 为空查最新版本就绪状态；前端轮询至 true 即可调 prod-start） */
+/**
+ * 版本是否可生产部署（releaseId 为空查最新版本就绪状态；前端轮询至 true 即可调 prod-start）。
+ * 业务失败由部署弹窗写在「检测可部署」下方，不走全局 message。
+ */
 export async function apiUserAppProdDeployable(
   data: UserAppStartDevParams,
 ): Promise<RequestResponse<boolean>> {
@@ -203,6 +206,7 @@ export async function apiUserAppProdDeployable(
       appId,
       releaseId,
     },
+    skipErrorHandler: true,
   });
 }
 
