@@ -50,6 +50,7 @@ export default function FilePreviewViewport({
       return element;
     };
     const roots = new Map<string, Element>([['root', root]]);
+    const restoredElements = new Map<string, Element>();
     const restore = () => {
       if (disposed || root.getClientRects().length === 0) return;
       for (const [key, offset] of pending) {
@@ -57,6 +58,7 @@ export default function FilePreviewViewport({
         const parent = roots.get(key.slice(0, split));
         const element = parent ? find(parent, key.slice(split + 1)) : null;
         if (!element || element.clientHeight === 0) continue;
+        restoredElements.set(key, element);
         // 等正文/图片撑开高度，不能把加载中的 0 当成恢复完成。
         element.scrollTop = offset.top;
         element.scrollLeft = offset.left;
@@ -96,6 +98,7 @@ export default function FilePreviewViewport({
             left: scrollElement.scrollLeft,
           },
         };
+        restoredElements.set(key, scrollElement);
         latest.current.onPositionChange?.(saved);
       };
       parent.addEventListener('scroll', onScroll, true);
@@ -157,9 +160,17 @@ export default function FilePreviewViewport({
     observe(root, 'root');
     const observer = new MutationObserver(() => {
       attachFrames();
-      // 刷新正文可能替换滚动节点；新节点仍恢复到刚才的位置。
-      for (const [key, offset] of Object.entries(saved))
-        pending.set(key, offset);
+      // 只有滚动节点本身被替换时才恢复；PDF 翻页会频繁增删画布。
+      for (const [key, offset] of Object.entries(saved)) {
+        const split = key.indexOf(':');
+        const parent = roots.get(key.slice(0, split));
+        const element = parent ? find(parent, key.slice(split + 1)) : null;
+        const previous = restoredElements.get(key);
+        if (previous && element !== previous) {
+          pending.set(key, offset);
+          restoredElements.delete(key);
+        }
+      }
       restore();
     });
     observer.observe(root, { childList: true, subtree: true });
