@@ -375,7 +375,10 @@ function dropUnusedNamedImports(source) {
         .filter(Boolean);
       const elsewhere = source.replace(line, '\n');
       const used = parts.filter((part) => {
-        const name = part.split(/\s+as\s+/).pop().trim();
+        // 内联 type 修饰符（import { type Foo }）不是绑定名：判使用前剥离，
+        // 否则「type Foo」永远匹配不到使用处而被误删（Foo 在类型位置仍被引用）。
+        const binding = part.replace(/^type\s+/, '');
+        const name = binding.split(/\s+as\s+/).pop().trim();
         return new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(
           elsewhere,
         );
