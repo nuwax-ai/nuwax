@@ -199,6 +199,18 @@ export function createConversationRuntimeSession(
   let stopRequestGeneration = 0;
   // 切走再返回同一 ID 也属于新生命周期，旧连接及其查询不得重新获得写入权。
   let streamGeneration = 0;
+  let liveAwaitingOpen = false;
+  let activeStopAttempt: {
+    generation: number;
+    streamGeneration: number;
+    conversationId: number | string;
+    retryAfterOpen: boolean;
+    opened: boolean;
+    acknowledged: boolean;
+    terminalSeen: boolean;
+    retryInFlight: boolean;
+    neutralMessageId?: string;
+  } | null = null;
   const stateListeners = new Set<RuntimeSessionListener>();
 
   const notifyState = () => {
@@ -212,11 +224,71 @@ export function createConversationRuntimeSession(
     notifyState();
   };
 
+  // stop 可能先于 chat 在服务端建好任务。仅对这种启动竞态，在流建立后补发一次；
+  // 轮次结束或切换后不再补发，避免迟到请求停止下一轮。
+  const retryEarlyStopAfterOpen = (
+    attempt: NonNullable<typeof activeStopAttempt>,
+  ) => {
+    if (
+      activeStopAttempt !== attempt ||
+      attempt.generation !== stopRequestGeneration ||
+      attempt.streamGeneration !== streamGeneration ||
+      !isStopping ||
+      !attempt.retryAfterOpen ||
+      !attempt.opened ||
+      !attempt.acknowledged ||
+      attempt.terminalSeen
+    )
+      return;
+    attempt.retryAfterOpen = false;
+    attempt.retryInFlight = true;
+    void Promise.resolve()
+      .then(() => {
+        if (
+          activeStopAttempt !== attempt ||
+          attempt.generation !== stopRequestGeneration ||
+          attempt.streamGeneration !== streamGeneration ||
+          !isStopping ||
+          attempt.terminalSeen
+        )
+          return;
+        return config.stopRequest?.(String(attempt.conversationId));
+      })
+      .catch((error) => {
+        console.error('[runtimeSession] retry early stop failed:', error);
+      })
+      .finally(() => {
+        attempt.retryInFlight = false;
+        if (
+          activeStopAttempt === attempt &&
+          attempt.generation === stopRequestGeneration &&
+          attempt.streamGeneration === streamGeneration &&
+          settledTerminalStatus !== null &&
+          isStopping
+        ) {
+          isStopping = false;
+          stopPromise = null;
+          notifyState();
+        }
+      });
+  };
+
   const stop = (conversationId: number | string): Promise<void> => {
     if (String(currentConversationId) !== String(conversationId))
       return Promise.resolve();
     if (isStopping) return stopPromise ?? Promise.resolve();
     const stopGeneration = ++stopRequestGeneration;
+    const attempt: NonNullable<typeof activeStopAttempt> = {
+      generation: stopGeneration,
+      streamGeneration,
+      conversationId,
+      retryAfterOpen: liveAwaitingOpen,
+      opened: false,
+      acknowledged: false,
+      terminalSeen: false,
+      retryInFlight: false,
+    };
+    activeStopAttempt = attempt;
     isStopping = true;
     notifyState();
     // 停止请求不结束 live/sub；保留尾部输出，终态由后台事件或查询确认。
@@ -224,7 +296,21 @@ export function createConversationRuntimeSession(
       config.stopRequest?.(String(conversationId)),
     );
     stopPromise = request
-      .then(() => undefined)
+      .then(() => {
+        if (
+          activeStopAttempt !== attempt ||
+          stopGeneration !== stopRequestGeneration ||
+          attempt.streamGeneration !== streamGeneration
+        )
+          return;
+        attempt.acknowledged = true;
+        if (attempt.neutralMessageId) {
+          store.patchMessage(attempt.neutralMessageId, {
+            status: MessageStatusEnum.Stopped,
+          });
+        }
+        retryEarlyStopAfterOpen(attempt);
+      })
       .catch((error) => {
         if (stopGeneration === stopRequestGeneration) {
           isStopping = false;
@@ -249,8 +335,12 @@ export function createConversationRuntimeSession(
     }
     isConversationActive = false;
     isAwaitingChatTerminal = false;
-    isStopping = false;
-    stopPromise = null;
+    // 补发仍在途时保持发送锁，避免该停止请求迟到后命中新一轮。
+    isStopping = Boolean(
+      activeStopAttempt?.retryInFlight &&
+        activeStopAttempt.streamGeneration === streamGeneration,
+    );
+    if (!isStopping) stopPromise = null;
     settledTerminalStatus = status;
     store.finalizeOnTerminalTaskStatus(status);
     config.applyTaskStatus?.(conversationId, status);
@@ -505,7 +595,9 @@ export function createConversationRuntimeSession(
   const send = (input: RuntimeSessionSendInput) => {
     if (isStopping) return;
     stopRequestGeneration += 1;
+    activeStopAttempt = null;
     const liveGeneration = ++streamGeneration;
+    liveAwaitingOpen = true;
     const { conversationId, message } = input;
     // 取代上一轮连接：中断、重置投影
     runtime.liveConnection.abortCurrent();
@@ -590,9 +682,39 @@ export function createConversationRuntimeSession(
     const liveRunId = runtime.liveConnection.startRun();
 
     const abortConnection = openLiveConversationStream(params, {
+      onOpen: () => {
+        if (
+          liveGeneration !== streamGeneration ||
+          !runtime.liveConnection.isCurrent(liveRunId)
+        )
+          return;
+        liveAwaitingOpen = false;
+        if (activeStopAttempt?.streamGeneration === liveGeneration) {
+          activeStopAttempt.opened = true;
+          retryEarlyStopAfterOpen(activeStopAttempt);
+        }
+      },
       onMessage: (res: ConversationChatResponse) => {
         if (!runtime.liveConnection.isCurrent(liveRunId)) {
           return;
+        }
+        const attempt =
+          activeStopAttempt?.streamGeneration === liveGeneration
+            ? activeStopAttempt
+            : null;
+        if (
+          attempt &&
+          (res.eventType === 'FINAL_RESULT' || res.eventType === 'ERROR')
+        ) {
+          attempt.terminalSeen = true;
+          if (
+            res.eventType === 'FINAL_RESULT' &&
+            res.data?.success === null &&
+            !res.data?.error &&
+            !res.error
+          ) {
+            attempt.neutralMessageId = currentMessageId;
+          }
         }
         let terminalStatus: TaskStatus | undefined;
         if (res.eventType === 'FINAL_RESULT') {
@@ -635,6 +757,14 @@ export function createConversationRuntimeSession(
           isSuggestEnabled: input.isSuggestEnabled,
         });
         if (
+          attempt?.acknowledged &&
+          attempt.neutralMessageId === currentMessageId
+        ) {
+          store.patchMessage(currentMessageId, {
+            status: MessageStatusEnum.Stopped,
+          });
+        }
+        if (
           !terminalStatus &&
           (res.eventType === 'FINAL_RESULT' || res.eventType === 'ERROR')
         ) {
@@ -653,6 +783,10 @@ export function createConversationRuntimeSession(
             store.finalizeOwnedOnStaleClose(currentMessageId);
           }
           return;
+        }
+        liveAwaitingOpen = false;
+        if (activeStopAttempt?.streamGeneration === liveGeneration) {
+          activeStopAttempt.terminalSeen = true;
         }
         // EOF、静默超时和网络错误都可能发生在任务继续执行时。
         // 保留半成品与工具状态，供状态查询和 sub 接管；只有已确认的终态才收尾。
@@ -717,6 +851,8 @@ export function createConversationRuntimeSession(
   const resetForConversationSwitch = () => {
     stopRequestGeneration += 1;
     streamGeneration += 1;
+    activeStopAttempt = null;
+    liveAwaitingOpen = false;
     isStopping = false;
     stopPromise = null;
     runtime.liveConnection.abortCurrent();
@@ -750,6 +886,7 @@ export function createConversationRuntimeSession(
     ) => {
       // sub 接管后旧 live 的回调及查询失效；恢复仍属于原任务，不重发 chat。
       streamGeneration += 1;
+      liveAwaitingOpen = false;
       runtime.liveConnection.abortCurrent();
       isConversationActive = false;
       isAwaitingChatTerminal = false;
