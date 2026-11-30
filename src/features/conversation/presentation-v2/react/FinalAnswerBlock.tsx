@@ -14,7 +14,6 @@ import { formatTimeAgo } from '@/utils/common';
 import { message } from 'antd';
 import classNames from 'classnames';
 import React, { useEffect, useState } from 'react';
-import { stripInterruptedOutput } from '../interruptedOutput';
 import type { ConversationTurnPresentationV2 } from '../types';
 import styles from './index.less';
 
@@ -58,12 +57,8 @@ const FinalAnswerBlock: React.FC<FinalAnswerBlockProps> = ({
   }, [messageTime]);
   // NW-108：引擎内部错误（如 AcpEngine not initialized，可能包成代码块）不裸输出，
   // 整段命中时换成用户态兜底文案；正常回答不受影响
-  const interruptedAnswer = !turn.running
-    ? stripInterruptedOutput(turn.finalAnswer.text, lastAssistant)
-    : { text: turn.finalAnswer.text, interrupted: false };
-  const rawAnswerText = interruptedAnswer.text;
   const answerText = mapEngineInternalErrorText(
-    rawAnswerText,
+    turn.finalAnswer.text,
     dict('PC.Components.ConversationRendererV2.engineInternalError'),
   );
   const answerId = `v2-answer-${turn.key}-${instanceId}`;
@@ -120,7 +115,7 @@ const FinalAnswerBlock: React.FC<FinalAnswerBlockProps> = ({
           collapseProcessGroups={false}
           autoCollapseEnabled={false}
         />
-      ) : turn.terminalStatus === 'stopped' || interruptedAnswer.interrupted ? (
+      ) : turn.terminalStatus === 'stopped' ? (
         <div className={cx(styles['answer-status'])}>
           {completedToolCount > 0
             ? dict(

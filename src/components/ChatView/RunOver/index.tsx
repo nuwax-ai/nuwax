@@ -161,13 +161,7 @@ const RunOver: React.FC<RunOverProps> = ({
           </>
         ) : messageInfo?.status === MessageStatusEnum.Error ? (
           <span>{dict('PC.Components.RunOver.runError')}</span>
-        ) : messageInfo?.status === MessageStatusEnum.Stopped ? (
-          showTerminalStatus ? (
-            <span>
-              {dict('PC.Components.ConversationRendererV2.answerStopped')}
-            </span>
-          ) : null
-        ) : (
+        ) : messageInfo?.status === MessageStatusEnum.Stopped ? null : ( // <span>已中断</span>
           <span>
             {dict('PC.Components.RunOver.runComplete')}
             <DownOutlined className={cx(styles.icon)} />
