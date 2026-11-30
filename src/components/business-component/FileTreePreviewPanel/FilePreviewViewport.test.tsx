@@ -142,6 +142,32 @@ it('PDF 调整宽度时由预览器按缩放比例恢复位置，不覆盖为旧
   });
 });
 
+it('加载提示插入或移除导致节点路径变化时，保留同一滚动节点的当前位置', async () => {
+  const onChange = vi.fn();
+  const view = (loading: boolean, bodyKey = 'body') => (
+    <FilePreviewViewport identity="pdf" active onPositionChange={onChange}>
+      <div>
+        {loading && <div key="loading">加载中</div>}
+        <div key={bodyKey} data-testid="body" />
+      </div>
+    </FilePreviewViewport>
+  );
+  const { getByTestId, rerender } = render(view(false));
+  const body = getByTestId('body');
+  body.scrollTop = 500;
+  fireEvent.scroll(body);
+  body.scrollTop = 700;
+  rerender(view(true));
+  await Promise.resolve();
+  expect(body.scrollTop).toBe(700);
+  rerender(view(false));
+  await Promise.resolve();
+  expect(body.scrollTop).toBe(700);
+  fireEvent.scroll(body);
+  rerender(view(false, 'replacement'));
+  await waitFor(() => expect(getByTestId('body').scrollTop).toBe(700));
+});
+
 it('同源 HTML iframe 的文档滚动可记录并在重新加载后恢复', () => {
   const onChange = vi.fn();
   const { container } = render(

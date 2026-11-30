@@ -165,16 +165,30 @@ export default function FilePreviewViewport({
     const observer = new MutationObserver(() => {
       attachFrames();
       // 只有滚动节点本身被替换时才恢复；PDF 翻页会频繁增删画布。
+      let pathsChanged = false;
       for (const [key, offset] of Object.entries(saved)) {
         const split = key.indexOf(':');
         const parent = roots.get(key.slice(0, split));
         const element = parent ? find(parent, key.slice(split + 1)) : null;
         const previous = restoredElements.get(key);
-        if (previous && element !== previous) {
+        if (previous && parent?.contains(previous) && element !== previous) {
+          // 加载提示等兄弟节点可能增删，滚动节点仍然存在，只需更新其路径。
+          const newKey = `${key.slice(0, split)}:${pathOf(previous, parent)}`;
+          saved = { ...saved, [newKey]: saved[newKey] ?? offset };
+          delete saved[key];
+          if (pending.has(key)) {
+            if (!pending.has(newKey)) pending.set(newKey, pending.get(key)!);
+            pending.delete(key);
+          }
+          restoredElements.delete(key);
+          restoredElements.set(newKey, previous);
+          pathsChanged = true;
+        } else if (previous && element !== previous) {
           pending.set(key, offset);
           restoredElements.delete(key);
         }
       }
+      if (pathsChanged) latest.current.onPositionChange?.(saved);
       restore();
     });
     observer.observe(root, { childList: true, subtree: true });

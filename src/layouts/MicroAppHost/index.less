@@ -9,9 +9,12 @@
   .scrollbar-scroll-show-delegate();
 }
 
-.callRoot {
+.callRoot[data-message-app-scope] {
   position: fixed;
   inset: 0;
+  // 消息微应用的同名作用域样式会设置 relative 和 100vh，不能撑高宿主页面。
+  width: auto;
+  height: auto;
   z-index: 1200;
   pointer-events: none;
   container-type: size;
