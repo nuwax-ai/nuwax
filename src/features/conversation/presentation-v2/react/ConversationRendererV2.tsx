@@ -13,7 +13,6 @@ import ChatView from '@/components/ChatView';
 import RunOver from '@/components/ChatView/RunOver';
 import { useConversationRendererPreference } from '@/hooks/useConversationRendererPreference';
 import { AssistantRoleEnum } from '@/types/enums/agent';
-import { MessageStatusEnum } from '@/types/enums/common';
 import type {
   MessageInfo,
   RoleInfo,
@@ -21,7 +20,6 @@ import type {
 import type { OpenUiArtifact } from '@/types/interfaces/openUi';
 import classNames from 'classnames';
 import React, { useEffect, useMemo, useState } from 'react';
-import { stripInterruptedOutput } from '../interruptedOutput';
 import { createConversationProjector } from '../projectConversation';
 import type {
   ConversationPresentationV2,
@@ -121,10 +119,6 @@ const TurnBlock: React.FC<{
   const lastAssistant = [...turn.assistantMessages]
     .reverse()
     .find((message) => message.role === AssistantRoleEnum.ASSISTANT);
-  const interruptedAnswer = !turn.running
-    ? stripInterruptedOutput(turn.finalAnswer.text, lastAssistant)
-    : { text: turn.finalAnswer.text, interrupted: false };
-  const interrupted = interruptedAnswer.interrupted;
   // 轨迹条只在确有节点行（非 narration）或运行中时出现；
   // 仅剩 narration（无工具无思考）的终态轮直接以正文展示，不套空轨迹条
   const narrationOnly = turn.nodes.some((node) => node.kind === 'narration');
@@ -147,13 +141,8 @@ const TurnBlock: React.FC<{
         {lastAssistant && (
           <div className={cx(styles['run-over'])}>
             <RunOver
-              messageInfo={
-                interrupted
-                  ? { ...lastAssistant, status: MessageStatusEnum.Stopped }
-                  : lastAssistant
-              }
+              messageInfo={lastAssistant}
               showStatusDesc={showStatusDesc !== false}
-              showTerminalStatus={interrupted && !!interruptedAnswer.text}
             />
           </div>
         )}
