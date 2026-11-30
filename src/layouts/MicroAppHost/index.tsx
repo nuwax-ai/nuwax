@@ -9,6 +9,7 @@ import {
 import { prepareMicroAppAuthSession } from '@/utils/businessAuth';
 import { isWorkCommercialApp } from '@/utils/commercialEdition';
 import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
+import { containsEnabledImMenu } from '@/utils/imMenuPolicy';
 import { findMicroAppRoute, MICRO_APP_ROUTES } from '@/utils/microAppRoutes';
 import { Button, Spin } from 'antd';
 import React, {
@@ -17,7 +18,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { history } from 'umi';
+import { history, useModel } from 'umi';
 import styles from './index.less';
 import { microAppLifecycleQueue } from './lifecycle';
 import { watchMicroAppLoad } from './loadDiagnostics';
@@ -235,6 +236,8 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
 /** 固定在主站内容插槽内；仅当前微应用占位，其余实例常驻隐藏。 */
 const MicroAppHost: React.FC = () => {
   const { workCommercialEdition } = useCommercialEdition();
+  const { menuTree } = useModel('menuModel');
+  const hasImMenu = containsEnabledImMenu(menuTree);
   const loggedIn = useSyncExternalStore(
     subscribeLoginStatus,
     getCurrentLoginStatus,
@@ -249,7 +252,9 @@ const MicroAppHost: React.FC = () => {
   const hostRef = useDelegatedScrollbarScrollShow();
   // 已挂载实例在授权撤销后也必须释放，不能仅隐藏路由出口。
   const allowedEntries = snapshot.entries.filter(
-    (entry) => workCommercialEdition || !isWorkCommercialApp(entry.name),
+    (entry) =>
+      (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
+      (entry.name !== 'nuwax-im-web' || hasImMenu),
   );
   const hasActiveEntry = allowedEntries.some(
     (entry) => entry.name === snapshot.activeName,
@@ -262,12 +267,12 @@ const MicroAppHost: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (loggedIn && workCommercialEdition) {
+    if (loggedIn && workCommercialEdition && hasImMenu) {
       microAppHostStore.ensureBackground('nuwax-im-web', '/instant-message');
     } else if (!loggedIn) {
       microAppHostStore.invalidateAll();
     }
-  }, [loggedIn, workCommercialEdition]);
+  }, [loggedIn, workCommercialEdition, hasImMenu]);
 
   return (
     <div
