@@ -9,6 +9,8 @@ export function improvePdfScrolling(
   wrapper.removeEventListener('scroll', previewer.onScroll);
   previewer.onScroll.cancel?.();
   wrapper.style.overflowAnchor = 'none';
+  // 尺寸变化时由 PDF 按页内比例恢复，避免外层按旧像素位置覆盖。
+  if (initialPosition) wrapper.dataset.previewResizeScroll = 'pending';
 
   type Page = {
     canvas: HTMLCanvasElement;
@@ -88,6 +90,7 @@ export function improvePdfScrolling(
         (Math.max(positionToRestore.top - padding, 0) * stride) /
           (positionToRestore.pageHeight + gap);
       positionToRestore = undefined;
+      delete wrapper.dataset.previewResizeScroll;
     }
     const first = Math.max(
       1,
