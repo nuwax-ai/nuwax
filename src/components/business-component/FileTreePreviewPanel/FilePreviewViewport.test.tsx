@@ -95,6 +95,24 @@ it('刷新替换正文滚动节点后仍停留在原位置', async () => {
   await waitFor(() => expect(getByTestId('body').scrollTop).toBe(720));
 });
 
+it('滚动节点内部的画布变化不会把正在滚动的位置拉回旧值', async () => {
+  const { getByTestId } = render(
+    <FilePreviewViewport identity="pdf" active onPositionChange={vi.fn()}>
+      <div data-testid="body">
+        <canvas />
+      </div>
+    </FilePreviewViewport>,
+  );
+  const body = getByTestId('body');
+  body.scrollTop = 300;
+  fireEvent.scroll(body);
+  // 浏览器产生新的 scroll 事件前，插件先替换了可见页画布。
+  body.scrollTop = 650;
+  body.replaceChildren(document.createElement('canvas'));
+  await Promise.resolve();
+  expect(body.scrollTop).toBe(650);
+});
+
 it('同源 HTML iframe 的文档滚动可记录并在重新加载后恢复', () => {
   const onChange = vi.fn();
   const { container } = render(
