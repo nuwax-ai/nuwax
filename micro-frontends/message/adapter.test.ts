@@ -7,7 +7,9 @@ import {
 import {
   beginMessageRuntime,
   endMessageRuntime,
+  getMessageCallRoot,
   getMessageElementById,
+  getMessageEntrySearch,
   getMessageHostSnapshot,
   getMessageInputRoot,
   getMessagePortalRoot,
@@ -32,6 +34,37 @@ afterEach(() => {
 });
 
 describe('消息宿主运行时边界', () => {
+  it('通话浮层使用独立宿主，隐藏伙伴页和卸载时不影响其他弹层', () => {
+    const root = document.createElement('div');
+    const callRoot = document.createElement('div');
+    beginMessageRuntime(root, { callRoot, active: false }, true);
+    expect(getMessageCallRoot()).toBe(callRoot);
+    expect(getMessagePortalRoot()).toBe(root);
+    updateMessageRuntime({ active: true });
+    expect(getMessageCallRoot()).toBe(callRoot);
+    endMessageRuntime();
+    expect(getMessageCallRoot()).toBeNull();
+    beginMessageRuntime(root, { callRoot }, false);
+    expect(getMessageCallRoot()).toBeNull();
+  });
+
+  it('后台启动只读取伙伴入口参数，不读取当前主站页面参数', () => {
+    window.history.replaceState(null, '', '/other?meeting=unrelated');
+    beginMessageRuntime(
+      document.createElement('div'),
+      { path: '/instant-message', active: false },
+      true,
+    );
+    expect(getMessageEntrySearch()).toBe('');
+    endMessageRuntime();
+    beginMessageRuntime(
+      document.createElement('div'),
+      { path: '/instant-message?meeting=123' },
+      true,
+    );
+    expect(getMessageEntrySearch()).toBe('?meeting=123');
+    window.history.replaceState(null, '', '/');
+  });
   it('适配层将乾坤能力暴露给业务，路径更新保留入口，卸载时清理', () => {
     const host = { navigate: vi.fn(() => true) };
     beginMessageRuntime(document.createElement('div'), { host }, true);
