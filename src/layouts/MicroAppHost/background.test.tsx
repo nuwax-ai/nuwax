@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   loggedIn: true,
   allowed: true,
+  menuTree: [{ code: 'message', path: '/instant-message', status: 1 }],
   loginListeners: new Set<() => void>(),
   loadMicroApp:
     vi.fn<
@@ -37,6 +38,7 @@ vi.mock('@/utils/businessAuth', () => ({
 }));
 vi.mock('umi', () => ({
   history: { location: { pathname: '/', search: '', hash: '' } },
+  useModel: () => ({ menuTree: mocks.menuTree }),
 }));
 vi.mock('qiankun', () => ({ loadMicroApp: mocks.loadMicroApp }));
 
@@ -46,6 +48,7 @@ import { microAppHostStore } from './store';
 beforeEach(() => {
   mocks.loggedIn = true;
   mocks.allowed = true;
+  mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 1 }];
   mocks.loadMicroApp.mockReset();
   mocks.loadMicroApp.mockImplementation(() => ({
     mountPromise: Promise.resolve(),
@@ -104,5 +107,27 @@ describe('伙伴后台接收', () => {
     });
     view.rerender(<MicroAppHost />);
     expect(mocks.loadMicroApp).not.toHaveBeenCalled();
+  });
+
+  it('等待启用的伙伴菜单，撤销菜单后释放实例，恢复后重新启动', async () => {
+    mocks.menuTree = [];
+    const view = render(<MicroAppHost />);
+    expect(mocks.loadMicroApp).not.toHaveBeenCalled();
+    mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 1 }];
+    view.rerender(<MicroAppHost />);
+    await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1));
+    const callRoot = mocks.loadMicroApp.mock.calls[0][0].props.callRoot;
+    act(() =>
+      microAppHostStore.activate({
+        name: 'nuwax-im-web',
+        path: '/instant-message',
+      }),
+    );
+    mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 0 }];
+    view.rerender(<MicroAppHost />);
+    await waitFor(() => expect(callRoot.isConnected).toBe(false));
+    mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 1 }];
+    view.rerender(<MicroAppHost />);
+    await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(2));
   });
 });
