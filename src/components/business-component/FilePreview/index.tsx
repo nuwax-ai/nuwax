@@ -38,6 +38,7 @@ import {
   localFileReadErrorMessage,
 } from './localFileActionMessages';
 import { bundledPdfResources } from './pdfCharacterMaps';
+import { improvePdfScrolling } from './pdfScrolling';
 import { useLocalPreviewSource } from './useLocalPreviewSource';
 import { mountXlsxImageOverlay } from './xlsxImageOverlay';
 import {
@@ -897,8 +898,19 @@ const FilePreviewContent: React.FC<
   }, [src, fileName, resolvedType, onError, localFile]);
 
   const initPreview = async (
-    options: { reusePptx?: boolean; refreshPptx?: boolean } = {},
+    options: {
+      reusePptx?: boolean;
+      refreshPptx?: boolean;
+      resizePdf?: boolean;
+    } = {},
   ) => {
+    const pdfScroll =
+      options.resizePdf && previewerRef.current?.pageHeight
+        ? {
+            top: previewerRef.current.wrapper.scrollTop,
+            pageHeight: previewerRef.current.pageHeight,
+          }
+        : undefined;
     const pptxScroll = options.reusePptx
       ? {
           outer: containerRef.current?.scrollTop ?? 0,
@@ -1216,6 +1228,7 @@ const FilePreviewContent: React.FC<
               onRendered?.();
             },
           });
+          improvePdfScrolling(previewer, pdfScroll);
           previewerRef.current = previewer;
           await previewer.preview(previewSrc);
           break;
@@ -1377,7 +1390,10 @@ const FilePreviewContent: React.FC<
           ['pptx', 'xlsx', 'pdf', 'docx'].includes(resolvedType)
         ) {
           lastSizeRef.current = { width, height };
-          initPreview({ reusePptx: resolvedType === 'pptx' });
+          initPreview({
+            reusePptx: resolvedType === 'pptx',
+            resizePdf: resolvedType === 'pdf',
+          });
         }
       }, 500);
     });
