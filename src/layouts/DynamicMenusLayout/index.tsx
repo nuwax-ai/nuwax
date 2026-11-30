@@ -7,21 +7,12 @@
 import { useUnifiedTheme } from '@/hooks/useUnifiedTheme';
 import { createWebImUnreadRefresh } from '@/services/imEventBridge';
 import { ThemeNavigationStyleType } from '@/types/enums/theme';
-import type { MenuItemDto } from '@/types/interfaces/menu';
-import { MenuEnabledEnum } from '@/types/menuPermission/menu-manage';
-import { isImMenu } from '@/utils/imMenuPolicy';
+import { containsEnabledImMenu } from '@/utils/imMenuPolicy';
 import React, { useEffect, useRef } from 'react';
 import { useLocation, useModel } from 'umi';
 import ClassicLayout from './ClassicLayout';
 import SidebarNavLayout from './SidebarNavLayout';
 import { useCreditSummaryPolling } from './useCreditSummaryPolling';
-
-const containsImMenu = (menus: MenuItemDto[]): boolean =>
-  menus.some(
-    (menu) =>
-      menu.status === MenuEnabledEnum.Enabled &&
-      (isImMenu(menu) || (!!menu.children && containsImMenu(menu.children))),
-  );
 
 export interface DynamicMenusLayoutProps {
   /** 覆盖容器样式 */
@@ -36,7 +27,7 @@ const DynamicMenusLayout: React.FC<DynamicMenusLayoutProps> = (props) => {
   const { effectiveNavigationStyle } = useUnifiedTheme();
   const { menuTree } = useModel('menuModel');
   const { pathname, search, hash } = useLocation();
-  const hasImMenu = containsImMenu(menuTree);
+  const hasImMenu = containsEnabledImMenu(menuTree);
   const unreadRefreshRef =
     useRef<ReturnType<typeof createWebImUnreadRefresh>>();
 
