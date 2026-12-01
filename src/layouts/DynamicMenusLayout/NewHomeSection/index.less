@@ -294,7 +294,11 @@
     }
   }
 
-  .section-tabs:hover .section-tool,
+  // 旧版浏览器不支持 :has，分开写以免悬停规则一并失效。
+  .section-tabs:hover .section-tool {
+    opacity: 1;
+  }
+
   .section-tabs:has(:focus-visible) .section-tool {
     opacity: 1;
   }
