@@ -205,6 +205,32 @@ describe('ProjectPanel 选中关系', () => {
     window.localStorage.clear();
   });
 
+  it('单个项目和全部项目切换时上报可见项目的整体展开状态', async () => {
+    respondPage(defaultRecords(), { 1: [], 2: [] });
+    const ref = createRef<ProjectPanelHandle>();
+    const onAllExpandedChange = vi.fn();
+    render(
+      <ProjectPanel
+        ref={ref}
+        compact
+        onAllExpandedChange={onAllExpandedChange}
+      />,
+    );
+
+    await screen.findByText('项目一');
+    await waitFor(() =>
+      expect(onAllExpandedChange).toHaveBeenLastCalledWith(true),
+    );
+
+    fireEvent.click(screen.getByText('项目一'));
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(false);
+
+    act(() => ref.current?.toggleAll());
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(true);
+    act(() => ref.current?.toggleAll());
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(false);
+  });
+
   it('各项目独立展开，关闭项目、全部折叠或重新挂载后恢复最近 5 条', async () => {
     const conversations = Array.from({ length: 12 }, (_, index) => ({
       ...buildConversation(index + 1),
