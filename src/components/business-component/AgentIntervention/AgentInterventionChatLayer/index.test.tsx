@@ -1,10 +1,23 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import AgentInterventionChatLayer from './index';
 
 // vitest 不会把 .less 当作 CSS modules 处理，mock 成 className 代理（同 tests/interventionDock 惯例）
 vi.mock('./AgentInterventionChatLayer.less', () => ({
-  default: new Proxy({}, { get: () => 'cls' }),
+  default: new Proxy({}, { get: (_, key) => String(key) }),
+}));
+
+vi.mock('../McpAskQuestionCard', () => ({
+  default: ({ interaction, keyboardShortcutsEnabled }: any) => (
+    <div role="region" data-testid="ask-card">
+      <input
+        aria-label="问答输入"
+        data-shortcuts={String(keyboardShortcutsEnabled)}
+      />
+      <button type="button">ask:{interaction.input.requestId}</button>
+    </div>
+  ),
 }));
 vi.mock('./DockPanel.less', () => ({
   default: new Proxy({}, { get: () => 'cls' }),
@@ -53,6 +66,18 @@ const createInteraction = (id: string, createdAt: number) => ({
     },
   },
   responseStatus: 'pending',
+});
+
+const createAsk = (id: string, triggeredAt: number) => ({
+  toolCallId: `${id}-call`,
+  triggeredAt,
+  responseStatus: 'pending',
+  input: {
+    requestId: id,
+    revision: 1,
+    title: '测试',
+    ui: { title: '测试', fields: [] },
+  },
 });
 
 const renderWithOneIntervention = () =>
@@ -123,14 +148,14 @@ describe('AgentInterventionChatLayer', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveAttribute('aria-modal', 'true');
     expect(dialog).toHaveAttribute('aria-label', '待处理的智能体请求');
-    // 焦点自动进入第一个可聚焦元素（卡片按钮），而非留在遮罩外的页面
-    expect(document.activeElement).toBe(screen.getByText('收起'));
+    expect(screen.queryByRole('button', { name: '收起' })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByLabelText('测试输入'));
   });
 
   it('Tab / Shift+Tab 在对话框内循环，不逃到底下被遮住的内容', () => {
     renderWithOneIntervention();
 
-    const first = screen.getByText('收起');
+    const first = screen.getByLabelText('测试输入');
     const last = screen.getByText('acp:itv-1');
     last.focus();
     fireEvent.keyDown(last, { key: 'Tab' });
@@ -145,7 +170,7 @@ describe('AgentInterventionChatLayer', () => {
     outside.focus();
 
     const { unmount } = renderWithOneIntervention();
-    expect(document.activeElement).toBe(screen.getByText('收起'));
+    expect(document.activeElement).toBe(screen.getByLabelText('测试输入'));
 
     unmount();
     expect(document.activeElement).toBe(outside);
@@ -161,9 +186,9 @@ describe('AgentInterventionChatLayer', () => {
             {
               id: 'a',
               index: 1,
-              acpPermissionInteractions: [
-                createInteraction('itv-1', 100),
-                createInteraction('itv-2', 200),
+              mcpAskInteractions: [
+                createAsk('ask-1', 100),
+                createAsk('ask-2', 200),
               ],
             },
           ] as any
@@ -172,7 +197,7 @@ describe('AgentInterventionChatLayer', () => {
         onRespondMcpAsk={vi.fn()}
       />,
     );
-    const input = screen.getAllByLabelText('测试输入')[0];
+    const input = screen.getAllByLabelText('问答输入')[0];
     expect(
       screen
         .getByRole('button', { name: '收起' })
@@ -197,5 +222,111 @@ describe('AgentInterventionChatLayer', () => {
     expect(screen.getByRole('dialog')).toHaveAttribute('aria-modal', 'true');
     expect(input).toHaveValue('未提交的内容');
     expect(input).toHaveAttribute('data-shortcuts', 'true');
+  });
+
+  it('问答收起后切换到权限审批或另一条问答，不继承折叠状态', () => {
+    const props = { onRespondAcpPermission: vi.fn(), onRespondMcpAsk: vi.fn() };
+    const messages = (asks: any[], approvals: any[]) =>
+      [
+        {
+          id: 'a',
+          index: 1,
+          mcpAskInteractions: asks,
+          acpPermissionInteractions: approvals,
+        },
+      ] as any;
+    const { rerender } = render(
+      <AgentInterventionChatLayer
+        {...props}
+        messageList={messages(
+          [createAsk('ask-1', 100), createAsk('ask-2', 300)],
+          [createInteraction('itv-1', 200)],
+        )}
+      />,
+    );
+    fireEvent.click(screen.getByText('收起'));
+    expect(screen.getByRole('dialog')).toHaveClass('collapsed');
+    rerender(
+      <AgentInterventionChatLayer
+        {...props}
+        messageList={messages(
+          [createAsk('ask-2', 300)],
+          [createInteraction('itv-1', 200)],
+        )}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: '展开' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '收起' })).toBeNull();
+    expect(screen.getByRole('dialog')).not.toHaveClass('collapsed');
+    rerender(
+      <AgentInterventionChatLayer
+        {...props}
+        messageList={messages([createAsk('ask-2', 300)], [])}
+      />,
+    );
+    expect(screen.getByRole('button', { name: '收起' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByRole('dialog')).not.toHaveClass('collapsed');
+  });
+
+  it('输入框变高使收起不再节省空间时，恢复展开并隐藏按钮', () => {
+    let inputHeight = 100;
+    let resize: (() => void) | undefined;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback;
+        }
+        observe() {}
+        disconnect() {}
+      },
+    );
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue({ height: 250 } as DOMRect);
+    const heightSpy = vi
+      .spyOn(HTMLElement.prototype, 'offsetHeight', 'get')
+      .mockImplementation(() => inputHeight);
+    const inputRef = React.createRef<HTMLDivElement>();
+    try {
+      render(
+        <>
+          <div ref={inputRef} />
+          <AgentInterventionChatLayer
+            chatInputContainerRef={inputRef}
+            messageList={
+              [
+                {
+                  id: 'a',
+                  index: 1,
+                  mcpAskInteractions: [createAsk('ask-1', 100)],
+                },
+              ] as any
+            }
+            onRespondAcpPermission={vi.fn()}
+            onRespondMcpAsk={vi.fn()}
+          />
+        </>,
+      );
+      fireEvent.click(screen.getByText('收起'));
+      expect(screen.getByRole('dialog')).toHaveClass('collapsed');
+      inputHeight = 200;
+      act(() => resize?.());
+      expect(screen.queryByRole('button', { name: '展开' })).toBeNull();
+      expect(screen.getByRole('dialog')).not.toHaveClass('collapsed');
+      inputHeight = 100;
+      act(() => resize?.());
+      expect(screen.getByRole('button', { name: '收起' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
+    } finally {
+      rectSpy.mockRestore();
+      heightSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });

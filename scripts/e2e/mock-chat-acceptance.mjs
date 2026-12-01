@@ -315,90 +315,27 @@ const runResponseDrivenAskSuite = async () => {
   const cases = [
     {
       scenario: 'CHATBOT_ASK_REQUIRED',
-      name: '收起不取消请求，展开后保留答案并提交',
+      name: '短问答不显示无效折叠按钮，正常提交',
       run: async () => {
         await navigate('CHATBOT_ASK_REQUIRED');
         await pending('mock-chatbot-ask-1');
-        await page.click(
-          'loc=css:[data-agent-intervention-dock] .ant-radio-wrapper:has-text("方案A")',
-        );
-        const expandedButtonPosition = await page.evaluate(() => {
+        const layout = await page.evaluate(() => {
           const dock = document.querySelector('[data-agent-intervention-dock]');
-          const card = dock
-            .querySelector('[role="region"]')
-            .getBoundingClientRect();
-          const button = [...dock.querySelectorAll('button')]
-            .find((item) => item.textContent.trim() === '收起')
-            .getBoundingClientRect();
-          return {
-            top: button.top - card.top,
-            right: card.right - button.right,
-            width: card.width,
-          };
-        });
-        await clickDock('收起');
-        const collapsed = await page.evaluate(() => {
-          const dock = document.querySelector('[data-agent-intervention-dock]');
+          const card = dock.querySelector('[role="region"]');
           const input = document.querySelector(
             '[class*="chat-input-container"]',
           );
-          const card = dock.querySelector('[role="region"]');
-          const header = card?.querySelector('header');
-          const cardRect = card?.getBoundingClientRect();
-          const toggleRect = [...dock.querySelectorAll('button')]
-            .find((item) => item.textContent.trim() === '展开')
-            ?.getBoundingClientRect();
-          const inputRect = input?.getBoundingClientRect();
           return {
-            dialog: dock.getAttribute('role'),
-            cardVisible: !!card && !!cardRect?.height,
-            title: header?.textContent,
-            headerOverflow: header && getComputedStyle(header).overflowY,
-            measuredInputHeight: getComputedStyle(dock).getPropertyValue(
-              '--chat-input-height',
-            ),
-            cardRect: cardRect?.toJSON(),
-            togglePosition: cardRect &&
-              toggleRect && {
-                top: toggleRect.top - cardRect.top,
-                right: cardRect.right - toggleRect.right,
-              },
-            inputRect: inputRect?.toJSON(),
-            coversInput:
-              !!cardRect &&
-              !!inputRect &&
-              Math.abs(inputRect.top - cardRect.top - 70) <= 2 &&
-              cardRect.bottom >= inputRect.bottom - 1,
+            cardHeight: card.getBoundingClientRect().height,
+            inputHeight: input.offsetHeight,
+            toggle: !!dock.querySelector('button[class*="collapseButton"]'),
           };
         });
         check(
-          collapsed.dialog === 'dialog' &&
-            collapsed.cardVisible &&
-            collapsed.title?.includes('请选择继续方式') &&
-            !['auto', 'scroll'].includes(collapsed.headerOverflow) &&
-            Math.abs(
-              collapsed.cardRect?.width - expandedButtonPosition.width,
-            ) <= 1 &&
-            Math.abs(
-              collapsed.togglePosition?.top - expandedButtonPosition.top,
-            ) <= 1 &&
-            Math.abs(
-              collapsed.togglePosition?.right - expandedButtonPosition.right,
-            ) <= 1 &&
-            collapsed.coversInput,
-          `收起后应保留卡片，顶部超出输入框约 70px，标题区无滚动条：${JSON.stringify(
-            collapsed,
-          )}`,
+          layout.cardHeight <= layout.inputHeight + 71 && !layout.toggle,
+          `短问答不应显示折叠入口：${JSON.stringify(layout)}`,
         );
-        await clickDock('展开');
-        const selected = await page.evaluate(
-          () =>
-            !!document.querySelector(
-              '[data-agent-intervention-dock] .ant-radio-wrapper-checked',
-            ),
-        );
-        check(selected, '重新展开后应保留已选择的答案');
-        await clickDock('确认');
+        await submit();
         await completed();
       },
     },
@@ -805,6 +742,12 @@ const drivePermissionAllow = async () => {
     15000,
     'waitForDock',
   ).catch(() => {});
+  const permissionHasFold = JSON.parse(
+    await pageJs(
+      String.raw`JSON.stringify(!!document.querySelector('[data-agent-intervention-dock] button[class*="collapseButton"]'))`,
+    ),
+  );
+  expect(!permissionHasFold, '权限审批不应显示折叠按钮');
   const baseline = await dockSignature();
   await submitPermissionViaKeyboard('权限卡');
   await waitForCardHandled(baseline);
@@ -817,6 +760,77 @@ const driveAskSubmit = async () => {
     15000,
     'waitForAskRegion',
   ).catch(() => {});
+
+  const initialFold = JSON.parse(
+    await pageJs(String.raw`(() => {
+    const dock = document.querySelector('[data-agent-intervention-dock]');
+    const card = dock.querySelector('[role="region"]');
+    const input = document.querySelector('[class*="chat-input-container"]');
+    const button = dock.querySelector('button[class*="collapseButton"]');
+    return JSON.stringify({
+      visible: !!button,
+      card: card.getBoundingClientRect().toJSON(),
+      inputHeight: input.offsetHeight,
+      button: button?.getBoundingClientRect().toJSON(),
+    });
+  })()`),
+  );
+  expect(
+    initialFold.visible &&
+      initialFold.card.height > initialFold.inputHeight + 71,
+    `长问答应有节省高度的折叠入口：${JSON.stringify(initialFold)}`,
+  );
+  await pageJs(
+    String.raw`document.querySelector('[data-agent-intervention-dock] button[class*="collapseButton"]').click()`,
+  );
+  await pause(0.3);
+  const folded = JSON.parse(
+    await pageJs(String.raw`(() => {
+    const dock = document.querySelector('[data-agent-intervention-dock]');
+    const card = dock.querySelector('[role="region"]').getBoundingClientRect();
+    const button = dock.querySelector('button[class*="collapseButton"]').getBoundingClientRect();
+    return JSON.stringify({ card: card.toJSON(), button: button.toJSON() });
+  })()`),
+  );
+  expect(
+    Math.abs(folded.card.height - initialFold.inputHeight - 70) <= 2 &&
+      Math.abs(folded.card.width - initialFold.card.width) <= 1 &&
+      Math.abs(
+        folded.button.right -
+          folded.card.right -
+          (initialFold.button.right - initialFold.card.right),
+      ) <= 1 &&
+      Math.abs(
+        folded.button.top -
+          folded.card.top -
+          (initialFold.button.top - initialFold.card.top),
+      ) <= 1,
+    `收起应保持宽度与按钮位置，并节省高度：${JSON.stringify(folded)}`,
+  );
+  await pageJs(
+    String.raw`document.querySelector('[class*="chat-input-container"]').style.minHeight = '500px'`,
+  );
+  await pause(0.5);
+  const afterInputGrowth = JSON.parse(
+    await pageJs(String.raw`(() => {
+    const dock = document.querySelector('[data-agent-intervention-dock]');
+    return JSON.stringify({ hasButton: !!dock.querySelector('button[class*="collapseButton"]'), collapsed: [...dock.classList].some(c => c.includes('collapsed')) });
+  })()`),
+  );
+  expect(
+    !afterInputGrowth.hasButton && !afterInputGrowth.collapsed,
+    `输入框变高后应自动展开并隐藏折叠按钮：${JSON.stringify(afterInputGrowth)}`,
+  );
+  await pageJs(
+    String.raw`document.querySelector('[class*="chat-input-container"]').style.removeProperty('min-height')`,
+  );
+  await pause(0.5);
+  const restoredFold = JSON.parse(
+    await pageJs(
+      String.raw`JSON.stringify(!!document.querySelector('[data-agent-intervention-dock] button[class*="collapseButton"][aria-expanded="true"]'))`,
+    ),
+  );
+  expect(restoredFold, '输入框恢复后，长问答应重新显示折叠入口');
 
   // 富文案分层断言：标题提级 / 副标题 / 长描述默认 2 行截断 + 可展开全文
   const rich = await pageJs(
