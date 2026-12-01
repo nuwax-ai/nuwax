@@ -32,6 +32,7 @@ let snapshot: MessageHostSnapshot = {
   active: true,
 };
 let root: HTMLElement | null = null;
+let styleRoot: HTMLElement | null = null;
 let callRoot: HTMLElement | undefined;
 let embedded = false;
 let onAuthExpired: MessageHostProps['onAuthExpired'];
@@ -112,6 +113,7 @@ export function beginMessageRuntime(
   requestGeneration += 1;
   requestsDisposed = false;
   root = appRoot;
+  styleRoot = isEmbedded ? props.container ?? null : null;
   callRoot = isEmbedded ? props.callRoot : undefined;
   embedded = isEmbedded;
   exposeHost(props.host);
@@ -180,6 +182,7 @@ export const getMessageEntrySearch = (): string =>
     ? new URL(snapshot.path, window.location.origin).search
     : window.location.search;
 export const getMessagePortalRoot = (): HTMLElement => root ?? document.body;
+export const getMessageStyleRoot = (): HTMLElement | null => styleRoot;
 export const getMessageCallRoot = (): HTMLElement | null => callRoot ?? null;
 
 /** fixed 菜单以内嵌子根的 padding 包含块定位；独立页继续使用视口坐标。 */
@@ -216,6 +219,7 @@ export function redirectMessageAuth(target: string): void {
 }
 
 export function endMessageRuntime(): void {
+  styleRoot = null;
   callRoot = undefined;
   exposeHost(undefined);
   invalidateMessageRequests();
