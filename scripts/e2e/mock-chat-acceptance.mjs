@@ -315,6 +315,95 @@ const runResponseDrivenAskSuite = async () => {
   const cases = [
     {
       scenario: 'CHATBOT_ASK_REQUIRED',
+      name: '收起不取消请求，展开后保留答案并提交',
+      run: async () => {
+        await navigate('CHATBOT_ASK_REQUIRED');
+        await pending('mock-chatbot-ask-1');
+        await page.click(
+          'loc=css:[data-agent-intervention-dock] .ant-radio-wrapper:has-text("方案A")',
+        );
+        const expandedButtonPosition = await page.evaluate(() => {
+          const dock = document.querySelector('[data-agent-intervention-dock]');
+          const card = dock
+            .querySelector('[role="region"]')
+            .getBoundingClientRect();
+          const button = [...dock.querySelectorAll('button')]
+            .find((item) => item.textContent.trim() === '收起')
+            .getBoundingClientRect();
+          return {
+            top: button.top - card.top,
+            right: card.right - button.right,
+            width: card.width,
+          };
+        });
+        await clickDock('收起');
+        const collapsed = await page.evaluate(() => {
+          const dock = document.querySelector('[data-agent-intervention-dock]');
+          const input = document.querySelector(
+            '[class*="chat-input-container"]',
+          );
+          const card = dock.querySelector('[role="region"]');
+          const header = card?.querySelector('header');
+          const cardRect = card?.getBoundingClientRect();
+          const toggleRect = [...dock.querySelectorAll('button')]
+            .find((item) => item.textContent.trim() === '展开')
+            ?.getBoundingClientRect();
+          const inputRect = input?.getBoundingClientRect();
+          return {
+            dialog: dock.getAttribute('role'),
+            cardVisible: !!card && !!cardRect?.height,
+            title: header?.textContent,
+            headerOverflow: header && getComputedStyle(header).overflowY,
+            measuredInputHeight: getComputedStyle(dock).getPropertyValue(
+              '--chat-input-height',
+            ),
+            cardRect: cardRect?.toJSON(),
+            togglePosition: cardRect &&
+              toggleRect && {
+                top: toggleRect.top - cardRect.top,
+                right: cardRect.right - toggleRect.right,
+              },
+            inputRect: inputRect?.toJSON(),
+            coversInput:
+              !!cardRect &&
+              !!inputRect &&
+              Math.abs(inputRect.top - cardRect.top - 70) <= 2 &&
+              cardRect.bottom >= inputRect.bottom - 1,
+          };
+        });
+        check(
+          collapsed.dialog === 'dialog' &&
+            collapsed.cardVisible &&
+            collapsed.title?.includes('请选择继续方式') &&
+            !['auto', 'scroll'].includes(collapsed.headerOverflow) &&
+            Math.abs(
+              collapsed.cardRect?.width - expandedButtonPosition.width,
+            ) <= 1 &&
+            Math.abs(
+              collapsed.togglePosition?.top - expandedButtonPosition.top,
+            ) <= 1 &&
+            Math.abs(
+              collapsed.togglePosition?.right - expandedButtonPosition.right,
+            ) <= 1 &&
+            collapsed.coversInput,
+          `收起后应保留卡片，顶部超出输入框约 70px，标题区无滚动条：${JSON.stringify(
+            collapsed,
+          )}`,
+        );
+        await clickDock('展开');
+        const selected = await page.evaluate(
+          () =>
+            !!document.querySelector(
+              '[data-agent-intervention-dock] .ant-radio-wrapper-checked',
+            ),
+        );
+        check(selected, '重新展开后应保留已选择的答案');
+        await clickDock('确认');
+        await completed();
+      },
+    },
+    {
+      scenario: 'CHATBOT_ASK_REQUIRED',
       name: '必答等待、禁止跳过、空值校验、刷新恢复、提交后结果、已答刷新不重放',
       run: async () => {
         await navigate('CHATBOT_ASK_REQUIRED');
@@ -730,21 +819,21 @@ const driveAskSubmit = async () => {
   ).catch(() => {});
 
   // 富文案分层断言：标题提级 / 副标题 / 长描述默认 2 行截断 + 可展开全文
-  // 注意：截断只是视觉层面（line-clamp），文本仍在 DOM——用高度溢出判定
   const rich = await pageJs(
     String.raw`(() => {
       const region = document.querySelector('[data-agent-intervention-dock] [role="region"]');
       if (!region) return JSON.stringify({ error: 'no region' });
-      const desc = region.querySelector('[class*="descWrap"] [class*="desc"]');
+      const desc = region.querySelector('[class*="headerMain"] [class*="desc"]');
+      const toggle = desc?.querySelector('button.ant-typography-expand');
+      const before = toggle?.previousElementSibling?.getBoundingClientRect();
+      const toggleRect = toggle?.getBoundingClientRect();
       return JSON.stringify({
         hasTitle: region.textContent.includes('清理第 1 页 3 个测试残留元素'),
         hasSubTitle: region.textContent.includes('第 3 轮画布填充确认'),
         hasDescHead: region.textContent.includes('检测到第 1 页存在 3 个测试残留元素'),
-        hasExpandBtn: !!region.querySelector('button[class*="descToggle"]'),
-        clamped:
-          desc && getComputedStyle(desc).webkitLineClamp === '2',
-        // 2 行截断时完整内容在盒外溢出
-        overflowedByClamp: desc ? desc.scrollHeight > desc.clientHeight + 4 : false,
+        hasExpandBtn: !!toggle,
+        atLineEnd: !!before && !!toggleRect && Math.abs(before.bottom - toggleRect.bottom) < 3,
+        twoLines: desc && desc.clientHeight <= parseFloat(getComputedStyle(desc).lineHeight) * 2 + 2,
       });
     })()`,
     'ask rich text probe',
@@ -755,37 +844,74 @@ const driveAskSubmit = async () => {
     `ask 卡应分层渲染标题/副标题/描述：${rich}`,
   );
   expect(
-    richParsed.hasExpandBtn && richParsed.clamped,
-    `长描述应默认 2 行截断且提供展开入口：${rich}`,
+    richParsed.hasExpandBtn && richParsed.twoLines && richParsed.atLineEnd,
+    `长描述应默认显示两行，展开入口位于末行：${rich}`,
+  );
+
+  await pageJs(
+    String.raw`document.querySelector('[data-agent-intervention-dock] [class*="subTitle"] button[aria-label="展开"]').click()`,
+    'expand subtitle',
+  );
+  await pause(0.3);
+  const subtitle = JSON.parse(
+    await pageJs(String.raw`(() => {
+    const card = document.querySelector('[data-agent-intervention-dock] [role="region"]');
+    const header = card.querySelector('header');
+    const subtitle = header.querySelector('[class*="subTitle"]');
+    const cardRect = card.getBoundingClientRect();
+    const subtitleRect = subtitle.getBoundingClientRect();
+    return JSON.stringify({
+      fullText: subtitle.innerText.includes('需先核对报价再继续生成'),
+      withinCard: subtitleRect.top >= cardRect.top && subtitleRect.bottom <= cardRect.bottom,
+      notClipped: subtitle.scrollHeight <= subtitle.clientHeight + 1,
+      headerOverflow: getComputedStyle(header).overflowY,
+    });
+  })()`),
+  );
+  expect(
+    subtitle.fullText &&
+      subtitle.withinCard &&
+      subtitle.notClipped &&
+      !['auto', 'scroll'].includes(subtitle.headerOverflow),
+    `展开副标题应完整显示，标题区不出现滚动条：${JSON.stringify(subtitle)}`,
   );
 
   // 点击「展开全文」→ 描述完整展开（无溢出），按钮切换为「收起」
   await pageJs(
-    String.raw`document.querySelector('[data-agent-intervention-dock] button[class*="descToggle"]').click()`,
+    String.raw`document.querySelector('[data-agent-intervention-dock] [class*="headerMain"] [class*="desc"] button.ant-typography-expand').click()`,
     'expand desc',
   );
   await pause(0.3);
   const expanded = await pageJs(
     String.raw`(() => {
       const region = document.querySelector('[data-agent-intervention-dock] [role="region"]');
-      const desc = region.querySelector('[class*="descWrap"] [class*="desc"]');
+      const desc = region.querySelector('[class*="headerMain"] [class*="desc"]');
       return JSON.stringify({
-        expandedCls: String(desc.className).includes('desc-expanded'),
-        // 展开后完整内容应在盒内（不再溢出）
+        hasCollapse: !!desc.querySelector('button.ant-typography-collapse'),
         fullyVisible: Math.abs(desc.scrollHeight - desc.clientHeight) < 4,
-        descEndVisible: region.textContent.includes('其他页面不受影响'),
-        toggleLabel: (region.querySelector('button[class*="descToggle"]') || {}).textContent || '',
+        descEndVisible: desc.textContent.includes('其他页面不受影响'),
       });
     })()`,
     'desc expanded',
   );
   const expandedParsed = JSON.parse(expanded);
   expect(
-    expandedParsed.expandedCls &&
+    expandedParsed.hasCollapse &&
       expandedParsed.fullyVisible &&
       expandedParsed.descEndVisible,
     `展开后应显示描述全文（无溢出）：${expanded}`,
   );
+
+  await pageJs(
+    String.raw`document.querySelector('[data-agent-intervention-dock] [class*="headerMain"] [class*="desc"] button.ant-typography-collapse').click()`,
+    'collapse desc',
+  );
+  const descCollapsed = JSON.parse(
+    await pageJs(
+      String.raw`JSON.stringify(!!document.querySelector('[data-agent-intervention-dock] [class*="headerMain"] [class*="desc"] button.ant-typography-expand'))`,
+    ),
+  );
+  expect(descCollapsed, '收起后应恢复描述的展开入口');
 
   const baseline = await dockSignature();
   await clickText('.ant-radio-wrapper', '方案A', '选择方案A');

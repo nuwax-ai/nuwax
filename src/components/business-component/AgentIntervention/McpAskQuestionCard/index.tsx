@@ -7,7 +7,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -97,47 +96,6 @@ const McpAskQuestionCard: React.FC<McpAskQuestionCardProps> = ({
   const title = input.title || ui.title;
   const subTitle = input.subTitle || ui.subTitle;
   const description = input.description || ui.description;
-  // 长描述默认 2 行截断，展开后看全文
-  const [descExpanded, setDescExpanded] = useState(false);
-  // 描述真实溢出 2 行才显示「展开全文」，短文案不渲染按钮
-  const [descOverflow, setDescOverflow] = useState(false);
-  const descTextRef = useRef<HTMLSpanElement>(null);
-
-  const measureDescOverflow = useCallback(() => {
-    const el = descTextRef.current;
-    if (!el) {
-      return;
-    }
-    // 溢出检测不能直接比对 scrollHeight/clientHeight：line-clamp 生效时部分内核
-    // （WebKit/WKWebView 及部分 Chromium 版本）scrollHeight 会塌缩成 clamp 高度，
-    // 检不出截断。改为临时把 display 切成 block 彻底解除 clamp 上下文量一次全文高，
-    // 量完即恢复；同步执行不落帧，无闪烁，Chrome/WebKit 行为一致
-    const clampedHeight = el.clientHeight;
-    const prevDisplay = el.style.display;
-    el.style.display = 'block';
-    const fullHeight = el.scrollHeight;
-    el.style.display = prevDisplay;
-    setDescOverflow(fullHeight > clampedHeight);
-  }, []);
-
-  useLayoutEffect(() => {
-    // 展开态 scrollHeight===clientHeight 恒成立，测了会把按钮收掉；展开时保留按钮用于收起
-    if (descExpanded) {
-      return;
-    }
-    measureDescOverflow();
-  }, [description, descExpanded, measureDescOverflow]);
-
-  useEffect(() => {
-    const el = descTextRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') {
-      return;
-    }
-    const observer = new ResizeObserver(() => measureDescOverflow());
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [measureDescOverflow]);
-
   useEffect(() => {
     // 会话补偿刷新会用同一条 Ask 的服务端快照替换 interaction。
     // 该快照只包含 schema 默认值，不能覆盖用户尚未提交的本地编辑。
@@ -277,22 +235,10 @@ const McpAskQuestionCard: React.FC<McpAskQuestionCardProps> = ({
 
   // 卡片弹出后自动获取焦点
   useEffect(() => {
-    if (!disabled) {
+    if (!disabled && keyboardShortcutsEnabled) {
       cardRef.current?.focus();
     }
-  }, [disabled]);
-
-  // 保持焦点始终在卡片上，防止失焦导致快捷键失效
-  const handleBlur = (e: React.FocusEvent) => {
-    if (
-      !disabled &&
-      cardRef.current &&
-      !cardRef.current.contains(e.relatedTarget)
-    ) {
-      e.preventDefault();
-      cardRef.current.focus();
-    }
-  };
+  }, [disabled, keyboardShortcutsEnabled]);
 
   const handleCancel = useCallback(() => {
     void Promise.resolve()
@@ -359,7 +305,6 @@ const McpAskQuestionCard: React.FC<McpAskQuestionCardProps> = ({
       role="region"
       aria-label={title}
       tabIndex={-1}
-      onBlur={handleBlur}
       onKeyDown={handleKeyDown}
     >
       <header className={styles.header}>
@@ -402,28 +347,20 @@ const McpAskQuestionCard: React.FC<McpAskQuestionCardProps> = ({
             </Paragraph>
           ) : null}
           {description ? (
-            <div className={styles.descWrap}>
-              <Text
-                ref={descTextRef}
-                type="secondary"
-                className={classNames(styles.desc, {
-                  [styles['desc-expanded']]: descExpanded,
-                })}
-              >
-                {description}
-              </Text>
-              {descExpanded || descOverflow ? (
-                <button
-                  type="button"
-                  className={styles.descToggle}
-                  onClick={() => setDescExpanded((prev) => !prev)}
-                >
-                  {descExpanded
+            <Paragraph
+              type="secondary"
+              className={styles.desc}
+              ellipsis={{
+                rows: 2,
+                expandable: 'collapsible',
+                symbol: (expanded) =>
+                  expanded
                     ? t('PC.Components.McpAskQuestionCard.collapseDesc')
-                    : t('PC.Components.McpAskQuestionCard.expandDesc')}
-                </button>
-              ) : null}
-            </div>
+                    : t('PC.Components.McpAskQuestionCard.expandDesc'),
+              }}
+            >
+              {description}
+            </Paragraph>
           ) : null}
         </div>
         {renderStatusTag()}

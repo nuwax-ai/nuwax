@@ -136,6 +136,8 @@ export const ZH_TW: SystemLangMap = {
   "PC.Components.AgentType.thirdApp": "三方應用",
   "PC.Components.AppDevEmptyState.addDataDescription": "點選“+“新增資料資源",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "待處理的智能體請求",
+  "PC.Components.AgentInterventionChatLayer.collapse": "收起",
+  "PC.Components.AgentInterventionChatLayer.expand": "展開",
   "PC.Components.AcpPermissionCard.allowAlways": "始終允許",
   "PC.Components.AcpPermissionCard.allowOnce": "允許一次",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "取消（Esc）",

@@ -178,6 +178,8 @@ export const EN_US: SystemLangMap = {
   "PC.Common.Subscription.Status.cancelled": "Cancelled",
   "PC.Common.Subscription.Status.expired": "Expired",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "Pending agent request",
+  "PC.Components.AgentInterventionChatLayer.collapse": "Collapse",
+  "PC.Components.AgentInterventionChatLayer.expand": "Expand",
   "PC.Components.AcpPermissionCard.allowAlways": "Always allow",
   "PC.Components.AcpPermissionCard.allowOnce": "Allow once",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "Cancel (Esc)",

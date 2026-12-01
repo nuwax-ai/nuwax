@@ -7,9 +7,8 @@
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  height: auto;
-  max-height: min(440px, 48vh);
-  overflow: hidden;
+  height: var(--intervention-card-height, auto);
+  max-height: var(--intervention-card-max-height, 80vh);
   border: 1px solid @colorBorderSecondary;
   border-radius: @borderRadiusLg;
   background: @colorBgContainer;
@@ -21,7 +20,7 @@
     align-items: flex-start;
     min-width: 0;
     gap: @marginXs;
-    padding: @paddingSm @paddingSm @paddingXs;
+    padding: @paddingSm 110px @paddingXs @paddingSm;
     background: @colorBgContainer;
     border-bottom: 1px solid @colorBorderSecondary;
     border-radius: @borderRadiusLg @borderRadiusLg 0 0;
@@ -68,45 +67,16 @@
         word-break: break-word;
       }
 
-      .descWrap {
-        margin-top: @marginXxs;
-      }
-
       .desc {
         min-width: 0;
         max-width: 100%;
+        margin-top: @marginXxs;
+        margin-bottom: 0;
         font-size: @fontSizeSm;
         color: @colorTextSecondary;
         line-height: 1.5;
-        // 须带 -webkit- 前缀：裸 box 是废弃语法，现代 Chromium 不认，连带 line-clamp 失效
-        display: -webkit-box;
-        -webkit-box-orient: vertical;
-        // 默认 2 行截断，展开后完整显示
-        -webkit-line-clamp: 2;
-        overflow: hidden;
         word-break: break-word;
         white-space: normal;
-
-        &.desc-expanded {
-          display: block;
-          -webkit-line-clamp: unset;
-        }
-      }
-
-      .descToggle {
-        margin-top: 2px;
-        padding: 0;
-        border: none;
-        background: transparent;
-        color: @colorPrimary;
-        font-size: @fontSizeSm;
-        line-height: 20px;
-        cursor: pointer;
-        user-select: none;
-
-        &:hover {
-          opacity: 0.8;
-        }
       }
     }
 
@@ -349,12 +319,12 @@
 /* ─── 媒体查询响应式 ─── */
 @media screen and (max-width: 520px) {
   .shell {
-    max-height: min(480px, 58vh);
+    max-height: var(--intervention-card-max-height, 80vh);
 
     .header {
       align-items: flex-start;
       gap: @marginXs;
-      padding: @paddingXs @paddingXs @paddingXxs;
+      padding: @paddingXs 110px @paddingXxs @paddingXs;
     }
 
     .wizardBlock,
@@ -376,4 +346,9 @@
       }
     }
   }
+}
+
+// 标题或说明极长时让整张卡片滚动，标题本身不裁剪也不单独滚动。
+.shell.shell {
+  overflow-y: auto;
 }

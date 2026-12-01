@@ -2,6 +2,7 @@ import { TaskUiStateContext } from '@/features/conversation/react/taskUiStateCon
 import { t } from '@/services/i18nRuntime';
 import type { MessageInfo } from '@/types/interfaces/conversationInfo';
 import { mcpAskResolutionKey } from '@/utils/mcpAskResolution';
+import { DownOutlined, UpOutlined } from '@ant-design/icons';
 import classNames from 'classnames';
 import React, {
   useCallback,
@@ -69,6 +70,7 @@ const AgentInterventionChatLayer: React.FC<AgentInterventionChatLayerProps> = ({
   const [dismissedMcpAskRequestIds, setDismissedMcpAskRequestIds] = useState<
     Set<string>
   >(() => new Set());
+  const [collapsed, setCollapsed] = useState(false);
 
   const inFlight = useRef(new Set<string>());
   const responseKey = useCallback(
@@ -126,13 +128,23 @@ const AgentInterventionChatLayer: React.FC<AgentInterventionChatLayerProps> = ({
   // 遮罩对话框的焦点管理：有干预时聚焦入内 + Tab 循环 + 关闭还原（hook 须无条件调用）
   const dialogFocus = useInterventionDialogFocus(queueItems.length > 0);
 
+  useEffect(() => {
+    if (!queueItems.length) setCollapsed(false);
+  }, [queueItems.length]);
+
+  useEffect(() => {
+    setCollapsed(false);
+  }, [conversationId]);
+
   if (!queueItems.length) {
     return null;
   }
 
   return (
     <div
-      className={classNames(styles.host, className)}
+      className={classNames(styles.host, className, {
+        [styles.collapsed]: collapsed,
+      })}
       data-agent-intervention-dock
       role="dialog"
       aria-modal="true"
@@ -141,11 +153,32 @@ const AgentInterventionChatLayer: React.FC<AgentInterventionChatLayerProps> = ({
       ref={dialogFocus.containerRef}
       onKeyDown={dialogFocus.handleKeyDown}
     >
-      <DockPanel
-        items={queueItems}
-        onRespondAcpPermission={onRespondAcpPermission}
-        onRespondMcpAsk={handleRespondMcpAsk}
-      />
+      <div className={styles.panel}>
+        <div className={styles.toolbar}>
+          <button
+            type="button"
+            className={styles.collapseButton}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((previous) => !previous)}
+          >
+            {t(
+              collapsed
+                ? 'PC.Components.AgentInterventionChatLayer.expand'
+                : 'PC.Components.AgentInterventionChatLayer.collapse',
+            )}
+            {collapsed ? (
+              <UpOutlined aria-hidden />
+            ) : (
+              <DownOutlined aria-hidden />
+            )}
+          </button>
+        </div>
+        <DockPanel
+          items={queueItems}
+          onRespondAcpPermission={onRespondAcpPermission}
+          onRespondMcpAsk={handleRespondMcpAsk}
+        />
+      </div>
     </div>
   );
 };
