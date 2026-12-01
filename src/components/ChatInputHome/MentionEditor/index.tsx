@@ -32,6 +32,7 @@ import type {
 } from '@/features/conversation/domain/conversationPageCache';
 import { t } from '@/services/i18nRuntime';
 import { AgentComponentTypeEnum } from '@/types/enums/agent';
+import { isImeConfirming } from '@/utils/imeEnter';
 import classNames from 'classnames';
 import React, {
   useCallback,
@@ -665,6 +666,13 @@ const MentionEditor = React.forwardRef<MentionEditorHandle, MentionEditorProps>(
     const mentionPopupRef = useRef<AtResourcePopupHandle>(null);
     /** 是否正在进行中文输入（IME 输入法） */
     const isComposingRef = useRef<boolean>(false);
+    const compositionKeyGuardRef = useRef(false);
+    const compositionKeyGuardTimerRef = useRef<ReturnType<typeof setTimeout>>();
+
+    useEffect(
+      () => () => clearTimeout(compositionKeyGuardTimerRef.current),
+      [],
+    );
     /** 当前 @ 符号在文本中的位置索引 */
     const mentionAtIndexRef = useRef<number>(-1);
     /** 保存的光标 Range，用于在选择提及时恢复位置 */
@@ -2093,7 +2101,7 @@ const MentionEditor = React.forwardRef<MentionEditorHandle, MentionEditorProps>(
     const handleKeyDown = useCallback(
       (e: React.KeyboardEvent<HTMLDivElement>) => {
         // 中文输入时跳过
-        if (isComposingRef.current) return;
+        if (compositionKeyGuardRef.current || isImeConfirming(e)) return;
 
         // 撤销/重做：使用组件内快照栈，覆盖输入与粘贴
         if (e.ctrlKey || e.metaKey) {
@@ -2214,7 +2222,9 @@ const MentionEditor = React.forwardRef<MentionEditorHandle, MentionEditorProps>(
      * 处理中文输入开始（IME 开始）
      */
     const handleCompositionStart = useCallback(() => {
+      clearTimeout(compositionKeyGuardTimerRef.current);
       isComposingRef.current = true;
+      compositionKeyGuardRef.current = true;
       // 输入法候选阶段虽然还未正式上屏，但此时不应继续显示 placeholder
       setIsEditorEmpty(false);
     }, []);
@@ -2224,6 +2234,11 @@ const MentionEditor = React.forwardRef<MentionEditorHandle, MentionEditorProps>(
      */
     const handleCompositionEnd = useCallback(() => {
       isComposingRef.current = false;
+      // Safari 可能先结束组字，再派发同一次选词回车。
+      clearTimeout(compositionKeyGuardTimerRef.current);
+      compositionKeyGuardTimerRef.current = setTimeout(() => {
+        compositionKeyGuardRef.current = false;
+      }, 0);
       // 输入完成后触发检测
       handleInput();
     }, [handleInput]);

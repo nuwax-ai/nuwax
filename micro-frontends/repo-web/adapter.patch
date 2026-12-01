@@ -711,17 +711,6 @@ diff --git a/src/pages/LibraryPortal.tsx b/src/pages/LibraryPortal.tsx
 index 802943b..7f94726 100644
 --- a/src/pages/LibraryPortal.tsx
 +++ b/src/pages/LibraryPortal.tsx
-@@ -28,8 +28,8 @@ import {
- import { confirmDialog, promptDialog, toast } from '../lib/feedback-state'
- import { shareUrl } from '../lib/paths'
- import { initialNavOpen, writeNavOpenPref } from '../lib/navPrefs'
--import { pageCategory, type TypeFilter } from '../lib/pageCategory'
--import { rowMenuPosition, type RowMenuPosition } from '../lib/row-menu-position'
-+import { pageCategory } from '../lib/pageCategory';
-+import { rowMenuPosition } from '../lib/row-menu-position';
- import { useIsMobile } from '../hooks/useIsMobile'
- import { useTreeChannel } from '../hooks/useTreeChannel'
- 
 @@ -112,6 +112,8 @@ interface MenuPage {
   * 最近访问另有「移除访问记录」。
   */

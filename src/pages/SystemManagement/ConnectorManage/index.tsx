@@ -386,7 +386,7 @@ const ConnectorManage: React.FC = () => {
         {
           // 查看：原地打开右侧详情抽屉（概览 + 工具列表表格，不跳路由保住筛选态）
           key: 'detail',
-          label: dict('PC.Pages.ConnectorManage.actionView'),
+          label: dict('PC.Pages.ConnectorManage.actionTools'),
           onClick: () => {
             setEditRecord(null);
             setDetailService(record.service);

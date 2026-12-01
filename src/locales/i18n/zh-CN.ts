@@ -6691,6 +6691,7 @@ export const ZH_CN: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '连接状态',
   'PC.Pages.ConnectorManage.columnModified': '更新时间',
   'PC.Pages.ConnectorManage.actionView': '查看',
+  'PC.Pages.ConnectorManage.actionTools': '工具',
   'PC.Pages.ConnectorManage.statusEnabled': '启用',
   'PC.Pages.ConnectorManage.statusDisabled': '停用',
   'PC.Pages.ConnectorManage.authNoAuth': '免鉴权',
