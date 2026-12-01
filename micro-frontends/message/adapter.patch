@@ -3307,3 +3307,23 @@ diff --git a/nuwax-im-web/vite.config.ts b/nuwax-im-web/vite.upstream.config.ts
 similarity index 100%
 rename from nuwax-im-web/vite.config.ts
 rename to nuwax-im-web/vite.upstream.config.ts
+diff --git a/nuwax-im-web/src/lib/meetingWindow.ts b/nuwax-im-web/src/lib/meetingWindow.ts
+index a65a70c49..569d562bf 100644
+--- a/nuwax-im-web/src/lib/meetingWindow.ts
++++ b/nuwax-im-web/src/lib/meetingWindow.ts
+@@ -29,6 +29,8 @@
+  * 换成绝对地址 —— 空白文档的 baseURI 解析不出相对路径。
+  */
+ 
++import { prepareMessageMeetingStyles } from '../meetingWindowStyles';
++
+ /** 独立窗口的 window.name：同名窗口会被复用（不会每点一次多开一个）。 */
+ export const MEETING_WINDOW_NAME = 'nuwax-im-meeting-window';
+ 
+@@ -161,5 +163,6 @@ export function prepareDocument(
+   root.id = rootId;
+   root.style.height = '100%';
+   body.appendChild(root);
++  prepareMessageMeetingStyles(target, root);
+   return root;
+ }
