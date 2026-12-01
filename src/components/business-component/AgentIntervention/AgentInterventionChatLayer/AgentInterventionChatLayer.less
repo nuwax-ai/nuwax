@@ -3,13 +3,17 @@
 .host {
   box-sizing: border-box;
   width: 100%;
+
+  --intervention-fold-extra: 70px;
 }
 
 .host.collapsed {
   padding-bottom: 0;
   animation: none;
 
-  --intervention-card-height: calc(var(--chat-input-height, 64px) + 70px);
+  --intervention-card-height: calc(
+    var(--chat-input-height, 64px) + var(--intervention-fold-extra)
+  );
   --intervention-card-max-height: var(--intervention-card-height);
 }
 

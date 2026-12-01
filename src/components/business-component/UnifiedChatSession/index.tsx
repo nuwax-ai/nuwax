@@ -517,6 +517,7 @@ const UnifiedChatSessionInner: React.FC<UnifiedChatSessionProps> = ({
       {/* 指令介入审批卡片区 */}
       <AgentInterventionChatLayer
         {...interventionLayer.chatLayerProps}
+        chatInputContainerRef={chatInputContainerRef}
         className={cx(styles['intervention-dock'])}
       />
 
