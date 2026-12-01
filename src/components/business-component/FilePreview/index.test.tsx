@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from '@testing-library/react';
 import { message } from 'antd';
 import type { ReactNode } from 'react';
@@ -22,6 +23,7 @@ vi.mock('@/features/client-shell/localFileService', () => ({
   prepareLocalFilePreview: local.prepare,
   retryLocalFilesContext: vi.fn(),
   saveLocalFile: local.save,
+  isLocalPreviewUrl: () => false,
 }));
 
 vi.mock('@/services/i18nRuntime', () => ({
@@ -630,5 +632,32 @@ describe('FilePreview xlsx', () => {
 
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0][0]).toBe(buffer);
+  });
+
+  it('远程地址先按业务请求读成内容，不把跨域地址交给插件', async () => {
+    vi.useRealTimers();
+    const bytes = new Uint8Array([0x50, 0x4b, 0x03, 0x04]).buffer;
+    const preview = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(jsPreviewExcel.init).mockReturnValue({
+      preview,
+      destroy: vi.fn(),
+      fileData: bytes,
+      workbookDataSource: [],
+      mediasSource: [],
+    });
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      body: null,
+      arrayBuffer: async () => bytes,
+    } as Response);
+    const src =
+      'https://testagent.xspaceagi.com/api/computer/static/1465924/rules.xlsx?t=1';
+
+    render(<FilePreview src={src} fileType="xlsx" />);
+    await waitFor(() => {
+      expect(fetch).toHaveBeenCalledWith(src, expect.any(Object));
+    });
+    expect(preview).toHaveBeenCalledTimes(1);
+    expect(preview.mock.calls[0][0]).toBe(bytes);
   });
 });
