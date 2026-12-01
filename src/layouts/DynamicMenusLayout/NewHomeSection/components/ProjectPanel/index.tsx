@@ -71,14 +71,17 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import { history } from 'umi';
+import type { ProjectExpansionPreference } from '../../collapsePreference';
 import {
-  readCollapsedProjectKeys,
-  writeCollapsedProjectKeys,
+  isProjectExpanded,
+  readProjectExpansionPreference,
+  writeProjectExpansionPreference,
 } from '../../collapsePreference';
 import { useNow } from '../../useNow';
 import { formatRelativeTime } from '../../utils';
@@ -173,6 +176,20 @@ export interface ProjectItem {
   owner?: boolean;
   children?: ProjectChildItem[];
 }
+
+/** 旧版集合记录收起项，新版集合记录展开项。 */
+const updateProjectExpansion = (
+  preference: ProjectExpansionPreference,
+  keys: string[],
+  expanded: boolean,
+): ProjectExpansionPreference => {
+  const next = new Set(preference.keys);
+  keys.forEach((key) => {
+    if (expanded === preference.legacyExpandedByDefault) next.delete(key);
+    else next.add(key);
+  });
+  return { ...preference, keys: next };
+};
 
 /**
  * 项目详情页路径：与 SpaceProjectManage 卡片点击同映射，仅三类有详情页的
@@ -308,16 +325,16 @@ const ProjectPanel = forwardRef<
     const [loading, setLoading] = useState(true);
     const [loadError, setLoadError] = useState(false);
     // 标记集合一律存复合键（projectKeyOf）：projectId 跨项目类型撞车，裸 id 会串标记。
-    // 收起集合同时是用户最后一次布局（NW-149），初始化与变更都读写本地偏好
-    const [collapsedIds, setCollapsedIds] = useState<Set<string>>(() =>
-      readCollapsedProjectKeys(),
+    // 无历史偏好时默认收起；用户操作后保留展开状态，兼容旧版收起集合。
+    const [projectExpansion, setProjectExpansion] = useState(() =>
+      readProjectExpansionPreference(),
     );
     const [visibleChildCounts, setVisibleChildCounts] = useState<
       Record<string, number>
     >({});
     useEffect(() => {
-      writeCollapsedProjectKeys(collapsedIds);
-    }, [collapsedIds]);
+      writeProjectExpansionPreference(projectExpansion);
+    }, [projectExpansion]);
     // 项目级标记：置顶/归档/收藏回读自后端字段（字段未返回时不标记）
     const [pinnedIds, setPinnedIds] = useState<Set<string>>(() => new Set());
     const [archivedIds, setArchivedIds] = useState<Set<string>>(
@@ -916,21 +933,19 @@ const ProjectPanel = forwardRef<
 
     const handleProjectClick = (project: ProjectItem) => {
       const key = projectKeyOf(project);
-      if (!collapsedIds.has(key)) {
+      if (isProjectExpanded(projectExpansion, key)) {
         // 主动关闭项目结束本次浏览，下次打开从最近会话重新展开。
         setVisibleChildCounts((previous) => ({
           ...previous,
           [key]: PROJECT_CONVERSATION_PAGE_SIZE,
         }));
       }
-      setCollapsedIds((prev) => {
-        const next = new Set(prev);
-        if (next.has(key)) {
-          next.delete(key);
-        } else {
-          next.add(key);
-        }
-        return next;
+      setProjectExpansion((previous) => {
+        return updateProjectExpansion(
+          previous,
+          [key],
+          !isProjectExpanded(previous, key),
+        );
       });
     };
 
@@ -1066,7 +1081,7 @@ const ProjectPanel = forwardRef<
     ]);
 
     // 当前路由会话反查所属项目（会话条目无项目归属字段，只能扫已加载的子会话）；
-    // 命中结果为复合键，与 collapsedIds 键口径一致
+    // 命中结果为复合键，与项目展开偏好键口径一致
     const activeChildProjectKey = useMemo(
       () => findProjectKeyByConversation(visibleProjects, activeConversationId),
       [visibleProjects, activeConversationId],
@@ -1076,11 +1091,9 @@ const ProjectPanel = forwardRef<
     // 用户随后手动折叠不会被强制弹回）
     useEffect(() => {
       if (activeChildProjectKey === null) return;
-      setCollapsedIds((prev) => {
-        if (!prev.has(activeChildProjectKey)) return prev;
-        const next = new Set(prev);
-        next.delete(activeChildProjectKey);
-        return next;
+      setProjectExpansion((previous) => {
+        if (isProjectExpanded(previous, activeChildProjectKey)) return previous;
+        return updateProjectExpansion(previous, [activeChildProjectKey], true);
       });
     }, [activeChildProjectKey]);
 
@@ -1096,11 +1109,11 @@ const ProjectPanel = forwardRef<
 
     const allVisibleProjectsExpanded =
       visibleProjects.length > 0 &&
-      visibleProjects.every(
-        (project) => !collapsedIds.has(projectKeyOf(project)),
+      visibleProjects.every((project) =>
+        isProjectExpanded(projectExpansion, projectKeyOf(project)),
       );
 
-    useEffect(() => {
+    useLayoutEffect(() => {
       onAllExpandedChange?.(allVisibleProjectsExpanded);
     }, [allVisibleProjectsExpanded, onAllExpandedChange]);
 
@@ -1118,14 +1131,12 @@ const ProjectPanel = forwardRef<
               return next;
             });
           }
-          setCollapsedIds((previous) => {
-            const next = new Set(previous);
-            visibleProjects.forEach((project) => {
-              const key = projectKeyOf(project);
-              if (allExpanded) next.add(key);
-              else next.delete(key);
-            });
-            return next;
+          setProjectExpansion((previous) => {
+            return updateProjectExpansion(
+              previous,
+              visibleProjects.map(projectKeyOf),
+              !allExpanded,
+            );
           });
         },
         hasExecutingChildren: () =>
@@ -1141,7 +1152,7 @@ const ProjectPanel = forwardRef<
               const candidates = projectsRef.current.filter(
                 (project) =>
                   !archivedIds.has(projectKeyOf(project)) &&
-                  !collapsedIds.has(projectKeyOf(project)),
+                  isProjectExpanded(projectExpansion, projectKeyOf(project)),
               );
               return requestChildrenBatched(candidates);
             };
@@ -1188,7 +1199,7 @@ const ProjectPanel = forwardRef<
         visibleProjects,
         allVisibleProjectsExpanded,
         archivedIds,
-        collapsedIds,
+        projectExpansion,
         fetchPage,
         requestChildrenBatched,
       ],
@@ -1728,7 +1739,7 @@ const ProjectPanel = forwardRef<
       >
         {visibleProjects.map((project) => {
           const projectKey = projectKeyOf(project);
-          const expanded = !collapsedIds.has(projectKey);
+          const expanded = isProjectExpanded(projectExpansion, projectKey);
           const children = project.children ?? [];
           const visibleChildCount =
             visibleChildCounts[projectKey] ?? PROJECT_CONVERSATION_PAGE_SIZE;
