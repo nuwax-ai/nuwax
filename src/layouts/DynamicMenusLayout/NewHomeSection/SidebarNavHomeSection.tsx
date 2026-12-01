@@ -196,14 +196,18 @@ const SidebarNavHomeSection: React.FC<{ shell: HomeSectionDataShell }> = ({
           }}
         >
           <svg
-            width="13"
-            height="13"
-            viewBox="0 0 24 24"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.6"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            focusable="false"
           >
-            <path d="m8 9 4-4 4 4M8 15l4 4 4-4" />
+            <path d="M4 6l4-4 4 4M4 10l4 4 4-4" />
           </svg>
         </button>
       )}
