@@ -6697,6 +6697,7 @@ export const EN_US: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': 'Connection',
   'PC.Pages.ConnectorManage.columnModified': 'Updated At',
   'PC.Pages.ConnectorManage.actionView': 'View',
+  'PC.Pages.ConnectorManage.actionTools': 'Tools',
   'PC.Pages.ConnectorManage.statusEnabled': 'Enabled',
   'PC.Pages.ConnectorManage.statusDisabled': 'Disabled',
   'PC.Pages.ConnectorManage.authNoAuth': 'No Auth',

@@ -174,6 +174,14 @@
   width: 40px;
   height: 40px;
   font-size: 20px;
+
+  // grid 卡片图标占满 40 容器（基础块的 24px 仅服务 list 变体）；
+  // 图片沿用基础块的圆形裁切与 cover
+  img,
+  svg {
+    width: 100%;
+    height: 100%;
+  }
 }
 
 .card-heading {

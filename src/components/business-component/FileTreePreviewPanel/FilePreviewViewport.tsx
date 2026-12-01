@@ -50,6 +50,7 @@ export default function FilePreviewViewport({
       return element;
     };
     const roots = new Map<string, Element>([['root', root]]);
+    const restoredElements = new Map<string, Element>();
     const restore = () => {
       if (disposed || root.getClientRects().length === 0) return;
       for (const [key, offset] of pending) {
@@ -57,6 +58,11 @@ export default function FilePreviewViewport({
         const parent = roots.get(key.slice(0, split));
         const element = parent ? find(parent, key.slice(split + 1)) : null;
         if (!element || element.clientHeight === 0) continue;
+        restoredElements.set(key, element);
+        if (element.getAttribute('data-preview-resize-scroll') === 'pending') {
+          pending.delete(key);
+          continue;
+        }
         // 等正文/图片撑开高度，不能把加载中的 0 当成恢复完成。
         element.scrollTop = offset.top;
         element.scrollLeft = offset.left;
@@ -96,6 +102,7 @@ export default function FilePreviewViewport({
             left: scrollElement.scrollLeft,
           },
         };
+        restoredElements.set(key, scrollElement);
         latest.current.onPositionChange?.(saved);
       };
       parent.addEventListener('scroll', onScroll, true);
@@ -157,9 +164,31 @@ export default function FilePreviewViewport({
     observe(root, 'root');
     const observer = new MutationObserver(() => {
       attachFrames();
-      // 刷新正文可能替换滚动节点；新节点仍恢复到刚才的位置。
-      for (const [key, offset] of Object.entries(saved))
-        pending.set(key, offset);
+      // 只有滚动节点本身被替换时才恢复；PDF 翻页会频繁增删画布。
+      let pathsChanged = false;
+      for (const [key, offset] of Object.entries(saved)) {
+        const split = key.indexOf(':');
+        const parent = roots.get(key.slice(0, split));
+        const element = parent ? find(parent, key.slice(split + 1)) : null;
+        const previous = restoredElements.get(key);
+        if (previous && parent?.contains(previous) && element !== previous) {
+          // 加载提示等兄弟节点可能增删，滚动节点仍然存在，只需更新其路径。
+          const newKey = `${key.slice(0, split)}:${pathOf(previous, parent)}`;
+          saved = { ...saved, [newKey]: saved[newKey] ?? offset };
+          delete saved[key];
+          if (pending.has(key)) {
+            if (!pending.has(newKey)) pending.set(newKey, pending.get(key)!);
+            pending.delete(key);
+          }
+          restoredElements.delete(key);
+          restoredElements.set(newKey, previous);
+          pathsChanged = true;
+        } else if (previous && element !== previous) {
+          pending.set(key, offset);
+          restoredElements.delete(key);
+        }
+      }
+      if (pathsChanged) latest.current.onPositionChange?.(saved);
       restore();
     });
     observer.observe(root, { childList: true, subtree: true });

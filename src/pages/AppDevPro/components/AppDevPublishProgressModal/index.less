@@ -8,11 +8,21 @@
 
 .phaseText {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   font-size: 13px;
   line-height: 20px;
   color: @colorTextSecondary;
+
+  :global(.anticon) {
+    margin-top: 3px;
+  }
+}
+
+.phaseTextBody {
+  flex: 1;
+  min-width: 0;
+  word-break: break-word;
 }
 
 .successIcon {
