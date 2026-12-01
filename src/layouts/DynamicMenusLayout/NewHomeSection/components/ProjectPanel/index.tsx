@@ -265,6 +265,8 @@ const ProjectPanel = forwardRef<
     compact?: boolean;
     /** 可见项目数变化上报(分组头计数用,对齐任务计数=过滤归档后的可见数) */
     onVisibleCountChange?: (count: number) => void;
+    /** 可见项目是否全部展开，用于同步分组头的操作图标。 */
+    onAllExpandedChange?: (allExpanded: boolean) => void;
     /** 子项会话点击跳转(与任务列表同一路由逻辑) */
     onConversationClick?: (item: ConversationInfo) => void;
     /** 当前路由会话 id(/home/chat/:id,字符串)。命中子会话时高亮该行并确保所属项目展开 */
@@ -287,6 +289,7 @@ const ProjectPanel = forwardRef<
   (
     {
       onVisibleCountChange,
+      onAllExpandedChange,
       onConversationClick,
       compact = false,
       activeConversationId,
@@ -1091,13 +1094,21 @@ const ProjectPanel = forwardRef<
       );
     }, [activeChildProjectKey, activeConversationId, onActiveChildResolved]);
 
+    const allVisibleProjectsExpanded =
+      visibleProjects.length > 0 &&
+      visibleProjects.every(
+        (project) => !collapsedIds.has(projectKeyOf(project)),
+      );
+
+    useEffect(() => {
+      onAllExpandedChange?.(allVisibleProjectsExpanded);
+    }, [allVisibleProjectsExpanded, onAllExpandedChange]);
+
     useImperativeHandle(
       ref,
       () => ({
         toggleAll: () => {
-          const allExpanded = visibleProjects.every(
-            (project) => !collapsedIds.has(projectKeyOf(project)),
-          );
+          const allExpanded = allVisibleProjectsExpanded;
           if (allExpanded) {
             setVisibleChildCounts((previous) => {
               const next = { ...previous };
@@ -1175,6 +1186,7 @@ const ProjectPanel = forwardRef<
       }),
       [
         visibleProjects,
+        allVisibleProjectsExpanded,
         archivedIds,
         collapsedIds,
         fetchPage,
