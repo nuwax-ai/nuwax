@@ -14,10 +14,13 @@
   overflow: hidden;
 
   &.cardDocked {
-    height: auto;
+    height: var(--intervention-card-height, auto);
     // cqh 相对于 UnifiedChatSession，会随会话区域高度变化。
     // vh 作为不支持容器查询单位时的兜底。
-    max-height: var(--intervention-max-height, 80vh);
+    max-height: var(
+      --intervention-card-max-height,
+      var(--intervention-max-height, 80vh)
+    );
 
     .title {
       white-space: normal;
@@ -42,7 +45,7 @@
     display: flex;
     align-items: flex-start;
     gap: @marginXs;
-    padding: @paddingSm @paddingSm @paddingXs;
+    padding: @paddingSm 110px @paddingXs @paddingSm;
     // background: @colorBgContainer;
 
     .icon {
@@ -434,6 +437,10 @@
     font-size: @fontSizeSm;
     resize: none;
   }
+}
+
+.card.card {
+  overflow-y: auto;
 }
 
 .shortcut {
