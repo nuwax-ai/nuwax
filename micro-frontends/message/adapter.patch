@@ -3327,3 +3327,43 @@ index a65a70c49..569d562bf 100644
 +  prepareMessageMeetingStyles(target, root);
    return root;
  }
+diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
+index 1395c03..7c7b7bf 100644
+--- a/nuwax-im-web/src/lib/leaveGuard.ts
++++ b/nuwax-im-web/src/lib/leaveGuard.ts
+@@ -32,6 +32,7 @@
+  * 组件卸载时（effect cleanup）同样处理。
+  */
+ import { useEffect, useRef } from 'react';
++import { isMessageEmbedded } from '../hostRuntime';
+ 
+ /** 浏览器原生提示：返回非空字符串即可触发（现代浏览器忽略自定义文案）。 */
+ const LEAVE_PROMPT_TEXT = '会议还在进行中，确定要离开会议吗？';
+@@ -105,6 +106,11 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
+     return e.returnValue;
+   };
+ 
++  const removeBeforeUnload = () => host.removeEventListener('beforeunload', onBeforeUnload);
++  host.addEventListener('beforeunload', onBeforeUnload);
++  // 内嵌会议随主站路由保活，主站历史栈由宿主管理。
++  if (isMessageEmbedded()) return removeBeforeUnload;
++
+   const onPopState = () => {
+     if (disposed || done) return;
+     if (selfBack) {
+@@ -138,14 +144,13 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
+     }
+   };
+ 
+-  host.addEventListener('beforeunload', onBeforeUnload as (e: never) => void);
+   host.addEventListener('popstate', onPopState as (e: never) => void);
+   pushGuard();
+ 
+   return () => {
+     if (disposed) return;
+     disposed = true;
+-    host.removeEventListener('beforeunload', onBeforeUnload as (e: never) => void);
++    removeBeforeUnload();
+     host.removeEventListener('popstate', onPopState as (e: never) => void);
+     // ★主动离会 / 会议结束：把我们多压的那条记录弹掉，别污染用户的历史栈。
+     if (!selfBack && isGuardEntry(host)) {
