@@ -66,10 +66,34 @@ async function renderPdf(url, container, request) {
 
     // Use device pixel ratio to improve PDF rendering clarity
     const scale = window.devicePixelRatio || 2;
+    // pdf.umd 的 preview() 不返回 Promise：会先插入灰底 wrapper，页画布异步才画完。
+    // 必须等到首批 onRendered，否则 H5/App webview 会先闪出灰条空白页。
+    let firstPaintSettled = false;
+    let resolveFirstPaint;
+    let rejectFirstPaint;
+    const firstPaint = new Promise((resolve, reject) => {
+        resolveFirstPaint = resolve;
+        rejectFirstPaint = reject;
+    });
     const previewer = jsPreviewPdf.init(container, {
         width: container.clientWidth * scale,
         height: container.clientHeight * scale,
-        onRendered: syncSize,
+        onRendered: () => {
+            if (!firstPaintSettled) {
+                firstPaintSettled = true;
+                resolveFirstPaint();
+            }
+            syncSize();
+        },
+        onError: (error) => {
+            if (firstPaintSettled) return;
+            firstPaintSettled = true;
+            rejectFirstPaint(
+                error instanceof Error
+                    ? error
+                    : new Error(String(error || 'Document rendering failed')),
+            );
+        },
     });
     const { wrapper, wrapperMain } = previewer;
     wrapper.style.overflowAnchor = 'none';
@@ -123,7 +147,25 @@ async function renderPdf(url, container, request) {
             previewer.destroy();
         },
     };
-    await previewer.preview(url);
+    previewer.preview(url);
+    assertCurrentPreview(request);
+    const abortError = () => new DOMException('Preview cancelled', 'AbortError');
+    if (request.controller.signal.aborted) throw abortError();
+    await new Promise((resolve, reject) => {
+        const onAbort = () => reject(abortError());
+        request.controller.signal.addEventListener('abort', onAbort, { once: true });
+        firstPaint.then(
+            (value) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                resolve(value);
+            },
+            (error) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                reject(error);
+            },
+        );
+    });
+    assertCurrentPreview(request);
 }
 
 function isCurrentPreview(request) {

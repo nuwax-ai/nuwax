@@ -325,6 +325,73 @@ async function createPage(
 }
 
 describe('静态 PDF 预览', () => {
+  function installPdfPreview(
+    page: Awaited<ReturnType<typeof createPage>>,
+    options: { fireRendered?: boolean } = {},
+  ) {
+    const wrapper = page.win.document.createElement('div');
+    const main = page.win.document.createElement('div');
+    const canvas = page.win.document.createElement('canvas');
+    Object.defineProperties(wrapper, {
+      clientWidth: { get: () => page.container.clientWidth },
+      clientHeight: { get: () => page.container.clientHeight },
+    });
+    main.style.paddingTop = '30px';
+    canvas.dataset.id = '2';
+    canvas.width = 1200;
+    main.appendChild(canvas);
+    wrapper.appendChild(main);
+    const onScroll = Object.assign(
+      vi.fn<(event: { target: Element }) => void>(),
+      {
+        cancel: vi.fn(),
+      },
+    );
+    let onRendered: (() => void) | undefined;
+    let onError: ((error: Error) => void) | undefined;
+    const previewer = {
+      wrapper,
+      wrapperMain: main,
+      pageWidth: 780,
+      pageHeight: 1170,
+      totalItems: 5,
+      visibleItems: 5,
+      options: {},
+      onScroll,
+      preview: vi.fn(() => {
+        if (options.fireRendered !== false) {
+          queueMicrotask(() => onRendered?.());
+        }
+      }),
+      destroy: vi.fn(() => wrapper.remove()),
+    };
+    const init = vi.fn(
+      (
+        _container: Element,
+        previewOptions?: {
+          onRendered?: () => void;
+          onError?: (error: Error) => void;
+        },
+      ) => {
+        onRendered = previewOptions?.onRendered;
+        onError = previewOptions?.onError;
+        page.container.appendChild(wrapper);
+        return previewer;
+      },
+    );
+    Object.defineProperty(page.win, 'jsPreviewPdf', { value: { init } });
+    return {
+      wrapper,
+      main,
+      canvas,
+      onScroll,
+      previewer,
+      init,
+      getOnRendered: () => onRendered,
+      getOnError: () => onError,
+    };
+  }
+
   it.each([true, false])(
     '窗口缩窄（RO=%s）时缩放现有画布并保留页内位置',
     async (resizeObserver) => {
@@ -332,41 +399,8 @@ describe('静态 PDF 预览', () => {
         query: 'docUrl=https%3A%2F%2Fpreview.example%2Ffiles%2Fsample.pdf',
         resizeObserver,
       });
-      const wrapper = page.win.document.createElement('div');
-      const main = page.win.document.createElement('div');
-      const canvas = page.win.document.createElement('canvas');
-      Object.defineProperties(wrapper, {
-        clientWidth: { get: () => page.container.clientWidth },
-        clientHeight: { get: () => page.container.clientHeight },
-      });
-      main.style.paddingTop = '30px';
-      canvas.dataset.id = '2';
-      canvas.width = 1200;
-      main.appendChild(canvas);
-      wrapper.appendChild(main);
-      const onScroll = Object.assign(
-        vi.fn<(event: { target: Element }) => void>(),
-        {
-          cancel: vi.fn(),
-        },
-      );
-      const previewer = {
-        wrapper,
-        wrapperMain: main,
-        pageWidth: 780,
-        pageHeight: 1170,
-        totalItems: 5,
-        visibleItems: 5,
-        options: {},
-        onScroll,
-        preview: vi.fn(),
-        destroy: vi.fn(() => wrapper.remove()),
-      };
-      const init = vi.fn(() => {
-        page.container.appendChild(wrapper);
-        return previewer;
-      });
-      Object.defineProperty(page.win, 'jsPreviewPdf', { value: { init } });
+      const { wrapper, main, canvas, onScroll, previewer, init } =
+        installPdfPreview(page);
       await page.win.startPreview();
 
       wrapper.scrollTop = 1800;
@@ -391,6 +425,29 @@ describe('静态 PDF 预览', () => {
       expect(previewer.destroy).toHaveBeenCalledOnce();
     },
   );
+
+  it('首屏画布完成前保持 loading，不提前露出灰底空白页', async () => {
+    const page = await createPage({
+      query: 'docUrl=https%3A%2F%2Fpreview.example%2Ffiles%2Fsample.pdf',
+    });
+    const { previewer, getOnRendered } = installPdfPreview(page, {
+      fireRendered: false,
+    });
+    const started = page.win.startPreview();
+    await flush();
+    expect(previewer.preview).toHaveBeenCalledOnce();
+    expect(page.hidden('loadingOverlay')).toBe(false);
+    expect(page.notify).not.toHaveBeenCalled();
+
+    getOnRendered()?.();
+    await started;
+    expect(page.hidden('loadingOverlay')).toBe(true);
+    expect(page.hidden('errorOverlay')).toBe(true);
+    expectNotice(page.notify, {
+      type: 'preview_success',
+      fileType: 'pdf',
+    });
+  });
 });
 
 describe('静态 PPTX 分享页', () => {
