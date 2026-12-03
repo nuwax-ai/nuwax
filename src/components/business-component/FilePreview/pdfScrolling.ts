@@ -90,7 +90,7 @@ export function improvePdfScrolling(
         (Math.max(positionToRestore.top - padding, 0) * stride) /
           (positionToRestore.pageHeight + gap);
       positionToRestore = undefined;
-      // 外层可能先观察到画布变更，后收到原生 scroll 事件；保留结果供外层认领。
+      // 在当前滚动节点存续期间，外层只记录 PDF 恢复后的位置。
       wrapper.dataset.previewResizeScroll = 'restored';
     }
     const first = Math.max(
