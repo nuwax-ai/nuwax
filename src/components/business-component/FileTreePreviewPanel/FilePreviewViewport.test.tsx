@@ -164,9 +164,42 @@ it('PDF 完成比例恢复后，异步到达的滚动事件不会被旧位置抢
   body.appendChild(document.createElement('canvas'));
   await Promise.resolve();
   expect(body.scrollTop).toBe(700);
+  expect(body.getAttribute('data-preview-resize-scroll')).toBe('restored');
   expect(props.onPositionChange).toHaveBeenLastCalledWith({
     'root:0': { top: 700, left: 0 },
   });
+});
+
+it('PDF 比例恢复与滚动事件完成后，重新监听同一节点也不会写回旧像素值', async () => {
+  const onPositionChange = vi.fn();
+  const view = (active: boolean) => (
+    <FilePreviewViewport
+      identity="pdf"
+      active={active}
+      position={{ 'root:0': { top: 500, left: 0 } }}
+      onPositionChange={onPositionChange}
+    >
+      <div data-testid="body" data-preview-resize-scroll="pending" />
+    </FilePreviewViewport>
+  );
+  const { getByTestId, rerender } = render(view(true));
+  const body = getByTestId('body');
+  body.appendChild(document.createElement('canvas'));
+  await Promise.resolve();
+  body.scrollTop = 700;
+  body.setAttribute('data-preview-resize-scroll', 'restored');
+  fireEvent.scroll(body);
+  expect(onPositionChange).toHaveBeenLastCalledWith({
+    'root:0': { top: 700, left: 0 },
+  });
+
+  // 另一次监听仍拿到旧缓存，但 PDF 并未重新创建滚动节点。
+  rerender(view(false));
+  rerender(view(true));
+  body.appendChild(document.createElement('canvas'));
+  await Promise.resolve();
+  expect(getByTestId('body')).toBe(body);
+  expect(body.scrollTop).toBe(700);
 });
 
 it('加载提示插入或移除导致节点路径变化时，保留同一滚动节点的当前位置', async () => {
