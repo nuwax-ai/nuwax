@@ -67,13 +67,12 @@ export default function FilePreviewViewport({
           continue;
         }
         if (pdfResizeState === 'restored') {
-          // PDF 已按新尺寸恢复；原生 scroll 事件可能晚于画布变更通知。
+          // 画布和加载提示仍可能触发恢复。该节点存续期间由 PDF 管理位置。
           saved = {
             ...saved,
             [key]: { top: element.scrollTop, left: element.scrollLeft },
           };
           pending.delete(key);
-          element.removeAttribute('data-preview-resize-scroll');
           latest.current.onPositionChange?.(saved);
           continue;
         }
@@ -109,12 +108,6 @@ export default function FilePreviewViewport({
           scrollElement.scrollWidth <= scrollElement.clientWidth
         )
           return;
-        if (
-          scrollElement.getAttribute('data-preview-resize-scroll') ===
-          'restored'
-        ) {
-          scrollElement.removeAttribute('data-preview-resize-scroll');
-        }
         saved = {
           ...saved,
           [key]: {
