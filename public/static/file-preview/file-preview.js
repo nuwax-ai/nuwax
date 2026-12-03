@@ -56,8 +56,9 @@ async function renderXlsx(url, container) {
     await currentPreviewer.preview(url);
 }
 
-async function renderPdf(url, container) {
+async function renderPdf(url, container, request) {
     await loadScript('/libs/js-preview/pdf.umd.js');
+    assertCurrentPreview(request);
 
     if (typeof jsPreviewPdf === 'undefined') {
         throw new Error('Failed to load PDF preview library');
@@ -65,11 +66,64 @@ async function renderPdf(url, container) {
 
     // Use device pixel ratio to improve PDF rendering clarity
     const scale = window.devicePixelRatio || 2;
-    currentPreviewer = jsPreviewPdf.init(container, {
+    const previewer = jsPreviewPdf.init(container, {
         width: container.clientWidth * scale,
         height: container.clientHeight * scale,
+        onRendered: syncSize,
     });
-    await currentPreviewer.preview(url);
+    const { wrapper, wrapperMain } = previewer;
+    wrapper.style.overflowAnchor = 'none';
+    let aspectRatio;
+
+    function syncSize() {
+        if (!isCurrentPreview(request) || !wrapper.clientWidth || !wrapper.clientHeight) return;
+        const { pageWidth, pageHeight, totalItems, options } = previewer;
+        if (!pageWidth || !pageHeight || !totalItems) return;
+        aspectRatio ??= pageHeight / pageWidth;
+        // 与 PDF 库首屏一致，在可用宽度内保留两侧留白。
+        const width = Math.max(1, wrapper.clientWidth - 20);
+        const height = Math.max(1, Math.round(width * aspectRatio));
+        const gap = options.gap || 10;
+        const stride = height + gap;
+        const visibleItems = Math.ceil(wrapper.clientHeight / stride) + 4;
+        const widthChanged = width !== pageWidth;
+        if (!widthChanged && visibleItems === previewer.visibleItems) return;
+
+        previewer.visibleItems = visibleItems;
+        if (widthChanged) {
+            const padding = parseFloat(getComputedStyle(wrapperMain).paddingTop) || 0;
+            const top = wrapper.scrollTop;
+            const pageOffset = Math.max(top - padding, 0) / (pageHeight + gap);
+            previewer.pageWidth = width;
+            previewer.pageHeight = height;
+            wrapperMain.style.height = `${stride * totalItems - gap}px`;
+            // 同步已渲染画布和后续虚拟页的几何尺寸，复用原有画布像素。
+            for (const canvas of wrapperMain.querySelectorAll('canvas[data-id]')) {
+                canvas.style.width = `${width}px`;
+                canvas.style.height = `${height}px`;
+                canvas.style.top = `${(Number(canvas.dataset.id) - 1) * stride + padding}px`;
+            }
+            wrapper.scrollTop = Math.min(top, padding) + pageOffset * stride;
+        }
+        previewer.onScroll({ target: wrapper });
+    }
+
+    let observer;
+    if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(syncSize);
+        observer.observe(wrapper);
+    } else {
+        window.addEventListener('resize', syncSize);
+    }
+    currentPreviewer = {
+        destroy() {
+            observer?.disconnect();
+            window.removeEventListener('resize', syncSize);
+            previewer.onScroll.cancel();
+            previewer.destroy();
+        },
+    };
+    await previewer.preview(url);
 }
 
 function isCurrentPreview(request) {
@@ -856,7 +910,7 @@ async function startPreview() {
                     await renderXlsx(fileUrl, container);
                     break;
                 case 'pdf':
-                    await renderPdf(fileUrl, container);
+                    await renderPdf(fileUrl, container, request);
                     break;
                 case 'pptx':
                     await renderPptx(fileUrl, container, request);

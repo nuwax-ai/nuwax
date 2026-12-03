@@ -324,6 +324,75 @@ async function createPage(
   };
 }
 
+describe('静态 PDF 预览', () => {
+  it.each([true, false])(
+    '窗口缩窄（RO=%s）时缩放现有画布并保留页内位置',
+    async (resizeObserver) => {
+      const page = await createPage({
+        query: 'docUrl=https%3A%2F%2Fpreview.example%2Ffiles%2Fsample.pdf',
+        resizeObserver,
+      });
+      const wrapper = page.win.document.createElement('div');
+      const main = page.win.document.createElement('div');
+      const canvas = page.win.document.createElement('canvas');
+      Object.defineProperties(wrapper, {
+        clientWidth: { get: () => page.container.clientWidth },
+        clientHeight: { get: () => page.container.clientHeight },
+      });
+      main.style.paddingTop = '30px';
+      canvas.dataset.id = '2';
+      canvas.width = 1200;
+      main.appendChild(canvas);
+      wrapper.appendChild(main);
+      const onScroll = Object.assign(
+        vi.fn<(event: { target: Element }) => void>(),
+        {
+          cancel: vi.fn(),
+        },
+      );
+      const previewer = {
+        wrapper,
+        wrapperMain: main,
+        pageWidth: 780,
+        pageHeight: 1170,
+        totalItems: 5,
+        visibleItems: 5,
+        options: {},
+        onScroll,
+        preview: vi.fn(),
+        destroy: vi.fn(() => wrapper.remove()),
+      };
+      const init = vi.fn(() => {
+        page.container.appendChild(wrapper);
+        return previewer;
+      });
+      Object.defineProperty(page.win, 'jsPreviewPdf', { value: { init } });
+      await page.win.startPreview();
+
+      wrapper.scrollTop = 1800;
+      page.setSize(700);
+      page.fireResize();
+      expect(canvas.style.width).toBe('680px');
+      expect(canvas.style.height).toBe('1020px');
+      expect(canvas.style.top).toBe('1060px');
+      expect(canvas.width).toBe(1200);
+      expect(main.style.height).toBe('5140px');
+      expect(wrapper.scrollTop).toBe(1575);
+      expect(onScroll).toHaveBeenCalledOnce();
+      expect(onScroll.mock.calls[0]?.[0].target === wrapper).toBe(true);
+      expect(init).toHaveBeenCalledOnce();
+      expect(previewer.preview).toHaveBeenCalledOnce();
+
+      page.win.dispatchEvent(new page.win.PageTransitionEvent('pagehide'));
+      if (resizeObserver) {
+        expect(page.observers[0].disconnect).toHaveBeenCalledOnce();
+      }
+      expect(onScroll.cancel).toHaveBeenCalledOnce();
+      expect(previewer.destroy).toHaveBeenCalledOnce();
+    },
+  );
+});
+
 describe('静态 PPTX 分享页', () => {
   it('按分享详情解析 URL，用 prepare/load 渲染并恢复演示文稿页序', async () => {
     const fetch = vi.fn(async (url: string) =>
