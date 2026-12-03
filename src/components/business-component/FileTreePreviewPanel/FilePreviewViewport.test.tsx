@@ -131,13 +131,40 @@ it('PDF 调整宽度时由预览器按缩放比例恢复位置，不覆盖为旧
   await Promise.resolve();
   const body = getByTestId('body');
   expect(body.scrollTop).toBe(0);
-  body.removeAttribute('data-preview-resize-scroll');
+  body.setAttribute('data-preview-resize-scroll', 'restored');
   body.scrollTop = 700;
   fireEvent.scroll(body);
   body.appendChild(document.createElement('canvas'));
   await Promise.resolve();
   expect(body.scrollTop).toBe(700);
   expect(onChange).toHaveBeenLastCalledWith({
+    'root:0': { top: 700, left: 0 },
+  });
+});
+
+it('PDF 完成比例恢复后，异步到达的滚动事件不会被旧位置抢先覆盖', async () => {
+  const props = { identity: 'pdf', active: true, onPositionChange: vi.fn() };
+  const { getByTestId, rerender } = render(
+    <FilePreviewViewport {...props}>
+      <div key="old" data-testid="body" />
+    </FilePreviewViewport>,
+  );
+  getByTestId('body').scrollTop = 500;
+  fireEvent.scroll(getByTestId('body'));
+
+  rerender(
+    <FilePreviewViewport {...props}>
+      <div key="new" data-testid="body" data-preview-resize-scroll="pending" />
+    </FilePreviewViewport>,
+  );
+  const body = getByTestId('body');
+  // 真浏览器的 scroll 事件晚于 scrollTop 赋值及画布节点变更。
+  body.scrollTop = 700;
+  body.setAttribute('data-preview-resize-scroll', 'restored');
+  body.appendChild(document.createElement('canvas'));
+  await Promise.resolve();
+  expect(body.scrollTop).toBe(700);
+  expect(props.onPositionChange).toHaveBeenLastCalledWith({
     'root:0': { top: 700, left: 0 },
   });
 });

@@ -59,8 +59,22 @@ export default function FilePreviewViewport({
         const element = parent ? find(parent, key.slice(split + 1)) : null;
         if (!element || element.clientHeight === 0) continue;
         restoredElements.set(key, element);
-        if (element.getAttribute('data-preview-resize-scroll') === 'pending') {
+        const pdfResizeState = element.getAttribute(
+          'data-preview-resize-scroll',
+        );
+        if (pdfResizeState === 'pending') {
           pending.delete(key);
+          continue;
+        }
+        if (pdfResizeState === 'restored') {
+          // PDF 已按新尺寸恢复；原生 scroll 事件可能晚于画布变更通知。
+          saved = {
+            ...saved,
+            [key]: { top: element.scrollTop, left: element.scrollLeft },
+          };
+          pending.delete(key);
+          element.removeAttribute('data-preview-resize-scroll');
+          latest.current.onPositionChange?.(saved);
           continue;
         }
         // 等正文/图片撑开高度，不能把加载中的 0 当成恢复完成。
@@ -95,6 +109,12 @@ export default function FilePreviewViewport({
           scrollElement.scrollWidth <= scrollElement.clientWidth
         )
           return;
+        if (
+          scrollElement.getAttribute('data-preview-resize-scroll') ===
+          'restored'
+        ) {
+          scrollElement.removeAttribute('data-preview-resize-scroll');
+        }
         saved = {
           ...saved,
           [key]: {
