@@ -30,6 +30,26 @@ function getBaseUrl(url) {
     }
 }
 
+/**
+ * new URL 会保留路径里的裸 +；/api/computer/static 网关常把 + 当空格，导致 404。
+ * 这里把 pathname 中的 + 编成 %2B。已是 %2B 的路径不变。
+ * @param {string | URL} url
+ * @returns {string}
+ */
+function encodePlusInUrlPath(url) {
+    try {
+        const parsed =
+            url instanceof URL
+                ? url
+                : new URL(String(url), window.location.origin);
+        if (!parsed.pathname.includes('+')) return parsed.href;
+        parsed.pathname = parsed.pathname.replace(/\+/g, '%2B');
+        return parsed.href;
+    } catch (e) {
+        return typeof url === 'string' ? url : String(url);
+    }
+}
+
 // ============================================
 // Document Title
 // ============================================
