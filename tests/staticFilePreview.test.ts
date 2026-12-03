@@ -451,6 +451,33 @@ describe('静态 PDF 预览', () => {
 });
 
 describe('静态 PPTX 分享页', () => {
+  it('分享 content 路径中的 + 编码为 %2B 再拉文件', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('/share/detail/')
+        ? response({
+            json: async () => ({
+              code: '0000',
+              data: {
+                content:
+                  '/api/computer/static/1696750/2026年四川省大学生智能体+大赛.pptx',
+              },
+            }),
+          })
+        : response(),
+    );
+    const page = await createPage({
+      query: 'sk=share-key&dl=1',
+      fetch,
+    });
+    await page.win.startPreview();
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${origin}/api/agent/conversation/share/detail/share-key`,
+      `${origin}/api/computer/static/1696750/2026%E5%B9%B4%E5%9B%9B%E5%B7%9D%E7%9C%81%E5%A4%A7%E5%AD%A6%E7%94%9F%E6%99%BA%E8%83%BD%E4%BD%93%2B%E5%A4%A7%E8%B5%9B.pptx?sk=share-key`,
+    ]);
+    expect(page.hidden('errorOverlay')).toBe(true);
+  });
+
   it('按分享详情解析 URL，用 prepare/load 渲染并恢复演示文稿页序', async () => {
     const fetch = vi.fn(async (url: string) =>
       url.includes('/share/detail/')

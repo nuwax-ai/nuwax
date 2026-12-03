@@ -857,7 +857,8 @@ async function startPreview() {
             if (code === '0000' && data && data.content) {
                 const sharedUrl = new URL(data.content, baseUrl);
                 sharedUrl.searchParams.set('sk', sk);
-                fileUrl = sharedUrl.href;
+                // 分享 content 常带未编码的 +（如「智能体+大赛」），必须编成 %2B 再请求。
+                fileUrl = encodePlusInUrlPath(sharedUrl);
                 // Extract file name from path, excluding query parameters
                 const purePath = data.content.split('?')[0];
                 fileName = purePath.split('/').pop();
@@ -866,7 +867,7 @@ async function startPreview() {
                 // .md 分享：用文件名（含后缀）作为页面标题，其它格式保持默认标题
                 applyMarkdownDocumentTitle(purePath);
                 // Set download URL
-                downloadUrl = sharedUrl.href;
+                downloadUrl = fileUrl;
             
             } else {
                 throw new Error(message || SHARE_EXPIRED_MESSAGE);
@@ -878,7 +879,7 @@ async function startPreview() {
             // Normal preview operation: get file URL and type
             const previewUrl = new URL(params.fileUrl, baseUrl);
             // if (params._ticket) previewUrl.searchParams.set('_ticket', params._ticket);
-            fileUrl = previewUrl.href;
+            fileUrl = encodePlusInUrlPath(previewUrl);
             // 从路径中提取文件名，排除查询参数
             const purePath = params.fileUrl.split('?')[0];
             fileName = purePath.split('/').pop();
@@ -886,7 +887,7 @@ async function startPreview() {
             // 设置下载地址
             const originalUrl = new URL(params.fileUrl, baseUrl);
             if (params.sk) originalUrl.searchParams.set('sk', params.sk);
-            downloadUrl = originalUrl.href;
+            downloadUrl = encodePlusInUrlPath(originalUrl);
         }
 
         // 3. If docUrl parameter exists, it's a knowledge base document preview operation
