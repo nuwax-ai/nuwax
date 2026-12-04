@@ -3,6 +3,8 @@ import { ModelOptionDto } from '@/types/interfaces/agent';
 export interface ModelSelectorProps {
   /** 智能体 ID */
   agentId?: number;
+  /** 当前会话 ID；有值时 options 请求会带 conversationId */
+  conversationId?: number | string | null;
   /** 当前选中的模型 ID */
   selectedModelId?: number;
   /** 模型改变时的回调 */

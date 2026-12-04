@@ -2151,6 +2151,7 @@ const ChatInputUnifiedImpl: React.FC<
                     {allowOtherModel === DefaultSelectedEnum.Yes && (
                       <ModelSelector
                         agentId={agentId}
+                        conversationId={ownConversationId}
                         selectedModelId={selectedModelId}
                         onModelSelect={onModelSelect}
                         agentType={agentType}
