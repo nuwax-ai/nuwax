@@ -56,7 +56,8 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    background: rgba(255, 255, 255, 0.95);
+    /* 不透明，避免 PDF 灰底 wrapper 在首屏画布前透出来 */
+    background: #fff;
     z-index: 100;
 }
 
@@ -149,6 +150,11 @@ body {
     width: 100%;
     height: 100%;
     border: none;
+}
+
+/* pdf.umd 默认 background: gray，首屏未画完时会露出灰条；改成浅底与 loading 一致 */
+.vue-office-pdf-wrapper {
+    background: #f0f2f5 !important;
 }
 
 /* ============================================

@@ -263,6 +263,8 @@ describe('AcpPermissionCard', () => {
       />,
     );
 
+    fireEvent.keyDown(window, { key: 'Enter' });
+    expect(onRespond).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText('批准，退出计划模式并开始实施。'));
     expect(onRespond).toHaveBeenCalledWith({
       outcome: { outcome: 'selected', optionId: 'default' },

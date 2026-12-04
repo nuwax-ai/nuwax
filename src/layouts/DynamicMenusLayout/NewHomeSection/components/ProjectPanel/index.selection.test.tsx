@@ -7,6 +7,7 @@
  * - 反查结果上报（onActiveChildResolved）：命中传会话 id、未命中/无路由/归档项目传 null
  */
 import { SUCCESS_CODE } from '@/constants/codes.constants';
+import { COLLAPSED_PROJECT_KEYS_KEY } from '@/constants/homeLayout.constants';
 import {
   act,
   cleanup,
@@ -200,9 +201,99 @@ describe('ProjectPanel 选中关系', () => {
     });
     // 路由参数复位为无 spaceId（/home）；空间路由用例自行改写
     routeParams.params = {};
-    // NW-149 起项目行收起态会落 localStorage：用例之间必须清掉，
-    // 否则前一个用例收起过的项目会让后一个用例的核对探针跳过该项目
+    // 既有场景以旧版「默认展开」偏好为基线；默认收起场景单独覆盖。
     window.localStorage.clear();
+    window.localStorage.setItem(COLLAPSED_PROJECT_KEYS_KEY, '[]');
+  });
+
+  it('无历史偏好时默认收起，手动展开后重新挂载保留状态', async () => {
+    window.localStorage.removeItem(COLLAPSED_PROJECT_KEYS_KEY);
+    respondPage(defaultRecords(), defaultConversations());
+    const ref = createRef<ProjectPanelHandle>();
+    const onAllExpandedChange = vi.fn();
+    const first = render(
+      <ProjectPanel
+        ref={ref}
+        compact
+        onAllExpandedChange={onAllExpandedChange}
+      />,
+    );
+
+    await screen.findByText('项目一');
+    expect(childrenContainerOf('项目一')).toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).toHaveAttribute('hidden');
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(false);
+
+    fireEvent.click(screen.getByText('项目一'));
+    expect(childrenContainerOf('项目一')).not.toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).toHaveAttribute('hidden');
+    first.unmount();
+
+    render(
+      <ProjectPanel
+        ref={ref}
+        compact
+        onAllExpandedChange={onAllExpandedChange}
+      />,
+    );
+    await screen.findByText('项目一');
+    expect(childrenContainerOf('项目一')).not.toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).toHaveAttribute('hidden');
+
+    act(() => ref.current?.toggleAll());
+    expect(childrenContainerOf('项目二')).not.toHaveAttribute('hidden');
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(true);
+    act(() => ref.current?.toggleAll());
+    expect(childrenContainerOf('项目一')).toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).toHaveAttribute('hidden');
+  });
+
+  it('旧版收起记录在操作和重新挂载后仍保留原有展开状态', async () => {
+    window.localStorage.setItem(
+      COLLAPSED_PROJECT_KEYS_KEY,
+      '["NormalProject:1","NormalProject:99"]',
+    );
+    respondPage(defaultRecords(), defaultConversations());
+    const view = render(<ProjectPanel compact />);
+    await screen.findByText('项目一');
+    expect(childrenContainerOf('项目一')).toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).not.toHaveAttribute('hidden');
+
+    fireEvent.click(screen.getByText('项目一'));
+    expect(
+      JSON.parse(window.localStorage.getItem(COLLAPSED_PROJECT_KEYS_KEY)!),
+    ).toContain('NormalProject:99');
+    view.unmount();
+    render(<ProjectPanel compact />);
+    await screen.findByText('项目一');
+    expect(childrenContainerOf('项目一')).not.toHaveAttribute('hidden');
+    expect(childrenContainerOf('项目二')).not.toHaveAttribute('hidden');
+  });
+
+  it('单个项目和全部项目切换时上报可见项目的整体展开状态', async () => {
+    respondPage(defaultRecords(), { 1: [], 2: [] });
+    const ref = createRef<ProjectPanelHandle>();
+    const onAllExpandedChange = vi.fn();
+    render(
+      <ProjectPanel
+        ref={ref}
+        compact
+        onAllExpandedChange={onAllExpandedChange}
+      />,
+    );
+
+    await screen.findByText('项目一');
+    await waitFor(() =>
+      expect(onAllExpandedChange).toHaveBeenLastCalledWith(true),
+    );
+
+    fireEvent.click(screen.getByText('项目一'));
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(false);
+
+    act(() => ref.current?.toggleAll());
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(true);
+    act(() => ref.current?.toggleAll());
+    expect(onAllExpandedChange).toHaveBeenLastCalledWith(false);
   });
 
   it('各项目独立展开，关闭项目、全部折叠或重新挂载后恢复最近 5 条', async () => {

@@ -54,7 +54,13 @@ export function useInterventionDialogFocus(active: boolean) {
     }
     const items = Array.from(
       container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-    );
+    )
+      .filter((item) => !item.closest('[hidden], [aria-hidden="true"]'))
+      .sort((a, b) =>
+        a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
+          ? -1
+          : 1,
+      );
     if (!items.length) {
       e.preventDefault();
       container.focus();

@@ -325,6 +325,73 @@ async function createPage(
 }
 
 describe('静态 PDF 预览', () => {
+  function installPdfPreview(
+    page: Awaited<ReturnType<typeof createPage>>,
+    options: { fireRendered?: boolean } = {},
+  ) {
+    const wrapper = page.win.document.createElement('div');
+    const main = page.win.document.createElement('div');
+    const canvas = page.win.document.createElement('canvas');
+    Object.defineProperties(wrapper, {
+      clientWidth: { get: () => page.container.clientWidth },
+      clientHeight: { get: () => page.container.clientHeight },
+    });
+    main.style.paddingTop = '30px';
+    canvas.dataset.id = '2';
+    canvas.width = 1200;
+    main.appendChild(canvas);
+    wrapper.appendChild(main);
+    const onScroll = Object.assign(
+      vi.fn<(event: { target: Element }) => void>(),
+      {
+        cancel: vi.fn(),
+      },
+    );
+    let onRendered: (() => void) | undefined;
+    let onError: ((error: Error) => void) | undefined;
+    const previewer = {
+      wrapper,
+      wrapperMain: main,
+      pageWidth: 780,
+      pageHeight: 1170,
+      totalItems: 5,
+      visibleItems: 5,
+      options: {},
+      onScroll,
+      preview: vi.fn(() => {
+        if (options.fireRendered !== false) {
+          queueMicrotask(() => onRendered?.());
+        }
+      }),
+      destroy: vi.fn(() => wrapper.remove()),
+    };
+    const init = vi.fn(
+      (
+        _container: Element,
+        previewOptions?: {
+          onRendered?: () => void;
+          onError?: (error: Error) => void;
+        },
+      ) => {
+        onRendered = previewOptions?.onRendered;
+        onError = previewOptions?.onError;
+        page.container.appendChild(wrapper);
+        return previewer;
+      },
+    );
+    Object.defineProperty(page.win, 'jsPreviewPdf', { value: { init } });
+    return {
+      wrapper,
+      main,
+      canvas,
+      onScroll,
+      previewer,
+      init,
+      getOnRendered: () => onRendered,
+      getOnError: () => onError,
+    };
+  }
+
   it.each([true, false])(
     '窗口缩窄（RO=%s）时缩放现有画布并保留页内位置',
     async (resizeObserver) => {
@@ -332,41 +399,8 @@ describe('静态 PDF 预览', () => {
         query: 'docUrl=https%3A%2F%2Fpreview.example%2Ffiles%2Fsample.pdf',
         resizeObserver,
       });
-      const wrapper = page.win.document.createElement('div');
-      const main = page.win.document.createElement('div');
-      const canvas = page.win.document.createElement('canvas');
-      Object.defineProperties(wrapper, {
-        clientWidth: { get: () => page.container.clientWidth },
-        clientHeight: { get: () => page.container.clientHeight },
-      });
-      main.style.paddingTop = '30px';
-      canvas.dataset.id = '2';
-      canvas.width = 1200;
-      main.appendChild(canvas);
-      wrapper.appendChild(main);
-      const onScroll = Object.assign(
-        vi.fn<(event: { target: Element }) => void>(),
-        {
-          cancel: vi.fn(),
-        },
-      );
-      const previewer = {
-        wrapper,
-        wrapperMain: main,
-        pageWidth: 780,
-        pageHeight: 1170,
-        totalItems: 5,
-        visibleItems: 5,
-        options: {},
-        onScroll,
-        preview: vi.fn(),
-        destroy: vi.fn(() => wrapper.remove()),
-      };
-      const init = vi.fn(() => {
-        page.container.appendChild(wrapper);
-        return previewer;
-      });
-      Object.defineProperty(page.win, 'jsPreviewPdf', { value: { init } });
+      const { wrapper, main, canvas, onScroll, previewer, init } =
+        installPdfPreview(page);
       await page.win.startPreview();
 
       wrapper.scrollTop = 1800;
@@ -391,9 +425,59 @@ describe('静态 PDF 预览', () => {
       expect(previewer.destroy).toHaveBeenCalledOnce();
     },
   );
+
+  it('首屏画布完成前保持 loading，不提前露出灰底空白页', async () => {
+    const page = await createPage({
+      query: 'docUrl=https%3A%2F%2Fpreview.example%2Ffiles%2Fsample.pdf',
+    });
+    const { previewer, getOnRendered } = installPdfPreview(page, {
+      fireRendered: false,
+    });
+    const started = page.win.startPreview();
+    await flush();
+    expect(previewer.preview).toHaveBeenCalledOnce();
+    expect(page.hidden('loadingOverlay')).toBe(false);
+    expect(page.notify).not.toHaveBeenCalled();
+
+    getOnRendered()?.();
+    await started;
+    expect(page.hidden('loadingOverlay')).toBe(true);
+    expect(page.hidden('errorOverlay')).toBe(true);
+    expectNotice(page.notify, {
+      type: 'preview_success',
+      fileType: 'pdf',
+    });
+  });
 });
 
 describe('静态 PPTX 分享页', () => {
+  it('分享 content 路径中的 + 编码为 %2B 再拉文件', async () => {
+    const fetch = vi.fn(async (url: string) =>
+      url.includes('/share/detail/')
+        ? response({
+            json: async () => ({
+              code: '0000',
+              data: {
+                content:
+                  '/api/computer/static/1696750/2026年四川省大学生智能体+大赛.pptx',
+              },
+            }),
+          })
+        : response(),
+    );
+    const page = await createPage({
+      query: 'sk=share-key&dl=1',
+      fetch,
+    });
+    await page.win.startPreview();
+
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      `${origin}/api/agent/conversation/share/detail/share-key`,
+      `${origin}/api/computer/static/1696750/2026%E5%B9%B4%E5%9B%9B%E5%B7%9D%E7%9C%81%E5%A4%A7%E5%AD%A6%E7%94%9F%E6%99%BA%E8%83%BD%E4%BD%93%2B%E5%A4%A7%E8%B5%9B.pptx?sk=share-key`,
+    ]);
+    expect(page.hidden('errorOverlay')).toBe(true);
+  });
+
   it('按分享详情解析 URL，用 prepare/load 渲染并恢复演示文稿页序', async () => {
     const fetch = vi.fn(async (url: string) =>
       url.includes('/share/detail/')
@@ -511,32 +595,26 @@ describe('静态 PPTX 分享页', () => {
     });
   });
 
-  it('Content-Length 超过预算时取消读取，不调用 prepare', async () => {
+  it('Content-Length 很大时仍读取并进入 prepare', async () => {
     const cancel = vi.fn().mockResolvedValue(undefined);
-    const arrayBuffer = vi.fn();
+    const bytes = new Uint8Array([11, 12, 13]).buffer;
+    const arrayBuffer = vi.fn(async () => bytes);
     const page = await createPage({
       fetch: vi
         .fn()
         .mockResolvedValueOnce(response())
         .mockResolvedValueOnce(
           response({
-            headers: {
-              get: () =>
-                `${DEFAULT_PPTX_PACKAGE_LIMITS.maxCompressedBytes + 1}`,
-            },
+            headers: { get: () => `${60 * 1024 * 1024}` },
             body: { cancel },
             arrayBuffer,
           }),
         ),
     });
     await page.win.startPreview();
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(arrayBuffer).not.toHaveBeenCalled();
-    expect(page.prepare).not.toHaveBeenCalled();
-    expect(page.node('errorText').textContent).toContain('size limit');
-    expect(page.notify).not.toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'preview_success' }),
-    );
+    expect(cancel).not.toHaveBeenCalled();
+    expect(arrayBuffer).toHaveBeenCalledOnce();
+    expect(page.prepare).toHaveBeenCalledWith(bytes, expect.any(Object));
   });
 
   it.each([

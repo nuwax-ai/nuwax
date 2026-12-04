@@ -248,6 +248,7 @@ export function useUserAppPublish(options: UseUserAppPublishOptions) {
 
   /**
    * SSE 拿到 releaseId 后轮询是否可生产部署，data 为 true 才继续 start。
+   * 接口报错（业务码或请求异常）立即停止，文案交给进度弹窗展示。
    */
   const waitUntilProdDeployable = useCallback(async () => {
     if (!appId) {
@@ -255,24 +256,36 @@ export function useUserAppPublish(options: UseUserAppPublishOptions) {
     }
     setPublishPhase('checkingDeployable');
     const startedAt = Date.now();
+    const failedText = dict('PC.Pages.AppDevPro.checkDeployableFailed');
     while (!cancelledRef.current) {
+      let result: Awaited<ReturnType<typeof apiUserAppProdDeployable>>;
       try {
-        const result = await apiUserAppProdDeployable({
+        result = await apiUserAppProdDeployable({
           appId,
           releaseId: releaseIdRef.current || undefined,
         });
-        const ok =
-          result &&
-          typeof result === 'object' &&
-          'data' in result &&
-          (!('code' in result) || result.code === SUCCESS_CODE) &&
-          result.data === true;
-        if (ok) {
-          checkPassedRef.current = true;
+      } catch (error) {
+        if (cancelledRef.current) {
           return;
         }
-      } catch {
-        // 检测接口失败时继续轮询，直到超时或取消
+        throw new Error(pickUserAppRequestErrorText(error, failedText));
+      }
+      if (
+        result &&
+        typeof result === 'object' &&
+        'code' in result &&
+        result.code !== SUCCESS_CODE
+      ) {
+        throw new Error(result.message?.trim() || failedText);
+      }
+      const ok =
+        result &&
+        typeof result === 'object' &&
+        'data' in result &&
+        result.data === true;
+      if (ok) {
+        checkPassedRef.current = true;
+        return;
       }
       if (Date.now() - startedAt >= DEPLOYABLE_POLL_TIMEOUT_MS) {
         throw new Error(dict('PC.Pages.AppDevPro.checkDeployableTimeout'));

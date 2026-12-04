@@ -1,5 +1,6 @@
 import SvgIcon from '@/components/base/SvgIcon';
 import type { AgentMode } from '@/components/business-component/AgentIntervention';
+import OptionalIcon from '@/components/business-component/OptionalIcon';
 import PaymentSubscriptionModal from '@/components/business-component/PaymentSubscriptionModal';
 import {
   ChatInputVoiceFooter,
@@ -100,14 +101,11 @@ const cx = classNames.bind(styles);
 
 const VoiceFooter = ChatInputVoiceFooter;
 
-/**
- * 召唤专家 chip 展示信息（首页场景：以该专家智能体身份创建会话；
- * iconSrc 为经 useAuthProtectedImageSrc 鉴权解析后的地址，加载失败隐藏）
- */
+/** 召唤专家 chip 展示信息（首页场景：以该专家智能体身份创建会话） */
 export interface SummonedExpertChipInfo {
   agentId: number;
   name: string;
-  iconSrc?: string;
+  icon?: string;
 }
 
 /** 已连接连接器展示信息（工具栏头像组） */
@@ -173,7 +171,7 @@ export interface ChatInputUnifiedProps {
     agentMode?: AgentMode,
     selectedDocs?: SelectedDocInfo[],
     expertComponents?: AgentSelectedComponentInfo[],
-  ) => void;
+  ) => void | Promise<boolean>;
   enableMention?: boolean;
   onFetchMentionFiles?: FetchMentionFiles;
   mentionPlacement?: 'auto' | 'up' | 'down';
@@ -196,7 +194,7 @@ export interface ChatInputUnifiedProps {
   selectedSpaceId?: number;
   onSpaceSelect?: (spaceId: number) => void;
   /** 推荐标签 pill：选中后内联展示在输入框行首，可取消 */
-  selectedTag?: { label: string };
+  selectedTag?: { label: string; icon?: string };
   onClearSelectedTag?: () => void;
   /**
    * 首页项目上框（项目列表「+ 新建会话」透传）：输入卡底部灰底栏展示绑定项目
@@ -313,6 +311,8 @@ export interface ChatInputUnifiedRef {
   focus: () => void;
   clear: () => void;
   setText: (text: string) => void;
+  /** 实时判断未发送内容，含引用和附件，不依赖草稿延迟落盘。 */
+  hasContent: () => boolean;
 }
 
 /**
@@ -619,6 +619,12 @@ const ChatInputUnifiedImpl: React.FC<
     return () => resizeObserver.disconnect();
   }, [hasInputPrefixPill]);
 
+  // 草稿恢复时更新作用域，避免过渡渲染把旧内容写到新会话。
+  const draftStateScopeRef = useRef<string | null>(null);
+  // 节流保存前离开页面时，卸载清理仍能读到最新输入。
+  const draftStateRef = useRef({ text: messageInfo, files });
+  draftStateRef.current = { text: messageInfo, files };
+
   const fillPromptText = useCallback(
     (text: string) => {
       if (wholeDisabled) return;
@@ -639,6 +645,13 @@ const ChatInputUnifiedImpl: React.FC<
       mentionEditorRef.current?.clear?.();
     },
     setText: fillPromptText,
+    hasContent: () =>
+      !!(mentionEditorRef.current?.getPlainText?.() ?? messageInfo).trim() ||
+      !!mentionEditorRef.current
+        ?.getDraftContent?.()
+        .some((part) => typeof part !== 'string') ||
+      uploadFiles.length > 0 ||
+      draftStateRef.current.files.length > 0,
   }));
 
   const [isHoveringBtn, setIsHoveringBtn] = useState<boolean>(false);
@@ -722,7 +735,8 @@ const ChatInputUnifiedImpl: React.FC<
       return;
     }
     if (!!value.trim() || !!files?.length) {
-      onEnter(
+      const sentScope = draftScope;
+      const submission = onEnter(
         value,
         files,
         supportsAgentCapabilities && enableMention ? skillIds : [],
@@ -731,24 +745,33 @@ const ChatInputUnifiedImpl: React.FC<
         supportsAgentCapabilities ? selectedDocs : [],
         supportsAgentCapabilities ? expertComponents : [],
       );
-      // 已发送内容不再是草稿：无论 isClearInput 与否都清除（isClearInput=false
-      // 时输入保留供失败重试，但草稿已消费，卸载兜底不再回写旧内容）
-      if (draftSaveTimerRef.current) {
-        clearTimeout(draftSaveTimerRef.current);
-        draftSaveTimerRef.current = null;
-      }
-      draftConsumedRef.current = true;
-      const scope = draftScope;
-      if (scope) {
-        clearDraft(scope);
-      }
-      if (isClearInput) {
-        setUploadFiles([]);
-        setMessageInfo('');
-        setSkillIds([]);
-        setSelectedDocs([]);
-        setExpertComponents([]);
-        mentionEditorRef.current?.clear();
+      const consumeDraft = () => {
+        if (draftSaveTimerRef.current) {
+          clearTimeout(draftSaveTimerRef.current);
+          draftSaveTimerRef.current = null;
+        }
+        draftConsumedRef.current = true;
+        if (sentScope) clearDraft(sentScope);
+        if (isClearInput) {
+          setUploadFiles([]);
+          setMessageInfo('');
+          setSkillIds([]);
+          setSelectedDocs([]);
+          setExpertComponents([]);
+          mentionEditorRef.current?.clear();
+        }
+      };
+      if (submission) {
+        // 首页还可能等待表单或创建结果，只有成功进入会话才能消费草稿。
+        void submission
+          .then((accepted) => {
+            if (!accepted) return;
+            if (draftStateScopeRef.current === sentScope) consumeDraft();
+            else if (sentScope) clearDraft(sentScope);
+          })
+          .catch(() => undefined);
+      } else {
+        consumeDraft();
       }
     }
   };
@@ -1075,11 +1098,6 @@ const ChatInputUnifiedImpl: React.FC<
   }, []);
 
   // ===== 输入草稿缓存（按「会话页面地址 × 会话 id」持久化，切回/刷新后恢复） =====
-  // 仅恢复 effect 建立新作用域时更新，防止过渡渲染把旧内容写进新桶。
-  const draftStateScopeRef = useRef<string | null>(null);
-  // 最新输入镜像：卸载兜底落盘用（节流定时器可能尚未触发）
-  const draftStateRef = useRef({ text: messageInfo, files });
-  draftStateRef.current = { text: messageInfo, files };
   // 文本摘要与结构化引用同时保存，回显后再由 chip 派生发送参数。
   const draftEditorRef = useRef<Pick<ChatDraftData, 'text' | 'content'>>({
     text: messageInfo,
@@ -1093,11 +1111,14 @@ const ChatInputUnifiedImpl: React.FC<
     draftEditorRef.current = next;
     const mentionCount = (content: ChatDraftData['content']) =>
       content?.filter((part) => typeof part !== 'string').length ?? 0;
-    // 主动删除引用立即写回，避免删除最后一个 chip 后立刻离开又恢复旧引用。
+    // 删除引用或清空最后一段正文立即写回，避免离开时恢复节流窗口内的旧内容。
     if (
       draftScope &&
       draftStateScopeRef.current === draftScope &&
-      mentionCount(next.content) < mentionCount(previous.content)
+      (mentionCount(next.content) < mentionCount(previous.content) ||
+        (previous.text.trim() &&
+          !next.text.trim() &&
+          !mentionCount(next.content)))
     ) {
       saveDraft(draftScope, {
         version: 1,
@@ -1153,6 +1174,8 @@ const ChatInputUnifiedImpl: React.FC<
       mentionEditorRef.current?.setEditorText?.(text, draft?.content);
     }
     if (!draftStateRef.current.files.length && restoredFiles.length) {
+      // 父级导航 effect 在本轮 render 更新前也能读到刚恢复的附件。
+      draftStateRef.current.files = restoredFiles;
       setUploadFiles(restoredFiles);
     }
   }, [draftScope]);
@@ -1426,16 +1449,10 @@ const ChatInputUnifiedImpl: React.FC<
                       styles['expert-pill'],
                     )}
                   >
-                    {summonedExpert.iconSrc && (
-                      <img
-                        src={summonedExpert.iconSrc}
-                        alt=""
-                        className={cx(styles['expert-pill-icon'])}
-                        onError={(e) => {
-                          e.currentTarget.style.display = 'none';
-                        }}
-                      />
-                    )}
+                    <OptionalIcon
+                      src={summonedExpert.icon}
+                      className={cx(styles['expert-pill-icon'])}
+                    />
                     <span className={cx(styles['expert-pill-name'])}>
                       {summonedExpert.name}
                     </span>
@@ -1467,6 +1484,10 @@ const ChatInputUnifiedImpl: React.FC<
                       styles['expert-pill'],
                     )}
                   >
+                    <OptionalIcon
+                      src={selectedTag.icon}
+                      className={cx(styles['expert-pill-icon'])}
+                    />
                     <span className={cx(styles['expert-pill-name'])}>
                       {selectedTag.label}
                     </span>
@@ -2085,6 +2106,7 @@ const ChatInputUnifiedImpl: React.FC<
                       (!pinnedProject || pinnedProjectSandboxSelectable) &&
                       !readonly && (
                         <ComputerTypeSelector
+                          prioritizeLocalComputer
                           value={
                             agentSandboxId !== undefined &&
                             agentSandboxId !== null &&
@@ -2304,7 +2326,7 @@ const ChatInputUnifiedImpl: React.FC<
   );
 };
 
-/** 对外组件：forwardRef 暴露 focus/clear（首页切推荐/分类时由页面调用） */
+/** 对外组件：forwardRef 暴露首页输入操作与实时内容查询。 */
 const ChatInputUnified = forwardRef<ChatInputUnifiedRef, ChatInputUnifiedProps>(
   (props, ref) => <ChatInputUnifiedImpl {...props} forwardedRef={ref} />,
 );

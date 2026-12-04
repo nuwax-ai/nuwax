@@ -21,7 +21,7 @@ import { Page } from '@/types/interfaces/request';
 import { SquarePublishedItemInfo } from '@/types/interfaces/square';
 import { getToolPricingPeriodLabel } from '@/utils/resourcePricing';
 import { ExclamationCircleFilled } from '@ant-design/icons';
-import { Button, Empty, Modal, Segmented, Space, Tag } from 'antd';
+import { Button, Empty, message, Modal, Segmented, Space, Tag } from 'antd';
 import classNames from 'classnames';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { history, useModel, useParams, useRequest, useSearchParams } from 'umi';
@@ -339,14 +339,17 @@ const SpaceSection: React.FC = () => {
               AgentComponentTypeEnum.PageApp
           ) {
             const routePath = `/agent/${item.targetId}`;
-            if (!isAppTabLimitReached(openedAppTabs, routePath)) {
-              openApp({
-                targetId: item.targetId,
-                name: item.name,
-                icon: item.icon,
-                routePath,
-              });
+            // 与女娲应用页一致:标签满 5 个时提示并拦截打开
+            if (isAppTabLimitReached(openedAppTabs, routePath)) {
+              message.warning(dict('PC.Pages.NuwaApps.appTabLimitReached'));
+              return;
             }
+            openApp({
+              targetId: item.targetId,
+              name: item.name,
+              icon: item.icon,
+              routePath,
+            });
             history.push(routePath);
             return;
           }
