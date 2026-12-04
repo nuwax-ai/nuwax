@@ -1542,6 +1542,7 @@ export const ZH_HK: SystemLangMap = {
   "PC.Components.ClientUpdate.ready": "新版本就緒",
   "PC.Components.ClientUpdate.download": "下載更新",
   "PC.Components.ClientUpdate.install": "下載並更新客戶端",
+  "PC.Components.ClientUpdate.updateClient": "更新客戶端",
   "PC.Components.ClientUpdate.downloading": "下載中",
   "PC.Components.ClientUpdate.retry": "重試下載",
   "PC.Components.ClientUpdate.releaseDate": "發布日期",
