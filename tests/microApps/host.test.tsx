@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   load: vi.fn(),
   commercial: true,
+  menuTree: [{ code: 'message', path: '/instant-message', status: 1 }],
   auth: vi.fn(async () => true),
   expire: vi.fn(async () => undefined),
   loggedIn: true,
@@ -26,7 +27,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock('qiankun', () => ({ loadMicroApp: mocks.load }));
 vi.mock('umi', async () => {
   const { useRealUmiRequest } = await import('../helpers/useRealUmiRequest');
-  return { history: mocks.history, useRequest: useRealUmiRequest };
+  return {
+    history: mocks.history,
+    useRequest: useRealUmiRequest,
+    useModel: () => ({ menuTree: mocks.menuTree }),
+  };
 });
 vi.mock('@/services/userService', () => ({
   getCurrentLoginStatus: () => mocks.loggedIn,
@@ -129,6 +134,7 @@ function activateMessage() {
 
 beforeEach(() => {
   mocks.commercial = true;
+  mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 1 }];
   mocks.load.mockReset();
   mocks.auth.mockResolvedValue(true);
   mocks.history.push.mockClear();
@@ -141,6 +147,7 @@ beforeEach(() => {
   mocks.clear.mockReset().mockResolvedValue({ code: '0000' });
   delete window.__im;
   mocks.load.mockImplementation(() => ({
+    getStatus: () => 'MOUNTED',
     mountPromise: Promise.resolve(),
     update: vi.fn(async () => undefined),
     unmount: vi.fn(async () => undefined),
@@ -182,6 +189,7 @@ describe('IM 事件桥与未读展示生命周期', () => {
     const bridge = installImBridge(120);
     let finishMount!: () => void;
     mocks.load.mockImplementationOnce(() => ({
+      getStatus: () => 'MOUNTED',
       mountPromise: new Promise<void>((resolve) => {
         finishMount = resolve;
       }),
@@ -206,11 +214,16 @@ describe('IM 事件桥与未读展示生命周期', () => {
     await waitFor(() => expect(view.queryByRole('status')).toBeNull());
     expect(bridge.onCustomEvent).not.toHaveBeenCalled();
     act(() => microAppHostStore.invalidateAll());
+    mocks.menuTree = [];
     mocks.loggedIn = true;
     act(() =>
       microAppHostStore.activate({ name: 'nuwax-repo-web', path: '/repo' }),
     );
-    await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(
+        mocks.load.mock.calls.some(([app]) => app.name === 'nuwax-repo-web'),
+      ).toBe(true),
+    );
     expect(bridge.onCustomEvent).not.toHaveBeenCalled();
   });
 
@@ -298,6 +311,7 @@ describe('IM 事件桥与未读展示生命周期', () => {
     const bridge = installImBridge();
     let finishMount!: () => void;
     mocks.load.mockImplementationOnce(() => ({
+      getStatus: () => 'MOUNTED',
       mountPromise: new Promise<void>((resolve) => {
         finishMount = resolve;
       }),
@@ -407,6 +421,7 @@ describe('持久微应用宿主', () => {
   });
 
   it('切到主站再回来复用容器和实例，仅同步可见性', async () => {
+    mocks.menuTree = [];
     microAppHostStore.activate({ name: 'nuwax-repo-web', path: '/repo/doc/a' });
     const view = render(<MicroAppHost />);
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
@@ -430,6 +445,7 @@ describe('持久微应用宿主', () => {
   });
 
   it('会话失效后释放常驻应用', async () => {
+    mocks.menuTree = [];
     microAppHostStore.activate({ name: 'nuwax-repo-web', path: '/repo' });
     const view = render(<MicroAppHost />);
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
@@ -440,6 +456,7 @@ describe('持久微应用宿主', () => {
   });
 
   it('子应用只能在激活时回写自己域内路由', async () => {
+    mocks.menuTree = [];
     microAppHostStore.activate({ name: 'nuwax-repo-web', path: '/repo' });
     render(<MicroAppHost />);
     await waitFor(() => expect(mocks.load).toHaveBeenCalledTimes(1));
@@ -480,6 +497,7 @@ describe('持久微应用宿主', () => {
         failedBridge = app.props.host;
         if (phase === 'load') throw new Error('资源下载失败');
         return {
+          getStatus: () => 'MOUNTED',
           mountPromise:
             phase === 'mount'
               ? Promise.reject(new Error('挂载失败'))
@@ -516,6 +534,7 @@ describe('持久微应用宿主', () => {
         }),
     );
     mocks.load.mockImplementationOnce(() => ({
+      getStatus: () => 'MOUNTED',
       mountPromise: Promise.resolve(),
       update: vi.fn(async () => undefined),
       unmount,
@@ -569,6 +588,7 @@ it.each(['nuwax-im-web', 'nuwax-repo-web'])(
   '未授权宿主不加载 %s；授权撤销释放常驻实例',
   async (name) => {
     mocks.commercial = false;
+    if (name === 'nuwax-repo-web') mocks.menuTree = [];
     microAppHostStore.activate({
       name,
       path: name === 'nuwax-im-web' ? '/instant-message' : '/repo',
