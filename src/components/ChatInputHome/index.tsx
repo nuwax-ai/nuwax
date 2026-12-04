@@ -1203,6 +1203,10 @@ const ChatInputHome = forwardRef<ChatInputHomeRef, ChatInputProps>(
                       {allowOtherModel === DefaultSelectedEnum.Yes && (
                         <ModelSelector
                           agentId={agentId}
+                          conversationId={
+                            stopConversationIdOverride ??
+                            getCurrentConversationId()
+                          }
                           selectedModelId={selectedModelId}
                           onModelSelect={onModelSelect}
                           agentType={agentType}
