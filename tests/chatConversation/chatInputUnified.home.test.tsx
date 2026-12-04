@@ -278,6 +278,7 @@ vi.mock('@/components/business-component/PaymentSubscriptionModal', () => ({
   default: () => null,
 }));
 // 语音底座桩：Provider 消费 render-prop（isVoiceActive=false），子槽原样透传
+const voiceFooter = vi.hoisted(() => ({ props: {} as Record<string, any> }));
 vi.mock('@/components/business-component/VoiceInput', async () => {
   const React = await import('react');
   const wrap = (testid: string) => (props: any) =>
@@ -288,8 +289,12 @@ vi.mock('@/components/business-component/VoiceInput', async () => {
     );
   return {
     ChatInputVoiceFooter: {
-      Provider: ({ children }: any) =>
-        typeof children === 'function' ? children(false) : children,
+      Provider: (props: any) => {
+        voiceFooter.props = props;
+        return typeof props.children === 'function'
+          ? props.children(false)
+          : props.children;
+      },
       HideWhenActive: wrap('voice-hide'),
       Expand: wrap('voice-expand'),
       Right: ({ children, defaultActions }: any) =>
@@ -389,6 +394,25 @@ describe('工作目录栏（首页我的电脑场景）', () => {
     renderHomeInput({ onWorkspaceDirChange });
     dirPicker.props.onConfirm('/Users/demo/work');
     expect(onWorkspaceDirChange).toHaveBeenCalledWith('/Users/demo/work');
+  });
+});
+
+describe('会话输出期间的语音输入', () => {
+  it('允许录音回填，暂不允许直接发送；会话结束后恢复发送', () => {
+    const { rerender } = renderHomeInput({ isConversationActive: true });
+    expect(voiceFooter.props.disabled).toBe(false);
+    expect(voiceFooter.props.sendDisabled).toBe(true);
+
+    rerender(
+      <ChatInputUnified onEnter={vi.fn()} isConversationActive={false} />,
+    );
+    expect(voiceFooter.props.disabled).toBe(false);
+    expect(voiceFooter.props.sendDisabled).toBe(false);
+  });
+
+  it('整体禁用输入框时仍禁止录音', () => {
+    renderHomeInput({ isConversationActive: true, wholeDisabled: true });
+    expect(voiceFooter.props.disabled).toBe(true);
   });
 });
 

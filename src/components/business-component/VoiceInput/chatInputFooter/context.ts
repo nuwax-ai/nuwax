@@ -3,6 +3,7 @@ import type { VoiceInputControl, VoiceSubmitMode } from '../types';
 
 export interface VoiceFooterContextValue {
   disabled?: boolean;
+  sendDisabled?: boolean;
   mock?: boolean;
   voiceControl: VoiceInputControl | null;
   isActive: boolean;

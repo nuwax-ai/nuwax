@@ -1555,10 +1555,14 @@ const ChatInputUnifiedImpl: React.FC<
           <VoiceFooter.Provider
             disabled={
               wholeDisabled ||
-              isSessionActive ||
               loadingConversation ||
               isLoadingOtherInterface ||
               isStoppingConversation
+            }
+            sendDisabled={
+              isSessionActive ||
+              loadingStopConversation ||
+              isUploadingAttachment
             }
             mock={voiceInputMock}
             onFill={(text) =>
