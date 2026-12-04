@@ -66,10 +66,34 @@ async function renderPdf(url, container, request) {
 
     // Use device pixel ratio to improve PDF rendering clarity
     const scale = window.devicePixelRatio || 2;
+    // pdf.umd 的 preview() 不返回 Promise：会先插入灰底 wrapper，页画布异步才画完。
+    // 必须等到首批 onRendered，否则 H5/App webview 会先闪出灰条空白页。
+    let firstPaintSettled = false;
+    let resolveFirstPaint;
+    let rejectFirstPaint;
+    const firstPaint = new Promise((resolve, reject) => {
+        resolveFirstPaint = resolve;
+        rejectFirstPaint = reject;
+    });
     const previewer = jsPreviewPdf.init(container, {
         width: container.clientWidth * scale,
         height: container.clientHeight * scale,
-        onRendered: syncSize,
+        onRendered: () => {
+            if (!firstPaintSettled) {
+                firstPaintSettled = true;
+                resolveFirstPaint();
+            }
+            syncSize();
+        },
+        onError: (error) => {
+            if (firstPaintSettled) return;
+            firstPaintSettled = true;
+            rejectFirstPaint(
+                error instanceof Error
+                    ? error
+                    : new Error(String(error || 'Document rendering failed')),
+            );
+        },
     });
     const { wrapper, wrapperMain } = previewer;
     wrapper.style.overflowAnchor = 'none';
@@ -123,7 +147,25 @@ async function renderPdf(url, container, request) {
             previewer.destroy();
         },
     };
-    await previewer.preview(url);
+    previewer.preview(url);
+    assertCurrentPreview(request);
+    const abortError = () => new DOMException('Preview cancelled', 'AbortError');
+    if (request.controller.signal.aborted) throw abortError();
+    await new Promise((resolve, reject) => {
+        const onAbort = () => reject(abortError());
+        request.controller.signal.addEventListener('abort', onAbort, { once: true });
+        firstPaint.then(
+            (value) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                resolve(value);
+            },
+            (error) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                reject(error);
+            },
+        );
+    });
+    assertCurrentPreview(request);
 }
 
 function isCurrentPreview(request) {
@@ -149,7 +191,7 @@ function pptxErrorMessage(error) {
     }
 }
 
-async function readPptxBuffer(url, request, maxBytes) {
+async function readPptxBuffer(url, request) {
     // 同源首跳可用 ticket cookie，重定向到对象存储后不发送跨源凭据。
     const response = await fetch(url, {
         signal: request.controller.signal,
@@ -158,15 +200,9 @@ async function readPptxBuffer(url, request, maxBytes) {
     });
     assertCurrentPreview(request);
     if (!response.ok) throw new Error(`File download failed: ${response.status}`);
-    const tooLarge = () => Object.assign(new Error('Presentation exceeds the preview size limit'), { code: 'tooLarge' });
-    if (Number(response.headers.get('Content-Length')) > maxBytes) {
-        await response.body?.cancel();
-        throw tooLarge();
-    }
     if (!response.body || !response.body.getReader) {
         const buffer = await response.arrayBuffer();
         assertCurrentPreview(request);
-        if (buffer.byteLength > maxBytes) throw tooLarge();
         return buffer;
     }
     const reader = response.body.getReader();
@@ -180,10 +216,6 @@ async function readPptxBuffer(url, request, maxBytes) {
             assertCurrentPreview(request);
             if (done) break;
             size += value.byteLength;
-            if (size > maxBytes) {
-                await reader.cancel();
-                throw tooLarge();
-            }
             chunks.push(value);
         }
         const buffer = new Uint8Array(size);
@@ -289,7 +321,7 @@ async function renderPptx(url, container, request) {
         assertCurrentPreview(request);
         runtime = window.NuwaxPptxPreview;
         if (!runtime) throw new Error('Failed to load PPTX preview library');
-        session.originalBuffer = await readPptxBuffer(url, request, runtime.DEFAULT_PPTX_PACKAGE_LIMITS.maxCompressedBytes);
+        session.originalBuffer = await readPptxBuffer(url, request);
         prepared = await runtime.preparePptxForPreview(session.originalBuffer, { signal: request.controller.signal });
         assertCurrentPreview(request);
         await render(false);
@@ -825,7 +857,8 @@ async function startPreview() {
             if (code === '0000' && data && data.content) {
                 const sharedUrl = new URL(data.content, baseUrl);
                 sharedUrl.searchParams.set('sk', sk);
-                fileUrl = sharedUrl.href;
+                // 分享 content 常带未编码的 +（如「智能体+大赛」），必须编成 %2B 再请求。
+                fileUrl = encodePlusInUrlPath(sharedUrl);
                 // Extract file name from path, excluding query parameters
                 const purePath = data.content.split('?')[0];
                 fileName = purePath.split('/').pop();
@@ -834,7 +867,7 @@ async function startPreview() {
                 // .md 分享：用文件名（含后缀）作为页面标题，其它格式保持默认标题
                 applyMarkdownDocumentTitle(purePath);
                 // Set download URL
-                downloadUrl = sharedUrl.href;
+                downloadUrl = fileUrl;
             
             } else {
                 throw new Error(message || SHARE_EXPIRED_MESSAGE);
@@ -846,7 +879,7 @@ async function startPreview() {
             // Normal preview operation: get file URL and type
             const previewUrl = new URL(params.fileUrl, baseUrl);
             // if (params._ticket) previewUrl.searchParams.set('_ticket', params._ticket);
-            fileUrl = previewUrl.href;
+            fileUrl = encodePlusInUrlPath(previewUrl);
             // 从路径中提取文件名，排除查询参数
             const purePath = params.fileUrl.split('?')[0];
             fileName = purePath.split('/').pop();
@@ -854,7 +887,7 @@ async function startPreview() {
             // 设置下载地址
             const originalUrl = new URL(params.fileUrl, baseUrl);
             if (params.sk) originalUrl.searchParams.set('sk', params.sk);
-            downloadUrl = originalUrl.href;
+            downloadUrl = encodePlusInUrlPath(originalUrl);
         }
 
         // 3. If docUrl parameter exists, it's a knowledge base document preview operation

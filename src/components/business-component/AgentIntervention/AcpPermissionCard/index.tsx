@@ -90,22 +90,10 @@ const AcpPermissionCard: React.FC<AcpPermissionCardProps> = ({
 
   // 卡片弹出后自动获取焦点
   useEffect(() => {
-    if (!disabled) {
+    if (!disabled && keyboardShortcutsEnabled) {
       cardRef.current?.focus();
     }
-  }, [disabled]);
-
-  // 保持焦点始终在卡片上，防止失焦导致快捷键失效
-  const handleBlur = (e: React.FocusEvent) => {
-    if (
-      !disabled &&
-      cardRef.current &&
-      !cardRef.current.contains(e.relatedTarget)
-    ) {
-      e.preventDefault();
-      cardRef.current.focus();
-    }
-  };
+  }, [disabled, keyboardShortcutsEnabled]);
 
   const handleSelect = useCallback(
     (optionId: string, type: 'confirm' | 'cancel' = 'confirm') => {
@@ -241,7 +229,7 @@ const AcpPermissionCard: React.FC<AcpPermissionCardProps> = ({
 
   // switch_mode 卡片 Enter 提交（输入框内由 onPressEnter 处理，此处覆盖卡片焦点态）
   useEffect(() => {
-    if (!isSwitchMode || disabled) {
+    if (!isSwitchMode || disabled || !keyboardShortcutsEnabled) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -261,7 +249,7 @@ const AcpPermissionCard: React.FC<AcpPermissionCardProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [isSwitchMode, disabled, handlePlanSubmit]);
+  }, [isSwitchMode, disabled, keyboardShortcutsEnabled, handlePlanSubmit]);
 
   /**
    * 选项标签解析（避免同 kind 选项坍缩成同一文案，如 ExitPlanMode 的
@@ -325,7 +313,6 @@ const AcpPermissionCard: React.FC<AcpPermissionCardProps> = ({
       tabIndex={-1}
       role="group"
       aria-label={displayTitle}
-      onBlur={handleBlur}
     >
       <header className={styles.header}>
         {docked ? (

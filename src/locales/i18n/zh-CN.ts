@@ -1,6 +1,8 @@
 import type { SystemLangMap } from "@/types/interfaces/i18n";
 
 export const ZH_CN: SystemLangMap = {
+  "PC.Components.ConversationRendererV2.traceMetricEstimated": "按工具记录估算 {0}",
+  "PC.Components.ConversationStatus.estimated": "{0}（按工具记录估算）",
   "PC.Pages.SpaceInvite.manageTitle": "邀请成员",
   "PC.Pages.SpaceInvite.createTab": "创建邀请",
   "PC.Pages.SpaceInvite.historyTab": "邀请记录",
@@ -176,6 +178,8 @@ export const ZH_CN: SystemLangMap = {
   "PC.Common.Subscription.Status.cancelled": "已取消",
   "PC.Common.Subscription.Status.expired": "已过期",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "待处理的智能体请求",
+  "PC.Components.AgentInterventionChatLayer.collapse": "收起",
+  "PC.Components.AgentInterventionChatLayer.expand": "展开",
   "PC.Components.AcpPermissionCard.allowAlways": "始终允许",
   "PC.Components.AcpPermissionCard.allowOnce": "允许一次",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "取消（Esc）",
@@ -1503,7 +1507,6 @@ export const ZH_CN: SystemLangMap = {
   "PC.Constants.Space.analyze": "分析",
   "PC.Constants.Space.asyncRun": "异步运行",
   "PC.Constants.Space.callMethod": "调用方式",
-  "PC.Constants.Space.extendPrompt": "额外提示词",
   "PC.Constants.Space.callApproval": "调用审批",
   "PC.Constants.Space.cardBind": "卡片绑定",
   "PC.Constants.Space.chatBotType": "问答型",
@@ -4935,6 +4938,8 @@ export const ZH_CN: SystemLangMap = {
   "PC.Pages.NuwaApps.expand": "展开",
   "PC.Pages.NuwaApps.collapse": "收起",
   "PC.Pages.NuwaApps.appTabLimitReached": "最多同时打开5个应用，请先关闭已打开的应用，鼠标放到已打开的应用标签上展示删除按钮",
+  "PC.Pages.NuwaApps.convCountWan": "{0}万",
+  "PC.Pages.NuwaApps.convCountKilo": "{0}K",
   "PC.Pages.UserApp.emptyDomain": "暂无域名数据",
   "PC.Pages.UserApp.loadFailed": "域名信息加载失败",
   "PC.Pages.Square.Square.plugin": "插件",
@@ -6688,6 +6693,7 @@ export const ZH_CN: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '连接状态',
   'PC.Pages.ConnectorManage.columnModified': '更新时间',
   'PC.Pages.ConnectorManage.actionView': '查看',
+  'PC.Pages.ConnectorManage.actionTools': '工具',
   'PC.Pages.ConnectorManage.statusEnabled': '启用',
   'PC.Pages.ConnectorManage.statusDisabled': '停用',
   'PC.Pages.ConnectorManage.authNoAuth': '免鉴权',

@@ -22,7 +22,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { createRef, useState } from 'react';
+import { createRef, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/ChatInputHome/index.less', () => ({
@@ -624,6 +624,41 @@ describe('首页工具栏能力', () => {
   });
 });
 
+describe('首页选中智能体图标', () => {
+  it.each(['selectedTag', 'summonedExpert'] as const)(
+    '%s 仅显示配置的图标，切换后不会保留上一张图',
+    (kind) => {
+      const name = '插件开发';
+      const input = (icon?: string) => (
+        <ChatInputUnified
+          onEnter={vi.fn()}
+          selectedTag={
+            kind === 'selectedTag' ? { label: name, icon } : undefined
+          }
+          summonedExpert={
+            kind === 'summonedExpert' ? { agentId: 8, name, icon } : undefined
+          }
+        />
+      );
+      const { rerender } = render(input('/plugin.svg'));
+      const pill = screen.getByText(name).closest('.expert-pill');
+
+      expect(pill?.querySelector('img')).toHaveAttribute('src', '/plugin.svg');
+      fireEvent.error(pill!.querySelector('img')!);
+      expect(pill?.querySelector('img')).toBeNull();
+
+      rerender(input('/new-plugin.svg'));
+      expect(pill?.querySelector('img')).toHaveAttribute(
+        'src',
+        '/new-plugin.svg',
+      );
+      rerender(input('  '));
+      expect(pill?.querySelector('img')).toBeNull();
+      expect(screen.getByText(name)).toBeInTheDocument();
+    },
+  );
+});
+
 describe('能力弹窗开放范围（专家仅首页开放）', () => {
   it('会话输入框关闭提示后，当前智能体和消息级 @ 专家都不显示提示', () => {
     renderHomeInput({
@@ -683,6 +718,59 @@ describe('能力弹窗开放范围（专家仅首页开放）', () => {
 });
 
 describe('首页草稿（draftKey=home）', () => {
+  const attachment = {
+    uid: 'home-pdf',
+    name: '报告.pdf',
+    type: 'application/pdf',
+    size: 2048,
+    url: 'https://cdn.example.com/report.pdf',
+    key: 'tmp/report.pdf',
+  };
+
+  it('实时查询不等待落盘；删除最后一段正文后立即离开不会恢复旧草稿', () => {
+    const ref = createRef<ChatInputUnifiedRef>();
+    const { unmount } = render(
+      <ChatInputUnified ref={ref} onEnter={vi.fn()} draftKey="home" />,
+    );
+    act(() => editor.lastProps.onChange('未发送正文'));
+    expect(ref.current?.hasContent()).toBe(true);
+    expect(loadDraft('home')).toBeNull();
+    saveDraft('home', { version: 1, text: '未发送正文' });
+    act(() => editor.lastProps.onChange(' \n\t  '));
+    expect(ref.current?.hasContent()).toBe(false);
+    unmount();
+    expect(loadDraft('home')).toBeNull();
+  });
+
+  it.each([
+    {
+      kind: '引用',
+      content: [{ kind: 'skill' as const, targetId: 42, name: '写作' }],
+    },
+    { kind: '附件', files: [attachment] },
+    {
+      kind: '图片',
+      files: [{ ...attachment, name: '截图.png', type: 'image/png' }],
+    },
+  ])('首挂恢复纯$kind时，父级导航判断能立即读取内容', ({ content, files }) => {
+    saveDraft('home', {
+      version: 1,
+      text: '',
+      content,
+      files,
+    });
+    const observed = vi.fn();
+    function HomeNavigationProbe() {
+      const ref = createRef<ChatInputUnifiedRef>();
+      useEffect(() => {
+        observed(ref.current?.hasContent());
+      }, []);
+      return <ChatInputUnified ref={ref} onEnter={vi.fn()} draftKey="home" />;
+    }
+    render(<HomeNavigationProbe />);
+    expect(observed).toHaveBeenCalledWith(true);
+  });
+
   it('草稿恢复后仍遵守当前智能体的技能开关', () => {
     saveDraft('home', {
       version: 1,
@@ -747,17 +835,9 @@ describe('首页草稿（draftKey=home）', () => {
       { kind: 'skill', targetId: 42, name: '写作' },
     ]);
   });
-  const attachment = {
-    uid: 'home-pdf',
-    name: '报告.pdf',
-    type: 'application/pdf',
-    size: 2048,
-    url: 'https://cdn.example.com/report.pdf',
-    key: 'tmp/report.pdf',
-  };
-
-  it('上传完成后立即离开再返回，纯附件草稿仍显示且只上传一次', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
+  it('只有正在上传的附件也算有内容，上传完成后离开再返回仍能恢复', async () => {
+    let finishUpload!: () => void;
+    const response = {
       json: async () => ({
         code: '0000',
         data: {
@@ -766,14 +846,25 @@ describe('首页草稿（draftKey=home）', () => {
           mimeType: attachment.type,
         },
       }),
+    };
+    const fetchMock = vi.fn().mockImplementation(() => {
+      return new Promise((resolve) => {
+        finishUpload = () => resolve(response);
+      });
     });
     vi.stubGlobal('fetch', fetchMock);
-    const { unmount } = renderHomeInput();
+    const ref = createRef<ChatInputUnifiedRef>();
+    const { unmount } = render(
+      <ChatInputUnified ref={ref} onEnter={vi.fn()} draftKey="home" />,
+    );
     fireEvent.change(document.querySelector('input[type=file]')!, {
       target: {
         files: [new File(['pdf'], attachment.name, { type: attachment.type })],
       },
     });
+    expect(uploadList.files[0]?.status).toBe('uploading');
+    expect(ref.current?.hasContent()).toBe(true);
+    await act(async () => finishUpload());
     await waitFor(() => expect(uploadList.files[0]?.status).toBe('done'));
     unmount();
 
@@ -880,6 +971,32 @@ describe('首页草稿（draftKey=home）', () => {
     });
     expect(loadDraft('home')).toBeNull();
     expect(localStorage.getItem(HOME_DRAFT_KEY)).toBeNull();
+  });
+
+  it('异步发送取消保留草稿，成功后才消费草稿', async () => {
+    let cancel!: (submitted: boolean) => void;
+    const onEnter = vi
+      .fn()
+      .mockReturnValueOnce(
+        new Promise<boolean>((resolve) => {
+          cancel = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(true);
+    saveDraft('home', { version: 1, text: '成都天气' });
+    renderHomeInput({ onEnter, isClearInput: false });
+
+    act(() => editor.lastProps.onPressEnter());
+    expect(loadDraft('home')?.text).toBe('成都天气');
+    await act(async () => cancel(false));
+    expect(loadDraft('home')?.text).toBe('成都天气');
+
+    await act(async () => editor.lastProps.onPressEnter());
+    expect(onEnter.mock.calls.map(([text]) => text)).toEqual([
+      '成都天气',
+      '成都天气',
+    ]);
+    expect(loadDraft('home')).toBeNull();
   });
 });
 

@@ -9,12 +9,18 @@ const {
   revalidateVisible,
   hasExecutingChildren,
   commercialState,
+  projectPanelBridge,
+  toggleAll,
 } = vi.hoisted(() => ({
   route: { pathname: '/home' },
   commercialState: { enabled: true },
   refreshList: vi.fn(),
   revalidateVisible: vi.fn(),
   hasExecutingChildren: vi.fn(() => false),
+  projectPanelBridge: {
+    onAllExpandedChange: undefined as ((value: boolean) => void) | undefined,
+  },
+  toggleAll: vi.fn(),
 }));
 
 vi.mock('umi', () => ({ useLocation: () => route }));
@@ -24,14 +30,22 @@ vi.mock('./TaskListSection', () => ({ default: () => null }));
 vi.mock('./components/ProjectPanel', async () => {
   const React = await import('react');
   return {
-    default: React.forwardRef((_props, ref) => {
-      React.useImperativeHandle(ref, () => ({
-        toggleAll: vi.fn(),
-        revalidateVisible,
-        hasExecutingChildren,
-      }));
-      return null;
-    }),
+    default: React.forwardRef(
+      (props: { onAllExpandedChange?: (value: boolean) => void }, ref) => {
+        React.useEffect(() => {
+          projectPanelBridge.onAllExpandedChange = props.onAllExpandedChange;
+          return () => {
+            projectPanelBridge.onAllExpandedChange = undefined;
+          };
+        }, [props.onAllExpandedChange]);
+        React.useImperativeHandle(ref, () => ({
+          toggleAll,
+          revalidateVisible,
+          hasExecutingChildren,
+        }));
+        return null;
+      },
+    ),
   };
 });
 vi.mock('./index.less', () => ({
@@ -65,6 +79,7 @@ describe('style3 侧栏切回同步', () => {
     refreshList.mockClear();
     revalidateVisible.mockClear();
     hasExecutingChildren.mockClear();
+    toggleAll.mockClear();
     window.localStorage.clear();
   });
 
@@ -97,6 +112,23 @@ describe('style3 侧栏切回同步', () => {
     act(() => vi.advanceTimersByTime(30_000));
     expect(refreshList).not.toHaveBeenCalled();
     expect(revalidateVisible).not.toHaveBeenCalled();
+  });
+
+  it('全部展开状态变化时切换按钮图标，点击仍交由项目面板处理', () => {
+    render(<SidebarNavHomeSection shell={{ ...shell, projectCount: 2 }} />);
+    const button = screen.getByRole('button', {
+      name: 'PC.Layouts.DynamicMenusLayout.NewHomeSection.toggleAllProjects',
+    });
+    const path = button.querySelector('svg path');
+
+    expect(path).toHaveAttribute('d', 'M4 6l4-4 4 4M4 10l4 4 4-4');
+    act(() => projectPanelBridge.onAllExpandedChange?.(true));
+    expect(path).toHaveAttribute('d', 'M4 2l4 4 4-4M4 14l4-4 4 4');
+
+    fireEvent.click(button);
+    expect(toggleAll).toHaveBeenCalledTimes(1);
+    act(() => projectPanelBridge.onAllExpandedChange?.(false));
+    expect(path).toHaveAttribute('d', 'M4 6l4-4 4 4M4 10l4 4 4-4');
   });
 
   it('路由待刷新期间页签变隐藏，重新可见后仍按路由触发刷新', () => {

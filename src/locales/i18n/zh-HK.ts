@@ -1,6 +1,8 @@
 import type { SystemLangMap } from "@/types/interfaces/i18n";
 
 export const ZH_HK: SystemLangMap = {
+  "PC.Components.ConversationRendererV2.traceMetricEstimated": "按工具記錄估算 {0}",
+  "PC.Components.ConversationStatus.estimated": "{0}（按工具記錄估算）",
   "PC.Components.TimedPeriodSelector.customPeriod": "自訂週期",
   "PC.Pages.Login.hostSessionSyncFailed": "客戶端登入工作階段同步失敗，請重試或升級客戶端",
   "PC.Layouts.Setting.AccountBind.loadFailed": "帳號綁定資訊載入失敗，請重新整理後重試",
@@ -1339,7 +1341,6 @@ export const ZH_HK: SystemLangMap = {
   "PC.Constants.Space.analyze": "分析",
   "PC.Constants.Space.asyncRun": "異步運行",
   "PC.Constants.Space.callMethod": "調用方式",
-  "PC.Constants.Space.extendPrompt": "額外提示詞",
   "PC.Constants.Space.callApproval": "調用審批",
   "PC.Constants.Space.cardBind": "卡片綁定",
   "PC.Constants.Space.chatBotType": "問答型",
@@ -4610,6 +4611,8 @@ export const ZH_HK: SystemLangMap = {
   "PC.Pages.NuwaApps.expand": "展開",
   "PC.Pages.NuwaApps.collapse": "收起",
   "PC.Pages.NuwaApps.appTabLimitReached": "最多同時開啟5個應用，請先關閉已開啟的應用，滑鼠放到已開啟的應用標籤上展示刪除按鈕",
+  "PC.Pages.NuwaApps.convCountWan": "{0}萬",
+  "PC.Pages.NuwaApps.convCountKilo": "{0}K",
   "PC.Pages.UserApp.emptyDomain": "暫無網域資料",
   "PC.Pages.UserApp.loadFailed": "網域資訊載入失敗",
   "PC.Pages.Square.Square.plugin": "插件",
@@ -5941,6 +5944,8 @@ export const ZH_HK: SystemLangMap = {
   // ── 补齐运行时缺失文案 ────────────────────────────
   "PC.Common.Toast.operationFailed": "操作失敗",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "待處理的智能體請求",
+  "PC.Components.AgentInterventionChatLayer.collapse": "收起",
+  "PC.Components.AgentInterventionChatLayer.expand": "展開",
   "PC.Components.AcpPermissionCard.allowAlways": "始終允許",
   "PC.Components.AcpPermissionCard.allowOnce": "允許一次",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "取消（Esc）",
@@ -6523,6 +6528,7 @@ export const ZH_HK: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '連線狀態',
   'PC.Pages.ConnectorManage.columnModified': '更新時間',
   'PC.Pages.ConnectorManage.actionView': '查看',
+  'PC.Pages.ConnectorManage.actionTools': '工具',
   'PC.Pages.ConnectorManage.statusEnabled': '啟用',
   'PC.Pages.ConnectorManage.statusDisabled': '停用',
   'PC.Pages.ConnectorManage.authNoAuth': '免鑑權',

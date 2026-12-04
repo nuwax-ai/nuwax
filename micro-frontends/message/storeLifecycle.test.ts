@@ -1,3 +1,4 @@
+import { renderHook } from '@testing-library/react';
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import path from 'node:path';
@@ -167,6 +168,46 @@ afterEach(() => {
 
 afterAll(() => {
   rmSync(fixture, { recursive: true, force: true });
+});
+
+describe('嵌入会议的离会保护', () => {
+  it('会中切换主站菜单保留会议，关闭主文档时仍拦截卸载', async () => {
+    const { useLeaveGuard } = await import(
+      /* @vite-ignore */ path.join(source, 'lib/leaveGuard.ts')
+    );
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const pushState = vi
+      .spyOn(window.history, 'pushState')
+      .mockImplementation(() => {});
+    const leave = vi.fn();
+    const previousUrl = window.location.href;
+    const previousState = window.history.state;
+    const guard = renderHook(() => useLeaveGuard(true, leave));
+    try {
+      for (const path of ['/repo', '/']) {
+        window.history.replaceState(null, '', path);
+        window.dispatchEvent(
+          Object.assign(new PopStateEvent('popstate'), {
+            singleSpa: true,
+            singleSpaTrigger: 'pushState',
+          }),
+        );
+        runtime.updateMessageRuntime({ path, active: false });
+      }
+      expect(confirm).not.toHaveBeenCalled();
+      expect(leave).not.toHaveBeenCalled();
+      expect(pushState).not.toHaveBeenCalled();
+      expect(
+        window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+      ).toBe(false);
+    } finally {
+      guard.unmount();
+      window.history.replaceState(previousState, '', previousUrl);
+    }
+    expect(
+      window.dispatchEvent(new Event('beforeunload', { cancelable: true })),
+    ).toBe(true);
+  });
 });
 
 describe('消息 main store 的正式适配生命周期', () => {

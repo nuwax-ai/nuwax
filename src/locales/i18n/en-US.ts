@@ -1,6 +1,8 @@
 import type { SystemLangMap } from "@/types/interfaces/i18n";
 
 export const EN_US: SystemLangMap = {
+  "PC.Components.ConversationRendererV2.traceMetricEstimated": "Estimated from tool records {0}",
+  "PC.Components.ConversationStatus.estimated": "{0} (estimated from tool records)",
   "PC.Pages.SpaceInvite.manageTitle": "Invite members",
   "PC.Pages.SpaceInvite.createTab": "Create invitation",
   "PC.Pages.SpaceInvite.historyTab": "Invitation history",
@@ -176,6 +178,8 @@ export const EN_US: SystemLangMap = {
   "PC.Common.Subscription.Status.cancelled": "Cancelled",
   "PC.Common.Subscription.Status.expired": "Expired",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "Pending agent request",
+  "PC.Components.AgentInterventionChatLayer.collapse": "Collapse",
+  "PC.Components.AgentInterventionChatLayer.expand": "Expand",
   "PC.Components.AcpPermissionCard.allowAlways": "Always allow",
   "PC.Components.AcpPermissionCard.allowOnce": "Allow once",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "Cancel (Esc)",
@@ -1503,7 +1507,6 @@ export const EN_US: SystemLangMap = {
   "PC.Constants.Space.analyze": "Analyze",
   "PC.Constants.Space.asyncRun": "Async Run",
   "PC.Constants.Space.callMethod": "Call Method",
-  "PC.Constants.Space.extendPrompt": "Additional Prompt",
   "PC.Constants.Space.callApproval": "Call Approval",
   "PC.Constants.Space.cardBind": "Card Binding",
   "PC.Constants.Space.chatBotType": "Chatbot",
@@ -4937,6 +4940,8 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.NuwaApps.expand": "Expand",
   "PC.Pages.NuwaApps.collapse": "Collapse",
   "PC.Pages.NuwaApps.appTabLimitReached": "You can open up to 5 apps at once. Close an open app first. Hover an open app tab to show the delete button",
+  "PC.Pages.NuwaApps.convCountWan": "{0}万",
+  "PC.Pages.NuwaApps.convCountKilo": "{0}K",
   "PC.Pages.UserApp.emptyDomain": "No domain data",
   "PC.Pages.UserApp.loadFailed": "Failed to load domain info",
   "PC.Pages.Square.Square.plugin": "Plugin",
@@ -6694,6 +6699,7 @@ export const EN_US: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': 'Connection',
   'PC.Pages.ConnectorManage.columnModified': 'Updated At',
   'PC.Pages.ConnectorManage.actionView': 'View',
+  'PC.Pages.ConnectorManage.actionTools': 'Tools',
   'PC.Pages.ConnectorManage.statusEnabled': 'Enabled',
   'PC.Pages.ConnectorManage.statusDisabled': 'Disabled',
   'PC.Pages.ConnectorManage.authNoAuth': 'No Auth',
