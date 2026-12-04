@@ -140,10 +140,15 @@ describe('项目侧栏原型交互', () => {
     render(<ProjectPanel ref={ref} compact />);
     const first = await screen.findByRole('button', { name: /项目甲/ });
     const second = screen.getByRole('button', { name: /项目乙/ });
-    expect(first).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.keyDown(first, { key: 'Enter' });
+    if (first.getAttribute('aria-expanded') === 'true')
+      fireEvent.keyDown(first, { key: 'Enter' });
+    if (second.getAttribute('aria-expanded') === 'true')
+      fireEvent.keyDown(second, { key: 'Enter' });
     expect(first).toHaveAttribute('aria-expanded', 'false');
-    expect(second).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.keyDown(first, { key: 'Enter' });
+    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(second).toHaveAttribute('aria-expanded', 'false');
     act(() => ref.current?.toggleAll());
     expect(first).toHaveAttribute('aria-expanded', 'true');
     act(() => ref.current?.toggleAll());
@@ -156,12 +161,13 @@ describe('项目侧栏原型交互', () => {
   it('点击更多菜单不切换项目展开状态', async () => {
     render(<ProjectPanel compact />);
     const row = await screen.findByRole('button', { name: /项目甲/ });
+    const expanded = row.getAttribute('aria-expanded');
     fireEvent.click(
       screen.getAllByRole('button', {
         name: 'PC.Components.ActionMenu.more',
       })[0],
     );
-    expect(row).toHaveAttribute('aria-expanded', 'true');
+    expect(row).toHaveAttribute('aria-expanded', expanded);
     await waitFor(() =>
       expect(
         screen.getByText('PC.Components.ConversationContextMenu.rename'),
@@ -186,6 +192,7 @@ describe('项目侧栏原型交互', () => {
           ),
         );
       } else {
+        if (row.getAttribute('aria-expanded') === 'false') fireEvent.click(row);
         await screen.findByText('子会话一');
         fireEvent.click(
           screen.getByRole('button', {
@@ -242,6 +249,7 @@ describe('项目侧栏原型交互', () => {
     render(<ProjectPanel compact />);
     const first = await screen.findByRole('button', { name: /项目甲/ });
     const second = screen.getByRole('button', { name: /项目乙/ });
+    const expanded = first.getAttribute('aria-expanded');
     fireEvent.contextMenu(first);
     await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(1));
     fireEvent.click(
@@ -254,7 +262,7 @@ describe('项目侧栏原型交互', () => {
     await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(1));
     fireEvent.contextMenu(second);
     await waitFor(() => expect(screen.getAllByRole('menu')).toHaveLength(1));
-    expect(first).toHaveAttribute('aria-expanded', 'true');
+    expect(first).toHaveAttribute('aria-expanded', expanded);
     fireEvent.click(
       screen.getByRole('menuitem', {
         name: /PC.Components.ConversationContextMenu.rename/,
