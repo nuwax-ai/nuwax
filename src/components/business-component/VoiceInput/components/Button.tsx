@@ -23,7 +23,7 @@ export interface VoiceButtonProps {
    * @param mode fill=回填输入框；send=自动发送
    */
   onResult: (text: string, mode: VoiceSubmitMode) => void;
-  /** 整体禁用（如会话进行中） */
+  /** 整体禁用录音 */
   disabled?: boolean;
   /** 自定义类名 */
   className?: string;

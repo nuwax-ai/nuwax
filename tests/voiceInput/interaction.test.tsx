@@ -92,4 +92,28 @@ describe('语音结果交互', () => {
     expect(latestSend).not.toHaveBeenCalled();
     expect(latestFill).toHaveBeenCalledWith('迟到的转写文本');
   });
+
+  it('转写期间会话开始输出时，发送结果降级回填', () => {
+    const onFill = vi.fn();
+    const onSend = vi.fn();
+    const triggerRef = { current: null } as React.MutableRefObject<
+      (() => void) | null
+    >;
+    const { rerender } = render(
+      <VoiceFooterProvider onFill={onFill} onSend={onSend}>
+        <ResultCapture triggerRef={triggerRef} />
+      </VoiceFooterProvider>,
+    );
+    const pendingResult = triggerRef.current;
+
+    rerender(
+      <VoiceFooterProvider sendDisabled onFill={onFill} onSend={onSend}>
+        <ResultCapture triggerRef={triggerRef} />
+      </VoiceFooterProvider>,
+    );
+    act(() => pendingResult?.());
+
+    expect(onSend).not.toHaveBeenCalled();
+    expect(onFill).toHaveBeenCalledWith('迟到的转写文本');
+  });
 });
