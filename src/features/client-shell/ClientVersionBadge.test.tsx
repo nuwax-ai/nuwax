@@ -152,7 +152,7 @@ describe('ClientVersionBadge', () => {
     expect(serviceMock.install).not.toHaveBeenCalled();
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'PC.Components.ClientUpdate.install',
+        name: 'PC.Components.ClientUpdate.updateClient',
       }),
     );
     expect(serviceMock.install).toHaveBeenCalled();
@@ -193,7 +193,7 @@ describe('ClientVersionBadge', () => {
     await userEvent.click(badge);
     await userEvent.click(
       await screen.findByRole('button', {
-        name: 'PC.Components.ClientUpdate.install',
+        name: 'PC.Components.ClientUpdate.updateClient',
       }),
     );
     // 失败提示保留宿主回传的错误详情。
