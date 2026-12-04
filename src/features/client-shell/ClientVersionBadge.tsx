@@ -264,7 +264,7 @@ const ClientVersionBadge: React.FC = () => {
           </Button>
         ) : status === 'downloaded' ? (
           <Button type="primary" loading={busy} onClick={handleInstall}>
-            {dict('PC.Components.ClientUpdate.install')}
+            {dict('PC.Components.ClientUpdate.updateNow')}
           </Button>
         ) : isDownloading ? (
           <Button disabled>
