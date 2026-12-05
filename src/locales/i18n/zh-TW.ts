@@ -249,6 +249,7 @@ export const ZH_TW: SystemLangMap = {
   "PC.Components.ChatInputHome.agentModePlan": "計畫",
   "PC.Components.ChatInputHome.agentModePlanDesc": "只規劃不執行，產出計畫待確認後再實施",
   "PC.Pages.AppDevChat.agentModeChanged": "Agent 引擎模式已切換：{0}",
+  "PC.Pages.AppDevChat.reasoningOffVendorDefault": "已按要求關閉思考，但目前模型路由沒有已知的關閉方式，本輪使用廠商預設",
   "PC.Components.ChatInputCommands.search": "搜尋技能或外掛",
   "PC.Components.ChatInputCommands.loadFailed": "載入失敗，請關閉後重試",
   "PC.Components.ChatInputHomeManualComponentItem.keywordNetwork": "聯網",
