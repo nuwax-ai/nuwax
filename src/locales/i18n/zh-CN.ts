@@ -272,6 +272,7 @@ export const ZH_CN: SystemLangMap = {
   "PC.Components.ChatInputHome.agentModePlan": "计划",
   "PC.Components.ChatInputHome.agentModePlanDesc": "只规划不执行，产出计划待确认后再实施",
   "PC.Pages.AppDevChat.agentModeChanged": "Agent 引擎模式已切换：{0}",
+  "PC.Pages.AppDevChat.reasoningOffVendorDefault": "已按要求关闭思考，但当前模型路由没有已知的关闭方式，本轮使用厂商默认",
   "PC.Components.ChatInputHome.clearRecord": "清空会话记录",
   "PC.Components.VoiceInput.startTooltip": "语音输入",
   "PC.Components.VoiceInput.connecting": "正在连接麦克风…",

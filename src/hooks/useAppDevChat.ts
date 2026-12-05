@@ -350,6 +350,13 @@ export const useAppDevChat = ({
             );
           }
           // ACP 引擎侧模式变化（如 ExitPlanMode 批准后切回执行模式）
+          // Fork (2026-12-05): 非助手提示。引擎按用户要求关闭思考，但当前路由没有
+          // 已知的关闭编码，本次请求使用厂商默认。本轮正常完成，提示不进消息历史。
+          if (subType === AgentSessionUpdateSubType.SESSION_NOTICE) {
+            if (data?.kind === 'reasoning_control_vendor_default') {
+              message.info(t('PC.Pages.AppDevChat.reasoningOffVendorDefault'));
+            }
+          }
           if (subType === AgentSessionUpdateSubType.CURRENT_MODE_UPDATE) {
             const modeId = data?.currentModeId ?? data?.modeId;
             if (typeof modeId === 'string' && modeId) {

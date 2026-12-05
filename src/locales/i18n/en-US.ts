@@ -272,6 +272,7 @@ export const EN_US: SystemLangMap = {
   "PC.Components.ChatInputHome.agentModePlan": "Plan",
   "PC.Components.ChatInputHome.agentModePlanDesc": "Plan only; execution starts after you approve the plan",
   "PC.Pages.AppDevChat.agentModeChanged": "Agent engine mode changed: {0}",
+  "PC.Pages.AppDevChat.reasoningOffVendorDefault": "Thinking was asked to be off, but this model route has no known off switch; this turn used the vendor default",
   "PC.Components.ChatInputHome.clearRecord": "Clear conversation history",
   "PC.Components.VoiceInput.startTooltip": "Voice input",
   "PC.Components.VoiceInput.connecting": "Connecting microphone…",

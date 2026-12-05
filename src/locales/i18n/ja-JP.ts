@@ -231,6 +231,7 @@ export const JA_JP: SystemLangMap = {
   "PC.Components.ChatInputHome.agentModePlan": "プラン",
   "PC.Components.ChatInputHome.agentModePlanDesc": "計画のみ作成し、承認後に実行します",
   "PC.Pages.AppDevChat.agentModeChanged": "エージェントのエンジンモードが変更されました：{0}",
+  "PC.Pages.AppDevChat.reasoningOffVendorDefault": "思考をオフにするよう指定されましたが、このモデル経路には既知のオフ方法がないため、このターンはベンダーの既定値を使用しました",
   "PC.Components.ChatInputCommands.search": "スキルやプラグインを検索",
   "PC.Components.ChatInputCommands.loadFailed": "読み込めませんでした。閉じて再試行してください。",
   "PC.Components.ChatInputHomeManualComponentItem.keywordNetwork": "ネットワーク",

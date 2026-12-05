@@ -442,6 +442,9 @@ export enum AgentSessionUpdateSubType {
   PLAN_REMOVED = 'plan_removed',
   /** ACP 引擎侧模式变化（如 ExitPlanMode 批准后切回执行模式） */
   CURRENT_MODE_UPDATE = 'current_mode_update',
+  /** Electron 主进程的非助手提示（Fork 2026-12-05）：例如"本轮思考已按要求关闭，
+   * 但当前路由没有已知的关闭编码，本次使用厂商默认" */
+  SESSION_NOTICE = 'session_notice',
   ERROR = 'error',
 }
 
