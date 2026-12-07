@@ -7,6 +7,7 @@
 
 export type MockScenarioId =
   | 'NORMAL_SINGLE'
+  | 'RAW_JSX_REF'
   | 'NORMAL_MULTI_STEP'
   | 'ERROR_MID_STREAM'
   | 'LATE_CHUNK'
@@ -676,6 +677,27 @@ export const MOCK_SCENARIOS: MockScenario[] = [
       chat('帮你完成这个任务。'),
       chat('已执行完毕。', true),
       finalResult(true, '好的，我来帮你完成这个任务。已执行完毕。'),
+    ],
+  },
+  {
+    id: 'RAW_JSX_REF',
+    label: '未围栏 JSX 安全渲染',
+    description: '历史消息与流式正文包含 React ref，混排普通 Markdown',
+    verifies: '两种渲染线保留 JSX 原文且不触发 V2 回退',
+    initialMessages: [
+      { id: 'jsx-history-user', role: 'USER', type: 'CHAT', text: '历史消息' },
+      {
+        id: 'jsx-history-answer',
+        role: 'ASSISTANT',
+        type: 'CHAT',
+        status: 'complete',
+        text: '历史 JSX：\n\n<input ref={historyInputRef} />',
+      },
+    ],
+    events: [
+      chat('正文 **加粗**\n\n<input ref={file'),
+      chat('InputRef} />', true),
+      finalResult(true, '正文 **加粗**\n\n<input ref={fileInputRef} />'),
     ],
   },
   {
