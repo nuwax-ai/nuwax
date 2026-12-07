@@ -15,6 +15,8 @@
  * - no_auth（免鉴权）→ 无凭证概念，直接 POST /api/connector/connections/api-key
  *   建连（无凭证字段；spaceId 取卡片响应自带的所属空间，团队空间维度
  *   （含"全部"页签）透传、系统广场无该字段仅 providerService；不发凭据弹窗）
+ * - 卡片点击 → 拉详情后打开连接器信息弹窗（ConnectorInfoModal，展示
+ *   logo/描述/prompts；已连接卡片的「连接」按钮禁用）
  * - 断开：连接 id ≠ 连接器 id，先 GET /api/connector/connections 按 service
  *   匹配出连接对象，再 DELETE /api/connector/connections/{id}
  * 团队空间维度带 spaceId、系统广场不带（与详情抽屉 connectSpaceId 一致；
@@ -69,6 +71,18 @@ interface ConnectorConnectContext {
   record: ConnectorProviderInfo | null;
   /** 凭证字段定义 */
   fields: ConnectorAuthConfigField[];
+}
+
+/**
+ * 连接器信息弹窗打开上下文（卡片点击，展示 logo / 描述 / prompts）：
+ * 与凭据弹窗相互独立——已连接/未连接卡片都先看信息，弹窗内「连接」再进入
+ * 凭据弹窗或授权流程
+ */
+interface ConnectorInfoContext {
+  /** 卡片条目（连接状态决定弹窗内「连接」按钮是否禁用） */
+  item: ConnectorConnectItem;
+  /** 详情接口返回的 provider（名称/图标/描述/prompts 来源） */
+  record: ConnectorProviderInfo | null;
 }
 
 /** 扫码连接（设备码 oauth2_device）弹窗打开上下文（null = 关闭） */
@@ -142,6 +156,10 @@ const useConnectorConnect = ({
   const [connectCtx, setConnectCtx] = useState<ConnectorConnectContext | null>(
     null,
   );
+  /** 连接器信息弹窗打开上下文（null = 关闭） */
+  const [infoCtx, setInfoCtx] = useState<ConnectorInfoContext | null>(null);
+  /** 信息弹窗详情加载中的条目 id（防重复点击） */
+  const [infoLoadingIds, setInfoLoadingIds] = useState<string[]>([]);
   /** 扫码连接（设备码 oauth2_device）弹窗打开上下文（null = 关闭） */
   const [deviceCtx, setDeviceCtx] = useState<DeviceAuthContext | null>(null);
   /** 「连接」请求中的条目 id（对应卡片按钮 loading，防重复点击） */
@@ -191,6 +209,29 @@ const useConnectorConnect = ({
     },
     [connectSpaceId],
   );
+
+  /**
+   * 卡片点击打开连接器信息弹窗：先拉详情取图标/描述/prompts，再展示。
+   * 已连接与未连接卡片都走这里（弹窗内「连接」按钮按连接状态禁用）。
+   * 详情缺失（网络/业务失败）时无内容可展示，不打开空弹窗。
+   */
+  const openInfo = useCallback(
+    async (item: ConnectorConnectItem) => {
+      if (!item.service || infoLoadingIds.includes(item.id)) return;
+      setInfoLoadingIds((prev) => [...prev, item.id]);
+      try {
+        const record = await fetchProvider(item.service);
+        if (!record) return;
+        setInfoCtx({ item, record });
+      } finally {
+        setInfoLoadingIds((prev) => prev.filter((id) => id !== item.id));
+      }
+    },
+    [fetchProvider, infoLoadingIds],
+  );
+
+  /** 连接器信息弹窗关闭 */
+  const closeInfoModal = useCallback(() => setInfoCtx(null), []);
 
   /** oauth2 授权弹窗流程（与详情抽屉 handleOauthAuthorize 同口径） */
   const openOauthAuthorize = useCallback(
@@ -395,6 +436,11 @@ const useConnectorConnect = ({
     connectCtx,
     closeConnectModal,
     handleConnected,
+    /** 连接器信息弹窗：卡片点击后拉详情并打开 */
+    infoCtx,
+    infoLoadingIds,
+    openInfo,
+    closeInfoModal,
     /** 扫码连接（设备码 oauth2_device）弹窗打开上下文（渲染 ConnectorDeviceAuthModal 用） */
     deviceCtx,
     closeDeviceAuthModal,
