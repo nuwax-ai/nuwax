@@ -838,3 +838,123 @@ diff --git a/vite.config.ts b/vite.upstream.config.ts
 similarity index 100%
 rename from vite.config.ts
 rename to vite.upstream.config.ts
+diff --git a/src/lib/overlay-root.ts b/src/lib/overlay-root.ts
+--- a/src/lib/overlay-root.ts
++++ b/src/lib/overlay-root.ts
+@@ -24,114 +24,14 @@
+ /** 锚点容器类名（App.tsx 渲染，App.css 给零尺寸绝对定位避免影响布局） */
+ export const OVERLAY_ANCHOR_CLASS = 'app-overlay-anchor'
+ 
+-/** 宿主 qiankun 嵌入时挂在应用根上的作用域属性（见文件头注释） */
+-const SCOPE_ATTR = 'data-repo-app-scope'
+-
+ /** 返回浮层应当 append 到的父节点 */
+ export function overlayMountTarget(): HTMLElement {
+   const el = document.querySelector(`.${OVERLAY_ANCHOR_CLASS}`)
+   return el instanceof HTMLElement ? el : document.body
+ }
+ 
+-/**
+- * 把 **Univer 自己创建的弹层容器**补进宿主的样式作用域。
+- *
+- * ── 症状（2026-11-30 用户截图）──
+- * 平台内嵌（`testagent.xspaceagi.com` 路由 `/repo/*` → `/micro-apps/repo/`）打开表格，
+- * **右键菜单出现在页面最底部**：实测 `.univer-popup` 的矩形是 `[0, 1234, 1192, 253]`
+- * （视口只有 617 高）、computed `position: static`、宽度被撑到整个视口。
+- * 同一文档单独打开 `/repo/doc/xxx` 时完全正常（`[402, 249, 240, 350]`、`fixed`）。
+- *
+- * ── 根因 ──
+- * `@univerjs/ui` 的 `DesktopWorkbenchContent` 不把弹层渲染在应用树里，而是
+- * `document.createElement('div')` → `document.body.appendChild(...)`，再作为
+- * `ConfigProvider.mountContainer` 让右键菜单等 `createPortal` 进去。宿主把我们的
+- * 整份 CSS 改写成 `[data-repo-app-scope] <选择器>`（属性在 qiankun 的 `#root` 上），
+- * 这个 body 级容器在作用域子树之外 ⇒ `.univer-popup{position:fixed}` 一条都不命中，
+- * 菜单退化成普通流式块被追到 body 末尾。（和 image-lightbox 那次是同一类坑，
+- * 见文件头注释；区别是那个浮层我们自己 append，这个由 Univer 内部创建。）
+- *
+- * ── 解法 ──
+- * 认出 Univer 的 portal 容器并补上作用域属性，让改写后的规则重新命中。
+- * **不要移动节点**：它挂在 body 下时 `position: fixed` 的包含块≈视口，
+- * 与 Univer 用 `window.innerWidth/innerHeight` 夹取坐标的算法自洽（实测位置准确）；
+- * 搬进应用树反而会因为应用根的 transform 平移而整体偏移宿主侧栏宽度。
+- *
+- * ── 打属性之后的反作用（2026-11-30 第二轮用户反馈「页面下方多了一屏」）──
+- * 宿主改写时还会产出两条**只匹配属性本身**的规则：
+- *   `[data-repo-app-scope]{ color/font…; background:#f7f8fa }`
+- *   `[data-repo-app-scope]{ min-height:100cqh; margin:0 }`
+- * 它们本意作用于应用根（`#root`），但我们的容器也是「带这个属性的元素」，
+- * 于是被撑成整屏高（实测 docScroll 673 → 1346）、还带上了灰底。
+- * 所以标记时同时把 `min-height`/`background` 内联归零 —— 这两个属性由宿主规则产生、
+- * 不是 Univer 自己的，覆盖掉即可（popup 是 fixed，不依赖容器高度）。
+- *
+- * 独立访问（无 `[data-repo-app-scope]`）时直接 no-op —— 那时 CSS 没有被改写，
+- * 挂在 body 下本来就是对的，不要多此一举。
+- */
+-export function scopeUniverOverlayRoot(container: HTMLElement): { dispose(): void } {
+-  if (container.closest(`[${SCOPE_ATTR}]`) == null) return { dispose() {} }
+-
+-  const marked: HTMLElement[] = []
+-
+-  /** Univer 的 portal 根：body 直挂的裸 div（无 id/class），内容只会是 univer-* 弹层 */
+-  const mark = (el: Element | null): void => {
+-    if (!(el instanceof HTMLElement)) return
+-    if (el.parentElement !== document.body) return
+-    if (el.hasAttribute(SCOPE_ATTR)) return
+-    if (el.tagName !== 'DIV' || el.id !== '' || el.className !== '') return
+-    el.setAttribute(SCOPE_ATTR, '')
+-    // 抵掉宿主套在 `[data-repo-app-scope]` 上的 min-height:100cqh / 灰底（见上方说明）
+-    el.style.minHeight = '0'
+-    el.style.background = 'transparent'
+-    marked.push(el)
+-  }
+-
+-  const scan = (): void => {
+-    for (const el of Array.from(document.body.children)) mark(el)
+-  }
+-
+-  const observer = new MutationObserver((records) => {
+-    for (const record of records) {
+-      // Univer 在 append 之后的同一批 effect 里写 dir —— 这个信号比「新增裸 div」更专属
+-      if (record.type === 'attributes') {
+-        mark(record.target instanceof Element ? record.target : null)
+-        continue
+-      }
+-      for (const node of Array.from(record.addedNodes)) {
+-        if (!(node instanceof HTMLElement)) continue
+-        if (node.parentElement === document.body) {
+-          mark(node)
+-          continue
+-        }
+-        // 兜底：弹层已经渲染出来（说明上一步漏判了容器），把它所在的 portal 根补上
+-        if (/(^|\s)univer-/.test(node.className)) mark(node.parentElement)
+-      }
+-    }
+-  })
+-  observer.observe(document.body, {
+-    childList: true,
+-    subtree: true,
+-    attributes: true,
+-    attributeFilter: ['dir'],
+-  })
+-  scan()
+-  // Univer 的 React effect 异步 append 容器，下一帧再扫一次兜底
+-  const raf = window.requestAnimationFrame(scan)
+-  return {
+-    dispose() {
+-      window.cancelAnimationFrame(raf)
+-      observer.disconnect()
+-      // 宿主作用域属性是我们加的，卸载时连同内联覆盖一起摘掉，别留给下一个实例/页面
+-      for (const el of marked) {
+-        el.removeAttribute(SCOPE_ATTR)
+-        el.style.minHeight = ''
+-        el.style.background = ''
+-      }
+-      marked.length = 0
+-    },
+-  }
+-}
++// 只认真正的 Univer 弹层，避免给宿主的其他弹窗附加资料库作用域。
++export { scopeUniverOverlayRoot } from './scopeUniverOverlay'
+ 
+ /**
+  * `position: fixed` 的坐标换算基准：该元素**实际包含块**原点在视口中的位置。
