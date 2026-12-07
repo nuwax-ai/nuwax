@@ -4,13 +4,13 @@ import { Button } from 'antd';
 import classNames from 'classnames';
 import { CodeBlockActions, useThemeState } from 'ds-markdown';
 import { createBuildInPlugin } from 'ds-markdown/plugins';
-import rehypeRaw from 'rehype-raw';
 import { history, useModel } from 'umi';
 import MarkdownCustomProcess from '../MarkdownCustomProcess';
 import MarkdownCustomProcessGroup from '../MarkdownCustomProcessGroup';
 import MarkdownCustomThink from '../MarkdownCustomThink';
 import styles from './index.less';
 import OptimizedImage from './OptimizedImage';
+import rehypeRawSafeRefs from './rehypeRawSafeRefs';
 import remarkFixCjkAutolinks from './remarkFixCjkAutolinks';
 import TaskResult from './TaskResult';
 import { extractTableToMarkdown } from './utils';
@@ -59,7 +59,7 @@ export default (
 ) => {
   return createBuildInPlugin({
     remarkPlugin: remarkFixCjkAutolinks,
-    rehypePlugin: [rehypeRaw],
+    rehypePlugin: [rehypeRawSafeRefs],
     components: {
       style: () => null, // 禁用 style 标签渲染，防止样式污染
       script: () => null, // 禁用 script 标签，增强安全性

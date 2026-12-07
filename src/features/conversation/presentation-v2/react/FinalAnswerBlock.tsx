@@ -14,7 +14,6 @@ import { formatTimeAgo } from '@/utils/common';
 import { message } from 'antd';
 import classNames from 'classnames';
 import React, { useEffect, useState } from 'react';
-import { isLargeUnfencedJsxSource } from '../largeUnfencedSource';
 import type { ConversationTurnPresentationV2 } from '../types';
 import styles from './index.less';
 
@@ -62,11 +61,10 @@ const FinalAnswerBlock: React.FC<FinalAnswerBlockProps> = ({
     turn.finalAnswer.text,
     dict('PC.Components.ConversationRendererV2.engineInternalError'),
   );
-  const showSourceAsText = isLargeUnfencedJsxSource(answerText);
   const answerId = `v2-answer-${turn.key}-${instanceId}`;
   const { markdownRef, messageIdRef } = useMarkdownRender({
     id: answerId,
-    answer: showSourceAsText ? '' : answerText,
+    answer: answerText,
     thinking: '',
   });
 
@@ -103,11 +101,7 @@ const FinalAnswerBlock: React.FC<FinalAnswerBlockProps> = ({
       data-testid="v2-final-answer"
       data-server-message-ids={serverMessageIds || undefined}
     >
-      {answerText && showSourceAsText ? (
-        <pre className={styles['answer-source']} data-testid="v2-answer-source">
-          <code>{answerText}</code>
-        </pre>
-      ) : answerText ? (
+      {answerText ? (
         <MarkdownRenderer
           key={messageIdRef.current}
           id={messageIdRef.current}
