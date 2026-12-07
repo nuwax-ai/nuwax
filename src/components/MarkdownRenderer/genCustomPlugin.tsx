@@ -63,6 +63,10 @@ export default (
     components: {
       style: () => null, // 禁用 style 标签渲染，防止样式污染
       script: () => null, // 禁用 script 标签，增强安全性
+      iframe: () => null, // srcdoc runs scripts in the app origin
+      frame: () => null,
+      object: () => null,
+      embed: () => null,
       html: ({ children }: any) => <>{children}</>, // 处理可能存在的 html 标签包裹
       conversation: (props: any) => {
         const properties = props.node?.properties || {};
