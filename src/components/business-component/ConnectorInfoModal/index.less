@@ -1,0 +1,140 @@
+// 连接器信息弹窗：双 logo + 标题/描述 + 连接按钮 + 提示词列表
+.modal {
+  :global {
+    .ant-modal-content {
+      padding: 32px 32px 28px;
+      border-radius: 20px;
+    }
+
+    .ant-modal-close {
+      top: 16px;
+      right: 16px;
+    }
+  }
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-height: 70vh;
+  overflow-y: auto;
+
+  // 内容超高（提示词较多）时改为容器滚动，禁止 flex 子项被纵向压缩
+  // （否则固定高度的「连接」按钮会被挤矮，无 prompts 时又恢复 40px）
+  > * {
+    flex-shrink: 0;
+  }
+}
+
+// 双 logo 行：女娲 logo ··· 连接器 logo
+.logos {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  padding-top: 8px;
+}
+
+.logo {
+  width: 88px;
+  height: 88px;
+  overflow: hidden;
+  border-radius: 22px;
+  object-fit: cover;
+}
+
+.dots {
+  color: rgba(0, 0, 0, 25%);
+  font-size: 28px;
+  line-height: 1;
+  letter-spacing: 4px;
+}
+
+.title {
+  margin-top: 24px;
+  color: rgba(0, 0, 0, 88%);
+  font-weight: 700;
+  font-size: 26px;
+  line-height: 34px;
+  text-align: center;
+}
+
+.description {
+  margin-top: 16px;
+  color: rgba(0, 0, 0, 65%);
+  font-size: 15px;
+  line-height: 26px;
+  text-align: center;
+  word-break: break-word;
+}
+
+// 主按钮沿用「连接设置」弹窗的 antd primary 风格，加大一档尺寸并补上方间距；
+// 宽高/内边距/字号全量写死，避免已连接（disabled）与未连接（含 loading）
+// 因 antd 状态样式不同导致尺寸不一致
+.connect-btn {
+  width: 112px !important;
+  height: 40px !important;
+  margin-top: 24px;
+  padding: 0 !important;
+  font-size: 16px;
+  border-radius: 8px;
+
+  // 已连接禁用态保持主按钮外观（仅降透明度），避免看起来像另一个按钮
+  &.connect-btn:disabled {
+    color: #fff;
+    background: var(--xagi-color-primary);
+    border-color: var(--xagi-color-primary);
+    opacity: 0.5;
+  }
+}
+
+.divider {
+  width: 100%;
+  height: 1px;
+  margin: 30px 0 22px;
+  background: rgba(0, 0, 0, 6%);
+}
+
+.prompts {
+  width: 100%;
+}
+
+.prompts-title {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 14px;
+  color: rgba(0, 0, 0, 88%);
+  font-weight: 600;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.prompt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.prompt {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 14px 16px;
+  background: rgba(0, 0, 0, 4%);
+  border-radius: 12px;
+}
+
+.prompt-text {
+  flex: 1;
+  min-width: 0;
+  color: rgba(0, 0, 0, 65%);
+  font-size: 15px;
+  line-height: 24px;
+  word-break: break-word;
+}
+
+.prompt-copy {
+  flex-shrink: 0;
+  color: rgba(0, 0, 0, 45%);
+}

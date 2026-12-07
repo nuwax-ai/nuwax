@@ -25,6 +25,7 @@ describe('会议窗口样式适配', () => {
     target.body.append(root);
     prepareMessageMeetingStyles(target, root);
 
+    expect(target.documentElement.style.minWidth).toBe('0');
     expect(root.hasAttribute('data-message-app-scope')).toBe(true);
     expect(target.head.querySelector('style')?.textContent).toContain(
       '.call-layer',

@@ -1,0 +1,32 @@
+// 连接设置弹窗：连接说明（guideMd）区块
+.connector-guide {
+  margin-bottom: 24px;
+}
+
+.connector-guide-title {
+  margin-bottom: 8px;
+  color: rgba(0, 0, 0, 88%);
+  font-weight: 500;
+  font-size: 14px;
+  line-height: 22px;
+}
+
+// 说明可能较长，限高滚动，避免把凭证字段挤出弹窗可视区
+.connector-guide-content {
+  max-height: 40vh;
+  padding: 8px 12px;
+  overflow-y: auto;
+  background: rgba(0, 0, 0, 2%);
+  border-radius: 8px;
+
+  :global {
+    .markdown-container {
+      font-size: 13px;
+    }
+
+    .markdown-container > :last-child,
+    .ds-markdown > :last-child {
+      margin-bottom: 0;
+    }
+  }
+}
