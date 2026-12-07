@@ -4,7 +4,7 @@
   "sourceDir": "submodules/nuwax-repo-web",
   "branch": "main",
   "typeCheckBaseline": true,
-  "pin": "eac31a4fb754ded3b18a7c60e418d19a3238bfa5",
+  "pin": "3b1c099ce5d50cd570a661ac658b940aeb8a2cd6",
   "patch": "adapter.patch",
   "overlay": "overlay",
   "entry": "/micro-apps/repo/index.html",

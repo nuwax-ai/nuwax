@@ -4,6 +4,8 @@ import { VoiceFooterContext } from './context';
 
 export interface VoiceFooterProviderProps {
   disabled?: boolean;
+  /** 允许录音回填，但暂时不能发送 */
+  sendDisabled?: boolean;
   mock?: boolean;
   /** 转写后回填输入框 */
   onFill: (text: string) => void;
@@ -25,6 +27,7 @@ export const mergeVoiceTranscript = (
  */
 export const VoiceFooterProvider: React.FC<VoiceFooterProviderProps> = ({
   disabled,
+  sendDisabled,
   mock,
   onFill,
   onSend,
@@ -34,13 +37,18 @@ export const VoiceFooterProvider: React.FC<VoiceFooterProviderProps> = ({
     null,
   );
   const isActive = voiceControl !== null;
-  const latestResultHandlersRef = useRef({ disabled, onFill, onSend });
-  latestResultHandlersRef.current = { disabled, onFill, onSend };
+  const latestResultHandlersRef = useRef({
+    disabled,
+    sendDisabled,
+    onFill,
+    onSend,
+  });
+  latestResultHandlersRef.current = { disabled, sendDisabled, onFill, onSend };
 
   const handleVoiceResult = useCallback(
     (text: string, mode: VoiceSubmitMode) => {
       const latest = latestResultHandlersRef.current;
-      if (mode === 'send' && !latest.disabled) {
+      if (mode === 'send' && !latest.disabled && !latest.sendDisabled) {
         latest.onSend(text);
         return;
       }
@@ -60,13 +68,14 @@ export const VoiceFooterProvider: React.FC<VoiceFooterProviderProps> = ({
   const value = useMemo(
     () => ({
       disabled,
+      sendDisabled,
       mock,
       voiceControl,
       isActive,
       setVoiceControl,
       handleVoiceResult,
     }),
-    [disabled, mock, voiceControl, isActive, handleVoiceResult],
+    [disabled, sendDisabled, mock, voiceControl, isActive, handleVoiceResult],
   );
 
   return (

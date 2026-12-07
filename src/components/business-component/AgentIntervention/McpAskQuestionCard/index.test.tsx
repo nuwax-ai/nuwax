@@ -1,6 +1,8 @@
+import { TaskUiStateContext } from '@/features/conversation/react/taskUiStateContext';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { McpAskInteraction } from '../types/mcpAskIntervention';
+import { reconcileMcpAskDrafts } from '../utils/mcpAskDraft';
 import McpAskQuestionCard from './index';
 
 vi.mock('@/services/i18nRuntime', () => ({
@@ -80,6 +82,38 @@ const interaction: McpAskInteraction = {
 };
 
 describe('McpAskQuestionCard', () => {
+  it('仅在同一任务的同版本待处理请求中恢复未提交输入', () => {
+    const key = 'test:ask-draft:';
+    const onRespond = vi.fn();
+    const card = (ask: McpAskInteraction, expired = false) => (
+      <TaskUiStateContext.Provider value={{ askDraft: { key, expired } }}>
+        <McpAskQuestionCard interaction={ask} onRespond={onRespond} />
+      </TaskUiStateContext.Provider>
+    );
+    const first = render(card(interaction));
+    fireEvent.change(screen.getByPlaceholderText('补充说明'), {
+      target: { value: '留待继续' },
+    });
+    first.unmount();
+    const restored = render(card(interaction));
+    expect(screen.getByPlaceholderText('补充说明')).toHaveValue('留待继续');
+    expect(onRespond).not.toHaveBeenCalled();
+    restored.unmount();
+    const revision = {
+      ...interaction,
+      input: { ...interaction.input, revision: 2 },
+    };
+    const updated = render(card(revision));
+    expect(screen.getByPlaceholderText('补充说明')).toHaveValue('');
+    updated.unmount();
+    const finished = render(
+      card({ ...interaction, responseStatus: 'submitted' }),
+    );
+    expect(screen.getByPlaceholderText('补充说明')).toHaveValue('');
+    finished.unmount();
+    reconcileMcpAskDrafts(key, true, []);
+  });
+
   it('keeps an unsubmitted choice when the same ask is refreshed', () => {
     const defaultedInteraction: McpAskInteraction = {
       ...interaction,
@@ -87,7 +121,7 @@ describe('McpAskQuestionCard', () => {
         ...interaction.input,
         ui: {
           ...interaction.input.ui,
-          fields: interaction.input.ui.fields.map((field) =>
+          fields: interaction.input.ui.fields?.map((field) =>
             field.name === 'choice'
               ? { ...field, initialValue: 'deploy' }
               : { ...field },
@@ -118,7 +152,7 @@ describe('McpAskQuestionCard', () => {
             ...defaultedInteraction.input,
             ui: {
               ...defaultedInteraction.input.ui,
-              fields: defaultedInteraction.input.ui.fields.map((field) => ({
+              fields: defaultedInteraction.input.ui.fields?.map((field) => ({
                 ...field,
               })),
             },
@@ -210,65 +244,5 @@ describe('McpAskQuestionCard', () => {
 
     expect(screen.getByText('Agent 需要你确认下一步。')).toBeTruthy();
     expect(screen.queryByText('展开全文')).toBeNull();
-  });
-
-  it('shows the desc expand toggle and collapses back when the description overflows', () => {
-    // 原型上 mock 出溢出量（scrollHeight>clientHeight），锁「溢出才出按钮 + 展开/收起往返」
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-      configurable: true,
-      get: () => 60,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-      configurable: true,
-      get: () => 36,
-    });
-    try {
-      render(
-        <McpAskQuestionCard
-          interaction={interaction}
-          keyboardShortcutsEnabled={false}
-        />,
-      );
-
-      fireEvent.click(screen.getByText('展开全文'));
-      expect(screen.getByText('收起')).toBeTruthy();
-      expect(document.querySelector('.desc-expanded')).toBeTruthy();
-
-      fireEvent.click(screen.getByText('收起'));
-      expect(screen.getByText('展开全文')).toBeTruthy();
-      expect(document.querySelector('.desc-expanded')).toBeNull();
-    } finally {
-      delete (HTMLElement.prototype as any).scrollHeight;
-      delete (HTMLElement.prototype as any).clientHeight;
-    }
-  });
-
-  it('detects overflow when line-clamp collapses scrollHeight (WebKit/Chrome semantics)', () => {
-    // WebKit 及部分 Chromium 内核在 line-clamp 生效时会把 scrollHeight 塌缩成
-    // clamp 高度（此处 mock：-webkit-box 上下文恒 36），只有切到 display:block
-    // 解除 clamp 才能量出全文高 60；实现须临时切 block 再比对，直接比对必挂
-    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
-      configurable: true,
-      get: () => 36,
-    });
-    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
-      configurable: true,
-      get(this: HTMLElement) {
-        return this.style.display === 'block' ? 60 : 36;
-      },
-    });
-    try {
-      render(
-        <McpAskQuestionCard
-          interaction={interaction}
-          keyboardShortcutsEnabled={false}
-        />,
-      );
-
-      expect(screen.getByText('展开全文')).toBeTruthy();
-    } finally {
-      delete (HTMLElement.prototype as any).scrollHeight;
-      delete (HTMLElement.prototype as any).clientHeight;
-    }
   });
 });

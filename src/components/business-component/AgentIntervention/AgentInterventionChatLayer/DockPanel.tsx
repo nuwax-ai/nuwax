@@ -1,3 +1,4 @@
+import { mcpAskResolutionKey } from '@/utils/mcpAskResolution';
 import classNames from 'classnames';
 import React, { useCallback } from 'react';
 import AcpPermissionCard from '../AcpPermissionCard';
@@ -19,6 +20,7 @@ const STACK_OFFSET_PX = 5;
 
 interface InterventionDockPanelProps {
   items: InterventionQueueItem[];
+  keyboardShortcutsEnabled?: boolean;
   onRespondAcpPermission: (
     interaction: AcpPermissionInteraction,
     response: AcpRequestPermissionResponse,
@@ -34,11 +36,12 @@ function getItemKey(item: InterventionQueueItem): string {
   if (item.kind === 'acp_permission') {
     return `acp-${item.interaction.intervention.id}`;
   }
-  return `ask-${item.interaction.input.requestId}`;
+  return `ask-${mcpAskResolutionKey(item.interaction)}`;
 }
 
 const DockPanel: React.FC<InterventionDockPanelProps> = ({
   items,
+  keyboardShortcutsEnabled = true,
   onRespondAcpPermission,
   onRespondMcpAsk,
 }) => {
@@ -60,6 +63,7 @@ const DockPanel: React.FC<InterventionDockPanelProps> = ({
       }
       return (
         <McpAskQuestionCard
+          key={mcpAskResolutionKey(item.interaction)}
           interaction={item.interaction}
           dockShellClassName={dockShellClassName}
           keyboardShortcutsEnabled={keyboardShortcutsEnabled}
@@ -79,7 +83,7 @@ const DockPanel: React.FC<InterventionDockPanelProps> = ({
   if (stackDepth === 1) {
     return (
       <div className={styles.cardSlot} aria-label="Agent intervention">
-        {renderCard(items[0], true)}
+        {renderCard(items[0], keyboardShortcutsEnabled)}
       </div>
     );
   }
@@ -128,7 +132,9 @@ const DockPanel: React.FC<InterventionDockPanelProps> = ({
               }}
               aria-hidden={!isFront}
             >
-              <div className={styles.cardSlot}>{renderCard(item, isFront)}</div>
+              <div className={styles.cardSlot}>
+                {renderCard(item, isFront && keyboardShortcutsEnabled)}
+              </div>
             </div>
           );
         })}

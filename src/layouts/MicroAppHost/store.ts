@@ -42,6 +42,22 @@ export function createMicroAppHostStore() {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    ensureBackground: (name: string, path: string) => {
+      if (snapshot.entries.some((entry) => entry.name === name)) return;
+      publish({
+        ...snapshot,
+        entries: [
+          ...snapshot.entries,
+          {
+            name,
+            path,
+            refreshToken: '',
+            generation: ++nextGeneration,
+            navigationRevision: 0,
+          },
+        ],
+      });
+    },
     activate: (input: MicroAppActivation): MicroAppHostEntry => {
       const old = snapshot.entries.find((entry) => entry.name === input.name);
       const requestedPath = stripMicroAppRefresh(input.path);

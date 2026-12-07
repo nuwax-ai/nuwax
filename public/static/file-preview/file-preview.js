@@ -56,8 +56,9 @@ async function renderXlsx(url, container) {
     await currentPreviewer.preview(url);
 }
 
-async function renderPdf(url, container) {
+async function renderPdf(url, container, request) {
     await loadScript('/libs/js-preview/pdf.umd.js');
+    assertCurrentPreview(request);
 
     if (typeof jsPreviewPdf === 'undefined') {
         throw new Error('Failed to load PDF preview library');
@@ -65,11 +66,106 @@ async function renderPdf(url, container) {
 
     // Use device pixel ratio to improve PDF rendering clarity
     const scale = window.devicePixelRatio || 2;
-    currentPreviewer = jsPreviewPdf.init(container, {
+    // pdf.umd 的 preview() 不返回 Promise：会先插入灰底 wrapper，页画布异步才画完。
+    // 必须等到首批 onRendered，否则 H5/App webview 会先闪出灰条空白页。
+    let firstPaintSettled = false;
+    let resolveFirstPaint;
+    let rejectFirstPaint;
+    const firstPaint = new Promise((resolve, reject) => {
+        resolveFirstPaint = resolve;
+        rejectFirstPaint = reject;
+    });
+    const previewer = jsPreviewPdf.init(container, {
         width: container.clientWidth * scale,
         height: container.clientHeight * scale,
+        onRendered: () => {
+            if (!firstPaintSettled) {
+                firstPaintSettled = true;
+                resolveFirstPaint();
+            }
+            syncSize();
+        },
+        onError: (error) => {
+            if (firstPaintSettled) return;
+            firstPaintSettled = true;
+            rejectFirstPaint(
+                error instanceof Error
+                    ? error
+                    : new Error(String(error || 'Document rendering failed')),
+            );
+        },
     });
-    await currentPreviewer.preview(url);
+    const { wrapper, wrapperMain } = previewer;
+    wrapper.style.overflowAnchor = 'none';
+    let aspectRatio;
+
+    function syncSize() {
+        if (!isCurrentPreview(request) || !wrapper.clientWidth || !wrapper.clientHeight) return;
+        const { pageWidth, pageHeight, totalItems, options } = previewer;
+        if (!pageWidth || !pageHeight || !totalItems) return;
+        aspectRatio ??= pageHeight / pageWidth;
+        // 与 PDF 库首屏一致，在可用宽度内保留两侧留白。
+        const width = Math.max(1, wrapper.clientWidth - 20);
+        const height = Math.max(1, Math.round(width * aspectRatio));
+        const gap = options.gap || 10;
+        const stride = height + gap;
+        const visibleItems = Math.ceil(wrapper.clientHeight / stride) + 4;
+        const widthChanged = width !== pageWidth;
+        if (!widthChanged && visibleItems === previewer.visibleItems) return;
+
+        previewer.visibleItems = visibleItems;
+        if (widthChanged) {
+            const padding = parseFloat(getComputedStyle(wrapperMain).paddingTop) || 0;
+            const top = wrapper.scrollTop;
+            const pageOffset = Math.max(top - padding, 0) / (pageHeight + gap);
+            previewer.pageWidth = width;
+            previewer.pageHeight = height;
+            wrapperMain.style.height = `${stride * totalItems - gap}px`;
+            // 同步已渲染画布和后续虚拟页的几何尺寸，复用原有画布像素。
+            for (const canvas of wrapperMain.querySelectorAll('canvas[data-id]')) {
+                canvas.style.width = `${width}px`;
+                canvas.style.height = `${height}px`;
+                canvas.style.top = `${(Number(canvas.dataset.id) - 1) * stride + padding}px`;
+            }
+            wrapper.scrollTop = Math.min(top, padding) + pageOffset * stride;
+        }
+        previewer.onScroll({ target: wrapper });
+    }
+
+    let observer;
+    if (typeof ResizeObserver !== 'undefined') {
+        observer = new ResizeObserver(syncSize);
+        observer.observe(wrapper);
+    } else {
+        window.addEventListener('resize', syncSize);
+    }
+    currentPreviewer = {
+        destroy() {
+            observer?.disconnect();
+            window.removeEventListener('resize', syncSize);
+            previewer.onScroll.cancel();
+            previewer.destroy();
+        },
+    };
+    previewer.preview(url);
+    assertCurrentPreview(request);
+    const abortError = () => new DOMException('Preview cancelled', 'AbortError');
+    if (request.controller.signal.aborted) throw abortError();
+    await new Promise((resolve, reject) => {
+        const onAbort = () => reject(abortError());
+        request.controller.signal.addEventListener('abort', onAbort, { once: true });
+        firstPaint.then(
+            (value) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                resolve(value);
+            },
+            (error) => {
+                request.controller.signal.removeEventListener('abort', onAbort);
+                reject(error);
+            },
+        );
+    });
+    assertCurrentPreview(request);
 }
 
 function isCurrentPreview(request) {
@@ -761,7 +857,8 @@ async function startPreview() {
             if (code === '0000' && data && data.content) {
                 const sharedUrl = new URL(data.content, baseUrl);
                 sharedUrl.searchParams.set('sk', sk);
-                fileUrl = sharedUrl.href;
+                // 分享 content 常带未编码的 +（如「智能体+大赛」），必须编成 %2B 再请求。
+                fileUrl = encodePlusInUrlPath(sharedUrl);
                 // Extract file name from path, excluding query parameters
                 const purePath = data.content.split('?')[0];
                 fileName = purePath.split('/').pop();
@@ -770,7 +867,7 @@ async function startPreview() {
                 // .md 分享：用文件名（含后缀）作为页面标题，其它格式保持默认标题
                 applyMarkdownDocumentTitle(purePath);
                 // Set download URL
-                downloadUrl = sharedUrl.href;
+                downloadUrl = fileUrl;
             
             } else {
                 throw new Error(message || SHARE_EXPIRED_MESSAGE);
@@ -782,7 +879,7 @@ async function startPreview() {
             // Normal preview operation: get file URL and type
             const previewUrl = new URL(params.fileUrl, baseUrl);
             // if (params._ticket) previewUrl.searchParams.set('_ticket', params._ticket);
-            fileUrl = previewUrl.href;
+            fileUrl = encodePlusInUrlPath(previewUrl);
             // 从路径中提取文件名，排除查询参数
             const purePath = params.fileUrl.split('?')[0];
             fileName = purePath.split('/').pop();
@@ -790,7 +887,7 @@ async function startPreview() {
             // 设置下载地址
             const originalUrl = new URL(params.fileUrl, baseUrl);
             if (params.sk) originalUrl.searchParams.set('sk', params.sk);
-            downloadUrl = originalUrl.href;
+            downloadUrl = encodePlusInUrlPath(originalUrl);
         }
 
         // 3. If docUrl parameter exists, it's a knowledge base document preview operation
@@ -856,7 +953,7 @@ async function startPreview() {
                     await renderXlsx(fileUrl, container);
                     break;
                 case 'pdf':
-                    await renderPdf(fileUrl, container);
+                    await renderPdf(fileUrl, container, request);
                     break;
                 case 'pptx':
                     await renderPptx(fileUrl, container, request);

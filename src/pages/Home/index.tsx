@@ -1,4 +1,3 @@
-import agentImage from '@/assets/images/agent_image.png';
 import type { AgentMode } from '@/components/business-component/AgentIntervention';
 import {
   readAgentModeCache,
@@ -7,6 +6,7 @@ import {
 import ChatInputUnified, {
   type ChatInputUnifiedRef,
 } from '@/components/business-component/ChatInputUnified';
+import { useConversationSettingsPrompt } from '@/components/business-component/ConversationSettings/useConversationSettingsPrompt';
 import type { MentionItem } from '@/components/ChatInputHome/MentionPopup/types';
 import SiteFooter from '@/components/SiteFooter';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
@@ -20,7 +20,6 @@ import {
   showSpaceSelectorForFunctionType,
 } from '@/constants/recommendAgentPolicy.constants';
 import { getWorkspaceDirPolicy } from '@/constants/workspaceDirPolicy.constants';
-import { useAuthProtectedImageSrc } from '@/hooks/useAuthProtectedImageSrc';
 import useConversation from '@/hooks/useConversation';
 import useHomePinnedProjectHandoff, {
   type PinnedProjectInfo,
@@ -67,7 +66,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useLocation, useModel } from 'umi';
+import { history, useLocation, useModel } from 'umi';
 import { createProjectAndNavigate } from '../SpaceCreateProject/utils/projectCreateStrategy';
 import ChatBoxRecommendNav from './components/ChatBoxRecommendNav';
 import HomeCategoryTabs, {
@@ -93,6 +92,10 @@ const Home: React.FC = () => {
     setSelectedComputerId,
     workspacePath,
     setWorkspaceDir,
+    selectedModelId,
+    setSelectedModelId,
+    selectedSpaceId,
+    setSelectedSpaceId,
     selectedRecommend,
     setSelectedRecommend,
     summonedExpert,
@@ -105,10 +108,12 @@ const Home: React.FC = () => {
     initSelectedComponentList,
     componentAgentKey,
     setComponentAgentKey,
+    resetInputContext,
   } = useModel('homeInputContext') as ReturnType<typeof useHomeInputContext>;
   const { handleCreateConversation } = useConversation();
   const { consume: consumePinnedProject } = useHomePinnedProjectHandoff();
   const chatInputRef = useRef<ChatInputUnifiedRef>(null);
+  const handledHomeEntryKey = useRef<string>();
   const { consume: consumeSummonedExpert } = useSummonExpertHandoff();
   // 广场智能体上框通道（bug 2398）：广场/空间广场卡片点击透传进本页
   const { consume: consumePinnedAgent } = usePinnedAgentHandoff();
@@ -117,9 +122,11 @@ const Home: React.FC = () => {
   // 供下方消费 effect 依赖触发重读（handoff 写入方不重挂 Home）
   const location = useLocation();
 
-  const [agentDetail, setAgentDetail] = useState<AgentDetailDto>();
-  const [selectedModelId, setSelectedModelId] = useState<number>();
-  const [selectedSpaceId, setSelectedSpaceId] = useState<number>();
+  const [agentDetailResult, setAgentDetailResult] = useState<{
+    key: string;
+    detail?: AgentDetailDto;
+  }>();
+  const [agentDetailRetry, setAgentDetailRetry] = useState(0);
   const [agentMode, setAgentMode] = useState<AgentMode>('yolo');
   const [recommendNavList, setRecommendNavList] = useState<
     DisplayRecommendInfo[]
@@ -150,10 +157,7 @@ const Home: React.FC = () => {
   // 上框命中失败提示去重（同一项目只提示一次）
   const agentMissedPromptedRef = useRef<number>();
   const [submitting, setSubmitting] = useState<boolean>(false);
-  // 召唤专家图标：受保护地址(/api/f/)需 Bearer fetch 转 blob 展示
-  const { displaySrc: summonedExpertIconSrc } = useAuthProtectedImageSrc(
-    summonedExpert?.icon,
-  );
+  const submittingRef = useRef(false);
   // 外部带入技能（广场技能卡「选择」经 pageHandoffContext 一次性透传，
   // 与专家召唤相互独立、互不覆盖）；复用「直接选技能」链路：转为编辑器
   // mention chip 回填，skillIds 由编辑器 selectedMentions 自然派生
@@ -217,8 +221,22 @@ const Home: React.FC = () => {
   const currentRecId = summonedExpert?.agentId
     ? undefined
     : selectedRecommend?.id;
+  const agentDetailKey = `${currentAgentId ?? ''}:${currentRecId ?? ''}`;
+  const agentDetailReady = agentDetailResult?.key === agentDetailKey;
+  const agentDetail = agentDetailReady ? agentDetailResult.detail : undefined;
   const agentTypeLoading =
     !!currentAgentId && agentDetail?.agentId !== currentAgentId;
+  const { requestSettings, settingsDialog } = useConversationSettingsPrompt(
+    [
+      agentDetailKey,
+      pinnedProject?.projectType,
+      pinnedProject?.projectId,
+      location.key,
+    ].join(':'),
+  );
+  const allowOtherModel = agentTypeLoading
+    ? undefined
+    : agentDetail?.allowOtherModel;
   const supportsAgentCapabilities =
     !agentTypeLoading && agentDetail?.type !== AgentTypeEnum.ChatBot;
 
@@ -311,20 +329,24 @@ const Home: React.FC = () => {
     // 选专家仅替换上方所选智能体，已输入内容与其他已选项保持；
     // cancelled 守卫：快速连续切换（上框命中/召唤/切 pill）时旧响应晚到
     // 不得覆盖新会话对象的详情与工具选中（禅道bug2394 根因之一）
-    setAgentDetail(undefined);
+    setAgentDetailResult(undefined);
     if (!currentAgentId) return;
     let cancelled = false;
     apiPublishedAgentInfo(currentAgentId, false, currentRecId)
-      .then(({ data }) => {
-        if (!cancelled) setAgentDetail(data);
+      .then(({ data, success }) => {
+        if (cancelled) return;
+        setAgentDetailResult({
+          key: agentDetailKey,
+          detail: success !== false ? data : undefined,
+        });
       })
       .catch(() => {
-        if (!cancelled) setAgentDetail(undefined);
+        if (!cancelled) setAgentDetailResult({ key: agentDetailKey });
       });
     return () => {
       cancelled = true;
     };
-  }, [currentAgentId, currentRecId]);
+  }, [currentAgentId, currentRecId, agentDetailKey, agentDetailRetry]);
 
   useEffect(() => {
     if (agentDetail) {
@@ -368,7 +390,11 @@ const Home: React.FC = () => {
     ];
   }, [agentDetail?.manualComponents, selectedComponentDetails]);
 
+  const previousRecommend = useRef(selectedRecommend);
   useEffect(() => {
+    // 路由返回继续使用草稿选择；只有实际切换推荐项才恢复模型和空间默认值。
+    if (previousRecommend.current === selectedRecommend) return;
+    previousRecommend.current = selectedRecommend;
     // 项目内保留当前电脑；项目外由选择器解析新智能体的绑定与记忆。
     // 此处不清空，避免选择器按旧 agentId 回落。
     setSelectedModelId(undefined);
@@ -498,11 +524,11 @@ const Home: React.FC = () => {
     selectedDocs?: SelectedDocInfo[],
     expertComponents?: AgentSelectedComponentInfo[],
   ) => {
-    if (submitting || pinnedProjectConfigLoading) return;
+    if (submittingRef.current || pinnedProjectConfigLoading) return false;
 
     if (!tenantConfigInfo) {
       message.warning(dict('PC.Pages.Home.noTenantInfo'));
-      return;
+      return false;
     }
     // 上框期间会话对象未定（全栈未命中且未手选）引导手选，不误报租户信息缺失
     if (!currentAgentId) {
@@ -513,7 +539,7 @@ const Home: React.FC = () => {
             : 'PC.Pages.Home.noTenantInfo',
         ),
       );
-      return;
+      return false;
     }
 
     // 专家 chip 合并进组件列表：与外部受控列表按 id+type 去重（对齐会话页规则）
@@ -530,6 +556,7 @@ const Home: React.FC = () => {
         ]
       : [];
 
+    submittingRef.current = true;
     setSubmitting(true);
     try {
       // 发送计划（决策与参数拼装单源 @/utils/homeSendPlan）：
@@ -542,7 +569,10 @@ const Home: React.FC = () => {
         message: inputMessage,
         files,
         skillIds: supportsAgentCapabilities ? skillIds : [],
-        modelId: modelId || selectedModelId,
+        modelId:
+          allowOtherModel === DefaultSelectedEnum.Yes
+            ? modelId || selectedModelId
+            : undefined,
         agentMode,
         infos: mergedInfos,
         selectedDocs: supportsAgentCapabilities ? selectedDocs : [],
@@ -556,7 +586,7 @@ const Home: React.FC = () => {
       if (plan.kind === 'createProject') {
         if (!plan.spaceId) {
           message.warning(dict('PC.Pages.Home.noTenantInfo'));
-          return;
+          return false;
         }
         await createProjectAndNavigate({
           payload:
@@ -576,11 +606,31 @@ const Home: React.FC = () => {
           tenantConfigInfo,
           setContext,
         });
-        return;
+        return true;
       }
-      await handleCreateConversation(plan.agentId, plan.attach);
+
+      const opensChat = !plan.attach.redirectUrl;
+      if (opensChat && agentTypeLoading) {
+        if (agentDetailReady) setAgentDetailRetry((attempt) => attempt + 1);
+        message.warning(dict('PC.Common.Global.loading'));
+        return false;
+      }
+
+      const variableParams = opensChat
+        ? await requestSettings(agentDetail?.variables)
+        : undefined;
+      if (variableParams === null || !homeMounted.current) return false;
+      const conversationId = await handleCreateConversation(
+        plan.agentId,
+        variableParams ? { ...plan.attach, variableParams } : plan.attach,
+      );
+      return !!conversationId;
+    } catch {
+      // 请求层负责提示，首页保留草稿供重试。
+      return false;
     } finally {
-      setSubmitting(false);
+      submittingRef.current = false;
+      if (homeMounted.current) setSubmitting(false);
     }
   };
 
@@ -662,6 +712,35 @@ const Home: React.FC = () => {
     chatInputRef.current?.clear();
     chatInputRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    const { key, pathname, search, hash, state } = location;
+    // 浏览器前进或后退也会恢复 menuCode，只在主动点击时判断是否复位。
+    const clickedHomeMenu =
+      state?.menuCode === 'homepage' && history.action === 'PUSH';
+    if (
+      (!state?.newTask && !clickedHomeMenu) ||
+      history.location.key !== key ||
+      handledHomeEntryKey.current === key
+    ) {
+      return;
+    }
+    handledHomeEntryKey.current = key;
+    if (state?.newTask) {
+      // 即使有草稿也消费标记，避免历史回退重放新建任务。
+      const remainingState = { ...state };
+      delete remainingState.newTask;
+      history.replace({ pathname, search, hash }, remainingState);
+    }
+    // 有草稿时保留绑定，避免返回首页后把未发送内容归到其他项目。
+    if (chatInputRef.current?.hasContent()) return;
+    ++pinnedProjectConfigSequence.current;
+    setPinnedProjectConfigLoading(false);
+    agentMissedPromptedRef.current = undefined;
+    resetInputContext();
+    setSelectedSkill(undefined);
+    chatInputRef.current?.focus();
+  }, [location, resetInputContext]);
 
   return (
     <div
@@ -779,7 +858,7 @@ const Home: React.FC = () => {
           strictAgentMemory
           /* / 能力弹窗默认由首页开放；ChatBot 或详情加载期间由
              agentType/agentTypeLoading 统一关闭。 */
-          allowOtherModel={agentDetail?.allowOtherModel}
+          allowOtherModel={allowOtherModel}
           selectedModelId={selectedModelId}
           onModelSelect={setSelectedModelId}
           showSpaceSelector={showSpaceSelector}
@@ -791,6 +870,7 @@ const Home: React.FC = () => {
             selectedRecommend
               ? {
                   label: selectedRecommend.label,
+                  icon: selectedRecommend.icon,
                 }
               : undefined
           }
@@ -821,17 +901,7 @@ const Home: React.FC = () => {
           onAgentModeChange={handleAgentModeChange}
           agentEnableVersionControl={agentDetail?.enableVersionControl}
           // 召唤专家 chip：提交时以该专家 agentId 创建会话（优先级高于推荐 pill）
-          // 召唤专家 chip（透传契约见 useSummonExpertHandoff）：icon 缺失或
-          // 受保护地址解析失败时回退默认智能体图，chip 恒有图标位
-          summonedExpert={
-            summonedExpert
-              ? {
-                  agentId: summonedExpert.agentId,
-                  name: summonedExpert.name,
-                  iconSrc: summonedExpertIconSrc || agentImage,
-                }
-              : undefined
-          }
+          summonedExpert={summonedExpert}
           onClearSummonedExpert={() => setSummonedExpert(undefined)}
           // 外部带入技能：复用「直接选技能」链路，编辑器回填 mention chip
           defaultMentions={skillDefaultMentions}
@@ -848,6 +918,7 @@ const Home: React.FC = () => {
             });
           }}
         />
+        {settingsDialog}
         <SiteFooter className={cx(styles['foot-tip'])} />
       </main>
     </div>

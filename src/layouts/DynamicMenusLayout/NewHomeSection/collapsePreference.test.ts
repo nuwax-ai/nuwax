@@ -4,10 +4,11 @@ import {
   COLLAPSED_PROJECT_KEYS_KEY,
   PROJECT_SECTION_COLLAPSED_KEY,
   TASK_SECTION_COLLAPSED_KEY,
+  isProjectExpanded,
   readCollapsedFlag,
-  readCollapsedProjectKeys,
+  readProjectExpansionPreference,
   writeCollapsedFlag,
-  writeCollapsedProjectKeys,
+  writeProjectExpansionPreference,
 } from './collapsePreference';
 
 describe('首页分组收起偏好', () => {
@@ -29,23 +30,41 @@ describe('首页分组收起偏好', () => {
     expect(localStorage.getItem(PROJECT_SECTION_COLLAPSED_KEY)).toBeNull();
   });
 
-  it('项目行收起集合可往返，空集合不留记录', () => {
-    writeCollapsedProjectKeys(['1:100', '2:200']);
-    expect(readCollapsedProjectKeys()).toEqual(new Set(['1:100', '2:200']));
+  it('项目行默认收起，展开偏好及全部收起可往返', () => {
+    const initial = readProjectExpansionPreference();
+    expect(isProjectExpanded(initial, '1:100')).toBe(false);
+    writeProjectExpansionPreference({
+      legacyExpandedByDefault: false,
+      keys: new Set(['1:100']),
+    });
+    const saved = readProjectExpansionPreference();
+    expect(isProjectExpanded(saved, '1:100')).toBe(true);
+    expect(isProjectExpanded(saved, '2:200')).toBe(false);
 
-    writeCollapsedProjectKeys([]);
-    expect(readCollapsedProjectKeys().size).toBe(0);
-    expect(localStorage.getItem(COLLAPSED_PROJECT_KEYS_KEY)).toBeNull();
+    writeProjectExpansionPreference({
+      legacyExpandedByDefault: false,
+      keys: new Set(),
+    });
+    expect(isProjectExpanded(readProjectExpansionPreference(), '1:100')).toBe(
+      false,
+    );
+    expect(localStorage.getItem(COLLAPSED_PROJECT_KEYS_KEY)).not.toBeNull();
   });
 
-  it('历史脏值按未收起处理，不打断渲染', () => {
+  it('兼容旧版收起集合，坏数据回退默认收起', () => {
     localStorage.setItem(COLLAPSED_PROJECT_KEYS_KEY, '{oops');
-    expect(readCollapsedProjectKeys().size).toBe(0);
+    expect(isProjectExpanded(readProjectExpansionPreference(), '1:100')).toBe(
+      false,
+    );
 
     localStorage.setItem(COLLAPSED_PROJECT_KEYS_KEY, '{"1:100":true}');
-    expect(readCollapsedProjectKeys().size).toBe(0);
+    expect(isProjectExpanded(readProjectExpansionPreference(), '1:100')).toBe(
+      false,
+    );
 
     localStorage.setItem(COLLAPSED_PROJECT_KEYS_KEY, '["1:100",3,null]');
-    expect(readCollapsedProjectKeys()).toEqual(new Set(['1:100']));
+    const legacy = readProjectExpansionPreference();
+    expect(isProjectExpanded(legacy, '1:100')).toBe(false);
+    expect(isProjectExpanded(legacy, '2:200')).toBe(true);
   });
 });

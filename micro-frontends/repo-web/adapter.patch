@@ -84,7 +84,7 @@ index 6e09c10..fec0057 100644
    }, [lightboxSrc])
  
 diff --git a/src/components/DataTableEditor.tsx b/src/components/DataTableEditor.tsx
-index b325643..6ee3797 100644
+index f893f48..2ada4c3 100644
 --- a/src/components/DataTableEditor.tsx
 +++ b/src/components/DataTableEditor.tsx
 @@ -1,3 +1,4 @@
@@ -103,7 +103,7 @@ index b325643..6ee3797 100644
    }
  
    /** 校验并提交数据表改名（trim/≤31/同名查重/未变化跳过）；成功返回 true。弹窗与双击原位编辑共用。 */
-@@ -2200,13 +2201,13 @@ export default function DataTableEditor({
+@@ -2208,13 +2209,13 @@ export default function DataTableEditor({
                        title="数据表选项"
                        onClick={(e) => {
                          e.stopPropagation()
@@ -120,7 +120,7 @@ index b325643..6ee3797 100644
                          })
                        }}
                      >
-@@ -2271,12 +2272,12 @@ export default function DataTableEditor({
+@@ -2279,12 +2280,12 @@ export default function DataTableEditor({
                        title="视图选项"
                        onClick={(e) => {
                          e.stopPropagation()
@@ -136,7 +136,7 @@ index b325643..6ee3797 100644
                          })
                        }}
                      >
-@@ -2291,8 +2292,8 @@ export default function DataTableEditor({
+@@ -2299,8 +2300,8 @@ export default function DataTableEditor({
                    className="dt-views__add"
                    title="新建视图"
                    onClick={(e) => {
@@ -147,7 +147,7 @@ index b325643..6ee3797 100644
                    }}
                  >
                    ＋
-@@ -2786,7 +2787,7 @@ export default function DataTableEditor({
+@@ -2794,7 +2795,7 @@ export default function DataTableEditor({
              新建透视页面
            </button>
          </div>,
@@ -156,7 +156,7 @@ index b325643..6ee3797 100644
        )}
  
        {/* 数据表 ⋮ 菜单（portal 到 body：fixed 定位，免受侧栏 overflow 裁剪） */}
-@@ -2814,7 +2815,7 @@ export default function DataTableEditor({
+@@ -2822,7 +2823,7 @@ export default function DataTableEditor({
              删除
            </button>
          </div>,
@@ -165,7 +165,7 @@ index b325643..6ee3797 100644
        )}
  
        {/* 视图 ⋮ 菜单（view-0「表格」只有重命名，不可删除） */}
-@@ -2860,7 +2861,7 @@ export default function DataTableEditor({
+@@ -2868,7 +2869,7 @@ export default function DataTableEditor({
              </button>
            )}
          </div>,
@@ -174,7 +174,7 @@ index b325643..6ee3797 100644
        )}
  
        {/* 新建视图菜单（视图栏「＋」）：先选形态——表格 / 看板是两种视图类型，
-@@ -2886,7 +2887,7 @@ export default function DataTableEditor({
+@@ -2894,7 +2895,7 @@ export default function DataTableEditor({
              新建看板视图
            </button>
          </div>,
@@ -416,7 +416,7 @@ index e33ec4f..82bf226 100644
    try {
      document.execCommand('copy')
 diff --git a/src/components/SheetEditor.tsx b/src/components/SheetEditor.tsx
-index e8beb74..4c06ba2 100644
+index f061ed1..c2aa4e8 100644
 --- a/src/components/SheetEditor.tsx
 +++ b/src/components/SheetEditor.tsx
 @@ -1,3 +1,4 @@
@@ -424,7 +424,7 @@ index e8beb74..4c06ba2 100644
  import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
  import type { Editor } from '@tiptap/core'
  import * as Y from 'yjs'
-@@ -405,7 +406,7 @@ function attachFormulaBarDragger(container: HTMLElement): { dispose(): void } {
+@@ -407,7 +408,7 @@ function attachFormulaBarDragger(container: HTMLElement): { dispose(): void } {
        }
        const moveTarget: HTMLElement | Window = captured ? dragger : window
        dragger.classList.add('is-dragging')
@@ -433,7 +433,7 @@ index e8beb74..4c06ba2 100644
        root.style.transition = 'none' // 官方根节点带 univer-transition-[height]，拖拽必须关掉否则不跟手
  
        const onMove = (ev: PointerEvent) => {
-@@ -422,7 +423,7 @@ function attachFormulaBarDragger(container: HTMLElement): { dispose(): void } {
+@@ -424,7 +425,7 @@ function attachFormulaBarDragger(container: HTMLElement): { dispose(): void } {
          moveTarget.removeEventListener('pointercancel', onUp as EventListener)
          if (captured && dragger.hasPointerCapture(ev.pointerId)) dragger.releasePointerCapture(ev.pointerId)
          dragger.classList.remove('is-dragging')
@@ -442,7 +442,7 @@ index e8beb74..4c06ba2 100644
          root.style.transition = ''
          if (dragH <= FX_BAR_COLLAPSE_SNAP_H) {
            // 收起：清存储；React 态若停在「展开」则点一下官方箭头同步态与图标，
-@@ -1775,8 +1776,8 @@ function SheetEditorImpl({ pageId, slugId, title, initialSheets, readOnly, stand
+@@ -1867,8 +1868,8 @@ function SheetEditorImpl({ pageId, slugId, title, initialSheets, readOnly, stand
        e.stopPropagation()
        menuButton.click()
      }
@@ -453,7 +453,7 @@ index e8beb74..4c06ba2 100644
    }, [])
  
    // 跨渲染稳定的实例句柄
-@@ -3174,7 +3175,7 @@ function SheetEditorImpl({ pageId, slugId, title, initialSheets, readOnly, stand
+@@ -3280,7 +3281,7 @@ function SheetEditorImpl({ pageId, slugId, title, initialSheets, readOnly, stand
          const a = document.createElement('a')
          a.href = url
          a.download = `${title === '' ? '表格' : title}.xlsx`
@@ -647,7 +647,7 @@ index 95401d5..ae03af9 100644
        document.execCommand('copy')
        ta.remove()
 diff --git a/src/pages/DocPage.tsx b/src/pages/DocPage.tsx
-index 4de98ea..1be48c3 100644
+index e40b789..bc5bbff 100644
 --- a/src/pages/DocPage.tsx
 +++ b/src/pages/DocPage.tsx
 @@ -1,3 +1,4 @@
@@ -663,7 +663,7 @@ index 4de98ea..1be48c3 100644
    // ?just_show_content=true：只展示文档内容区域（隐藏左侧目录栏 + 顶部标题栏），
    // 供外部嵌入/纯内容展示场景使用（正文 main 铺满整窗）
    const justContent = useMemo(
-@@ -322,11 +324,11 @@ export default function DocPage() {
+@@ -323,11 +325,11 @@ export default function DocPage() {
    const toggleToc = useCallback(() => {
      const next = !tocOpen
      setTocOpen(next)
@@ -678,22 +678,7 @@ index 4de98ea..1be48c3 100644
    // URL 参数 ?toc=0/1 变化时同步目录栏：覆盖跨文档 SPA 导航（DocPage 跨 slugId 不重挂，useState 初始值不重算）
    // 与直接改地址栏刷新场景。tocParam 为 null（无参数）时保持当前态不强制重置（窄屏响应式收起由上方 effect 承担）
    useEffect(() => {
-@@ -339,11 +341,11 @@ export default function DocPage() {
-     setNavOpen(next)
-     // 持久化：收起后跨页/刷新保持，除非用户主动点开（URL 参数在导航时会丢，由 localStorage 兜底）
-     writeNavOpenPref(next)
--    const sp = new URLSearchParams(window.location.search)
-+    const sp = new URLSearchParams(location.search)
-     sp.set('nav', next ? '1' : '0')
-     const qs = sp.toString()
--    window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`)
--  }, [navOpen])
-+    navigate(`${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`, { replace: true, state: location.state })
-+  }, [navOpen, navigate, location.pathname, location.search, location.hash, location.state])
-   // URL 参数 ?nav=0/1 变化时同步左侧目录栏：覆盖跨文档 SPA 导航（跨 slugId 不重挂，useState 初始值不重算）
-   // 与直接改地址栏刷新场景。navParam 为 null（无参数）时保持当前态不强制重置。
-   useEffect(() => {
-@@ -465,7 +467,6 @@ export default function DocPage() {
+@@ -467,7 +469,6 @@ export default function DocPage() {
        window.removeEventListener('focus', sync)
      }
    }, [pageIdForAccess, shareToken])
@@ -701,7 +686,7 @@ index 4de98ea..1be48c3 100644
    // 创建副本（文档复制）：入口按 myAccess.copyable 显隐；弹出「复制到…」选目标空间/文件夹，成功后刷树并跳转副本
    const [copyOpen, setCopyOpen] = useState<{ id: number; title: string; spaceId: number | null } | null>(null)
    const handleCopyPage = () => {
-@@ -575,6 +576,8 @@ export default function DocPage() {
+@@ -577,6 +578,8 @@ export default function DocPage() {
    // index 记账失真（push 时 index = getIndex() + 1 → NaN，前进/后退的 delta 随之算不出）。
    // 意图本身另有 localStorage 锁存兜底（见 lib/htmlSeed.ts），抹掉 state 不影响 html 播种。
    useEffect(() => {
@@ -710,7 +695,7 @@ index 4de98ea..1be48c3 100644
      if (initSheet || importHtml || importHtmlRaw || importPptx || importPdf || importSheet) {
        const st = window.history.state as { key?: string; idx?: number } | null
        const next: Record<string, unknown> = {}
-@@ -692,9 +695,9 @@ export default function DocPage() {
+@@ -694,9 +697,9 @@ export default function DocPage() {
    useEffect(() => {
      const title = (page?.title ?? '').trim()
      const site = getSiteTitle()
@@ -723,10 +708,10 @@ index 4de98ea..1be48c3 100644
    }, [page?.title])
  
 diff --git a/src/pages/LibraryPortal.tsx b/src/pages/LibraryPortal.tsx
-index ebffdec..14feb08 100644
+index 802943b..7f94726 100644
 --- a/src/pages/LibraryPortal.tsx
 +++ b/src/pages/LibraryPortal.tsx
-@@ -112,12 +112,14 @@ interface MenuPage {
+@@ -112,6 +112,8 @@ interface MenuPage {
   * 最近访问另有「移除访问记录」。
   */
  export default function LibraryPortal() {
@@ -735,13 +720,6 @@ index ebffdec..14feb08 100644
    /** 左侧目录栏收起/展开（与文档页同款，门户页此前缺失收起图标）；移动端默认收起（抽屉） */
    const isMobile = useIsMobile()
    const [navOpen, setNavOpen] = useState<boolean>(() => {
-     // ?nav=0/1 初始态：显式 0/1 优先；其次读本地持久化偏好（用户上次主动收起/展开）；
-     // 最后才走默认（桌面展开、移动端收起）——收起后跨页/刷新保持，除非用户主动点开
--    const raw = new URLSearchParams(window.location.search).get('nav')
-+    const raw = new URLSearchParams(location.search).get('nav')
-     if (raw === '0') return false
-     if (raw === '1') return true
-     return readNavOpenPref() ?? !isMobile
 @@ -156,7 +158,6 @@ export default function LibraryPortal() {
    const TEAM_STORAGE_KEY = 'portal.lastTeamSpaceId'
    /** URL ?space=<id>：选中团队空间后写进地址栏，复制链接下次打开可恢复选中空间 */
@@ -759,22 +737,7 @@ index ebffdec..14feb08 100644
    // 手动切换左侧目录栏（页面树）：更新 state 并把 ?nav=0/1 写回地址栏（复制链接可携带当前收起/展开态）。
    // 移动端抽屉收起（点遮罩）不经过这里，不写 URL。
    const toggleNav = useCallback(() => {
-@@ -209,11 +208,11 @@ export default function LibraryPortal() {
-     setNavOpen(next)
-     // 持久化：收起后跨页/刷新保持，除非用户主动点开（URL 参数在导航时会丢，由 localStorage 兜底）
-     writeNavOpenPref(next)
--    const sp = new URLSearchParams(window.location.search)
-+    const sp = new URLSearchParams(location.search)
-     sp.set('nav', next ? '1' : '0')
-     const qs = sp.toString()
--    window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}`)
--  }, [navOpen])
-+    navigate(`${location.pathname}${qs ? `?${qs}` : ''}${location.hash}`, { replace: true, state: location.state })
-+  }, [navOpen, navigate, location.pathname, location.search, location.hash, location.state])
- 
-   // 空闲预取表格引擎：门户页挂载后浏览器空闲时后台加载 Univer（表格/多维表格共用 chunk）。
-   // 移动端跳过（表格只读降级 + 省移动流量）。requestIdleCallback 空闲才执行，timeout 兜底防一直忙。
-@@ -490,20 +489,18 @@ export default function LibraryPortal() {
+@@ -491,20 +490,18 @@ export default function LibraryPortal() {
  
    // 选中空间/主 tab 变化 → 同步地址栏 ?space=<id>：切到团队写 id，回到「我的」清掉。
    // 复制当前链接，下次打开按 URL 恢复选中空间（优先级高于 localStorage 记忆）。
@@ -802,7 +765,7 @@ index ebffdec..14feb08 100644
    // 团队下拉：点击外部关闭
    useEffect(() => {
 diff --git a/src/pages/ShareView.tsx b/src/pages/ShareView.tsx
-index 6187699..c26b62c 100644
+index 6b56f83..af61cab 100644
 --- a/src/pages/ShareView.tsx
 +++ b/src/pages/ShareView.tsx
 @@ -1,3 +1,4 @@
@@ -821,7 +784,7 @@ index 6187699..c26b62c 100644
    }, [lightboxSrc])
  
    if (editor == null || json == null) {
-@@ -280,10 +281,11 @@ export default function ShareView() {
+@@ -281,10 +282,11 @@ export default function ShareView() {
    // 内容已加载时 setLoggedIn(true) 走已有跳转链（normalAccess 探测 → 跳编辑页）；
    // 内容尚未加载（登录才可访问错误页，vo 仍为空）则直接刷新，让带 cookie 的 getPublicShare 重新加载。
    const handleLogin = useCallback(() => {
@@ -834,7 +797,7 @@ index 6187699..c26b62c 100644
            return
          }
          if (vo == null) {
-@@ -293,7 +295,7 @@ export default function ShareView() {
+@@ -294,7 +296,7 @@ export default function ShareView() {
          }
        })
        .catch(() => {
@@ -843,7 +806,7 @@ index 6187699..c26b62c 100644
        })
    }, [vo])
  
-@@ -318,9 +320,9 @@ export default function ShareView() {
+@@ -319,9 +321,9 @@ export default function ShareView() {
    useEffect(() => {
      const title = (vo?.title ?? '').trim()
      const site = getSiteTitle()
@@ -855,7 +818,7 @@ index 6187699..c26b62c 100644
      }
    }, [vo?.title])
  
-@@ -494,11 +496,11 @@ export default function ShareView() {
+@@ -495,11 +497,11 @@ export default function ShareView() {
    useEffect(() => {
      if (!noCopy) return
      const onClobber = (event: ClipboardEvent) => event.preventDefault()

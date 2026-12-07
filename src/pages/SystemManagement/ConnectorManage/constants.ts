@@ -23,7 +23,7 @@ export const getAuthTypeOptions = (): Array<{
   { label: dict('PC.Pages.ConnectorManage.authNoAuth'), value: 'no_auth' },
   { label: 'Api Key', value: 'api_key' },
   { label: 'Bearer', value: 'bearer' },
-  { label: 'Outh 2.0', value: 'oauth2' },
+  { label: 'OAuth 2.0', value: 'oauth2' },
   {
     label: dict('PC.Pages.ConnectorManage.authOauth2Device'),
     value: 'oauth2_device',
@@ -36,7 +36,7 @@ export const getAuthTypeLabelMap = (): Record<string, string> => ({
   no_auth: dict('PC.Pages.ConnectorManage.authNoAuth'),
   api_key: 'Api Key',
   bearer: 'Bearer',
-  oauth2: 'Outh 2.0',
+  oauth2: 'OAuth 2.0',
   oauth2_device: dict('PC.Pages.ConnectorManage.authOauth2Device'),
   custom: dict('PC.Common.Global.custom'),
 });
