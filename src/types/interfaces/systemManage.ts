@@ -1103,10 +1103,6 @@ export interface ConnectorProviderInfo {
   description?: string;
   /** 图标 URL */
   icon?: string;
-  /** 连接说明（Markdown 原文，详情接口返回；连接设置弹窗渲染展示） */
-  guideMd?: string;
-  /** 使用提示词（详情接口返回；连接器信息弹窗「试试这样用」逐条展示） */
-  prompts?: string[];
   /** 主分类 */
   category?: string;
   /** 标签（如 ["Storage", "Developer Tools"]） */

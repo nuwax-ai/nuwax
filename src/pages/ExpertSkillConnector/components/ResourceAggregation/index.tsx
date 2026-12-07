@@ -7,7 +7,6 @@
 import ConditionRender from '@/components/ConditionRender';
 import ConnectorConnectModal from '@/components/business-component/ConnectorConnectModal';
 import ConnectorDeviceAuthModal from '@/components/business-component/ConnectorDeviceAuthModal';
-import ConnectorInfoModal from '@/components/business-component/ConnectorInfoModal';
 import type { ExpertSummonCardInfo } from '@/components/business-component/ExpertSummonCard';
 import ExpertSummonModal from '@/components/business-component/ExpertSummonModal';
 import PaymentSubscriptionModal from '@/components/business-component/PaymentSubscriptionModal';
@@ -422,10 +421,6 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
     connectCtx,
     closeConnectModal,
     handleConnected,
-    infoCtx,
-    infoLoadingIds,
-    openInfo,
-    closeInfoModal,
     deviceCtx,
     closeDeviceAuthModal,
     handleDeviceConnected,
@@ -435,17 +430,6 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
     spaceId: listSpaceId,
     updateItem: connectUpdateItem,
   });
-
-  /**
-   * 连接器信息弹窗「连接」：先关信息弹窗，再走原连接分流
-   * （凭据弹窗 / 授权窗 / 免鉴权直连）；已连接时按钮禁用不会触发
-   */
-  const handleInfoConnect = useCallback(() => {
-    const item = infoCtx?.item;
-    if (!item) return;
-    closeInfoModal();
-    void handleConnect(item);
-  }, [infoCtx, closeInfoModal, handleConnect]);
 
   /** 启用开关切换请求中的卡片 id（Switch loading 防重复点击） */
   const [togglingIds, setTogglingIds] = useState<string[]>([]);
@@ -721,14 +705,9 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
                   onConnect={
                     resourceType === 'connector' ? handleConnect : undefined
                   }
-                  // 连接器卡片整卡点击：打开信息弹窗（提示词 + 连接入口）
-                  onCardClick={
-                    resourceType === 'connector' ? openInfo : undefined
-                  }
                   connecting={
                     resourceType === 'connector' &&
-                    (connectingIds.includes(item.id) ||
-                      infoLoadingIds.includes(item.id))
+                    connectingIds.includes(item.id)
                   }
                   // 「启用开关」：连接器卡片调连接启用状态接口（仅已连接
                   // 状态生效）；技能卡片调技能启用/取消启用接口
@@ -767,19 +746,6 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
         <div className={cx('flex', 'flex-1', 'items-center', 'content-center')}>
           <Empty description={dict('PC.Common.Global.emptyData')} />
         </div>
-      )}
-
-      {/* 连接器信息弹窗（整卡点击打开）：双 logo + 描述 + 提示词；
-          未连接点「连接」再进入凭据/授权流程，已连接按钮禁用 */}
-      {resourceType === 'connector' && (
-        <ConnectorInfoModal
-          open={infoCtx !== null}
-          record={infoCtx?.record ?? null}
-          connected={infoCtx?.item.connected}
-          connecting={infoCtx ? connectingIds.includes(infoCtx.item.id) : false}
-          onClose={closeInfoModal}
-          onConnect={handleInfoConnect}
-        />
       )}
 
       {/* 连接器「连接」凭据弹窗（认证方式 api_key/bearer/custom；oauth2 走授权弹窗）：
