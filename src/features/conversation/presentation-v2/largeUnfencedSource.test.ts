@@ -1,5 +1,5 @@
+import { isLargeUnfencedJsxSource } from '@/components/MarkdownRenderer/largeUnfencedSource';
 import { describe, expect, it } from 'vitest';
-import { isLargeUnfencedJsxSource } from './largeUnfencedSource';
 
 const source = [
   "import React from 'react';",

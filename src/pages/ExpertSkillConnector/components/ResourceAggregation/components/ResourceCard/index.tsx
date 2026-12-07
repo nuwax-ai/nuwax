@@ -18,9 +18,7 @@
  * （经 onDisconnect 回调，DELETE 连接后更新卡片状态）；未连接卡片 hover
  * 右上角浮现「连接」按钮，经 onConnect 回调，上层按认证方式分流
  * （oauth2 → 授权弹窗；api_key/bearer/custom → 凭据抽屉；
- * no_auth 免鉴权直接建连）——免鉴权与非免鉴权卡片交互口径一致；
- * 连接器卡片支持整卡点击打开连接器信息弹窗（onCardClick），与 hover
- * 「连接」按钮的直连入口相互独立（卡片内按钮/开关均 stopPropagation）。
+ * no_auth 免鉴权直接建连）——免鉴权与非免鉴权卡片交互口径一致。
  */
 
 import agentImage from '@/assets/images/agent_image.png';
@@ -82,11 +80,6 @@ interface ResourceCardProps {
   disconnecting?: boolean;
   /** 连接按钮点击回调（携带卡片条目；仅连接器卡片且未连接时生效） */
   onConnect?: (item: ResourceItem) => void;
-  /**
-   * 整卡点击回调（携带卡片条目；仅连接器卡片传入）：打开连接器信息
-   * 弹窗（logo / 描述 / prompts，弹窗内「连接」按钮按连接状态禁用）
-   */
-  onCardClick?: (item: ResourceItem) => void;
   /** 连接请求中（按钮 loading 防重复点击） */
   connecting?: boolean;
   /**
@@ -115,7 +108,6 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
   onDisconnect,
   disconnecting,
   onConnect,
-  onCardClick,
   connecting,
   onToggleEnabled,
   toggling,
@@ -130,13 +122,6 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
    * 已连接与非免鉴权同口径（常驻启用开关 + hover 断开）
    */
   const showConnectAction = showConnect;
-  /**
-   * 整卡点击 = 打开连接器信息弹窗（与 hover 连接按钮不同）：
-   * 弹窗展示 logo / 描述 / prompts，已连接时其「连接」按钮禁用；
-   * 卡片内按钮与开关各自 stopPropagation，不会误触整卡点击。
-   */
-  const handleCardClick =
-    showConnectAction && onCardClick ? () => onCardClick(item) : undefined;
   /**
    * 已连接卡片：右上角常驻启用开关（替代原 hover 浮现的断开按钮位置），
    * hover 时开关左侧浮现断开按钮；未连接卡片保持 hover 浮现连接按钮不变
@@ -157,7 +142,6 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
         // 无统计行的紧凑卡片（技能/连接器页）
         [styles['card-compact']]: !showStats,
       })}
-      onClick={handleCardClick}
       iconShape={iconShape}
       title={name}
       // 发布者信息（与广场卡片一致：头像兜底默认头像，昵称缺失回退用户名；

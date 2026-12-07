@@ -1,4 +1,3 @@
-import { PureMarkdownRenderer } from '@/components/MarkdownRenderer';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { apiConnectorConnectionCreate } from '@/services/systemManage';
 import type {
@@ -6,12 +5,7 @@ import type {
   ConnectorProviderInfo,
 } from '@/types/interfaces/systemManage';
 import { Button, Form, Input, message, Modal } from 'antd';
-import classNames from 'classnames';
 import React, { useCallback, useEffect, useState } from 'react';
-
-import styles from './index.less';
-
-const cx = classNames.bind(styles);
 
 /**
  * 「连接设置」凭据填写弹窗
@@ -71,8 +65,6 @@ const ConnectorConnectModal: React.FC<ConnectorConnectModalProps> = ({
 
   /** 连接器显示名：displayName 优先，回退 service */
   const displayName = record?.displayName || record?.service || '-';
-  /** 连接说明（详情接口 guideMd，Markdown 原文；为空不渲染该区块） */
-  const guideMd = record?.guideMd?.trim() ?? '';
 
   /**
    * 加密保存并建立连接
@@ -145,19 +137,6 @@ const ConnectorConnectModal: React.FC<ConnectorConnectModalProps> = ({
         <Form.Item name="connectionName" label="连接名称（可选）">
           <Input placeholder="默认使用连接器名称" allowClear maxLength={100} />
         </Form.Item>
-        {/* 连接说明：详情接口 guideMd 按 Markdown 渲染，放在连接名称下方 */}
-        {guideMd && (
-          <div className={cx(styles['connector-guide'])}>
-            <div className={cx(styles['connector-guide-title'])}>
-              查看连接说明
-            </div>
-            <div className={cx(styles['connector-guide-content'])}>
-              <PureMarkdownRenderer id="connector-guide-md" disableTyping>
-                {guideMd}
-              </PureMarkdownRenderer>
-            </div>
-          </div>
-        )}
         {/*
           凭证字段：按 authConfig.fields 动态渲染。
           name 缺失时用下标兜底作表单键；label 大写展示与设计稿一致
