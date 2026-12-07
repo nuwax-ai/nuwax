@@ -6,6 +6,7 @@ export interface MessageHostProps {
   path?: string;
   navigationRevision?: number;
   active?: boolean;
+  callRoot?: HTMLElement;
   host?: {
     navigate: (path: string, options?: { replace?: boolean }) => boolean;
   };
@@ -31,6 +32,8 @@ let snapshot: MessageHostSnapshot = {
   active: true,
 };
 let root: HTMLElement | null = null;
+let styleRoot: HTMLElement | null = null;
+let callRoot: HTMLElement | undefined;
 let embedded = false;
 let onAuthExpired: MessageHostProps['onAuthExpired'];
 let host: MessageHostProps['host'];
@@ -110,6 +113,8 @@ export function beginMessageRuntime(
   requestGeneration += 1;
   requestsDisposed = false;
   root = appRoot;
+  styleRoot = isEmbedded ? props.container ?? null : null;
+  callRoot = isEmbedded ? props.callRoot : undefined;
   embedded = isEmbedded;
   exposeHost(props.host);
   onAuthExpired = props.onAuthExpired;
@@ -172,7 +177,13 @@ export function updateMessageRuntime(props: MessageHostProps): void {
 export const getMessageHostSnapshot = (): MessageHostSnapshot => snapshot;
 export const isMessageEmbedded = (): boolean => embedded;
 export const isMessageActive = (): boolean => !embedded || snapshot.active;
+export const getMessageEntrySearch = (): string =>
+  embedded
+    ? new URL(snapshot.path, window.location.origin).search
+    : window.location.search;
 export const getMessagePortalRoot = (): HTMLElement => root ?? document.body;
+export const getMessageStyleRoot = (): HTMLElement | null => styleRoot;
+export const getMessageCallRoot = (): HTMLElement | null => callRoot ?? null;
 
 /** fixed 菜单以内嵌子根的 padding 包含块定位；独立页继续使用视口坐标。 */
 export function toMessagePortalPoint(
@@ -208,6 +219,8 @@ export function redirectMessageAuth(target: string): void {
 }
 
 export function endMessageRuntime(): void {
+  styleRoot = null;
+  callRoot = undefined;
   exposeHost(undefined);
   invalidateMessageRequests();
   disposeFocus?.();

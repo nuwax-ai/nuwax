@@ -3,4 +3,46 @@
 .host {
   box-sizing: border-box;
   width: 100%;
+
+  --intervention-fold-extra: 70px;
+}
+
+.host.collapsed {
+  padding-bottom: 0;
+  animation: none;
+
+  --intervention-card-height: calc(
+    var(--chat-input-height, 64px) + var(--intervention-fold-extra)
+  );
+  --intervention-card-max-height: var(--intervention-card-height);
+}
+
+.panel {
+  position: relative;
+}
+
+.toolbar {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  z-index: 20;
+}
+
+.collapseButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid @colorBorderSecondary;
+  border-radius: @borderRadiusLg;
+  background: @colorBgContainer;
+  color: @colorTextSecondary;
+  font-size: @fontSizeSm;
+  line-height: 18px;
+  cursor: pointer;
+
+  :global(.anticon) {
+    font-size: 10px;
+    line-height: 1;
+  }
 }

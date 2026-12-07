@@ -223,7 +223,7 @@ const StepStatusLine: React.FC<{
     {kind === 'cancel' ? (
       <InfoCircleFilled className={cx(styles.cancelIcon)} />
     ) : null}
-    {text}
+    <span className={cx(styles.phaseTextBody)}>{text}</span>
   </div>
 );
 

@@ -28,6 +28,7 @@ export const VoiceFooterRight: React.FC<VoiceFooterRightProps> = ({
 }) => {
   const {
     disabled,
+    sendDisabled,
     mock,
     isActive,
     voiceControl,
@@ -56,11 +57,11 @@ export const VoiceFooterRight: React.FC<VoiceFooterRightProps> = ({
   // 转写阶段未被点击的那个按钮置灰
   const phase = voiceControl?.phase;
   const stopUnavailable = phase !== 'recording';
-  const sendUnavailable = !!disabled || phase !== 'recording';
+  const sendUnavailable = !!disabled || !!sendDisabled || phase !== 'recording';
   const stopVisuallyDisabled = stopUnavailable && pendingAction !== 'fill';
   const sendVisuallyDisabled =
     (phase !== 'recording' && pendingAction !== 'send') ||
-    (!!disabled && phase === 'recording');
+    ((!!disabled || !!sendDisabled) && phase === 'recording');
 
   return (
     <div className={rootClass}>

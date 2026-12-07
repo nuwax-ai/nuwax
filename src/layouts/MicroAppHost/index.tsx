@@ -2,9 +2,14 @@ import useCommercialEdition from '@/hooks/useCommercialEdition';
 import { t } from '@/services/i18nRuntime';
 import { subscribeImEvents } from '@/services/imEventBridge';
 import { expireMicroAppSession } from '@/services/microAppAuth';
+import {
+  getCurrentLoginStatus,
+  subscribeLoginStatus,
+} from '@/services/userService';
 import { prepareMicroAppAuthSession } from '@/utils/businessAuth';
 import { isWorkCommercialApp } from '@/utils/commercialEdition';
 import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
+import { containsEnabledImMenu } from '@/utils/imMenuPolicy';
 import { findMicroAppRoute, MICRO_APP_ROUTES } from '@/utils/microAppRoutes';
 import { Button, Spin } from 'antd';
 import React, {
@@ -13,7 +18,7 @@ import React, {
   useState,
   useSyncExternalStore,
 } from 'react';
-import { history } from 'umi';
+import { history, useModel } from 'umi';
 import styles from './index.less';
 import { microAppLifecycleQueue } from './lifecycle';
 import { watchMicroAppLoad } from './loadDiagnostics';
@@ -47,6 +52,13 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
     );
     let mounted = true;
     let unsubscribeImEvents: (() => void) | undefined;
+    const callRoot =
+      entry.name === 'nuwax-im-web' ? document.createElement('div') : undefined;
+    if (callRoot) {
+      callRoot.setAttribute('data-message-app-scope', '');
+      callRoot.className = styles.callRoot;
+      document.body.appendChild(callRoot);
+    }
 
     const navigate = (
       path: string,
@@ -111,7 +123,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
             active: currentRef.current.active,
             navigationRevision: currentRef.current.entry.navigationRevision,
             onNavigate,
-            ...(entry.name === 'nuwax-im-web' ? { host } : {}),
+            ...(entry.name === 'nuwax-im-web' ? { host, callRoot } : {}),
             onAuthExpired: (target: string) => {
               if (mounted) {
                 loadLog.authExpired();
@@ -153,6 +165,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       navigationEnabledRef.current = false;
       unsubscribeImEvents?.();
       lease.dispose();
+      callRoot?.remove();
       if (leaseRef.current === lease) leaseRef.current = undefined;
     };
   }, [entry.name, entry.generation]);
@@ -223,6 +236,13 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
 /** 固定在主站内容插槽内；仅当前微应用占位，其余实例常驻隐藏。 */
 const MicroAppHost: React.FC = () => {
   const { workCommercialEdition } = useCommercialEdition();
+  const { menuTree } = useModel('menuModel');
+  const hasImMenu = containsEnabledImMenu(menuTree);
+  const loggedIn = useSyncExternalStore(
+    subscribeLoginStatus,
+    getCurrentLoginStatus,
+    () => false,
+  );
   const snapshot = useSyncExternalStore(
     microAppHostStore.subscribe,
     microAppHostStore.getSnapshot,
@@ -232,7 +252,9 @@ const MicroAppHost: React.FC = () => {
   const hostRef = useDelegatedScrollbarScrollShow();
   // 已挂载实例在授权撤销后也必须释放，不能仅隐藏路由出口。
   const allowedEntries = snapshot.entries.filter(
-    (entry) => workCommercialEdition || !isWorkCommercialApp(entry.name),
+    (entry) =>
+      (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
+      (entry.name !== 'nuwax-im-web' || hasImMenu),
   );
   const hasActiveEntry = allowedEntries.some(
     (entry) => entry.name === snapshot.activeName,
@@ -243,6 +265,14 @@ const MicroAppHost: React.FC = () => {
     eventBus.on(EVENT_NAMES.AUTH_SESSION_CLEARED, clear);
     return () => eventBus.off(EVENT_NAMES.AUTH_SESSION_CLEARED, clear);
   }, []);
+
+  useEffect(() => {
+    if (loggedIn && workCommercialEdition && hasImMenu) {
+      microAppHostStore.ensureBackground('nuwax-im-web', '/instant-message');
+    } else if (!loggedIn) {
+      microAppHostStore.invalidateAll();
+    }
+  }, [loggedIn, workCommercialEdition, hasImMenu]);
 
   return (
     <div

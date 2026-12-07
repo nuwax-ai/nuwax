@@ -1,6 +1,8 @@
 import type { SystemLangMap } from "@/types/interfaces/i18n";
 
 export const JA_JP: SystemLangMap = {
+  "PC.Components.ConversationRendererV2.traceMetricEstimated": "ツール記録から推定 {0}",
+  "PC.Components.ConversationStatus.estimated": "{0}（ツール記録から推定）",
   "PC.Components.TimedPeriodSelector.customPeriod": "カスタム周期",
   "PC.Pages.Login.hostSessionSyncFailed": "デスクトップのログイン状態を同期できませんでした。再試行するか、クライアントを更新してください。",
   "PC.Layouts.Setting.AccountBind.loadFailed": "連携アカウント情報を読み込めません。更新して再試行してください。",
@@ -1540,6 +1542,7 @@ export const JA_JP: SystemLangMap = {
   "PC.Components.ClientUpdate.ready": "新しいバージョンの準備ができました",
   "PC.Components.ClientUpdate.download": "アップデートをダウンロード",
   "PC.Components.ClientUpdate.install": "クライアントをダウンロードして更新",
+  "PC.Components.ClientUpdate.updateClient": "クライアントを更新",
   "PC.Components.ClientUpdate.downloading": "ダウンロード中",
   "PC.Components.ClientUpdate.retry": "再ダウンロード",
   "PC.Components.ClientUpdate.releaseDate": "リリース日",
@@ -4619,6 +4622,8 @@ export const JA_JP: SystemLangMap = {
   "PC.Pages.NuwaApps.expand": "展開",
   "PC.Pages.NuwaApps.collapse": "折りたたむ",
   "PC.Pages.NuwaApps.appTabLimitReached": "同時に開けるアプリは5つまでです。開いているアプリを閉じてから開いてください。開いているアプリのタブにマウスを合わせると削除ボタンが表示されます",
+  "PC.Pages.NuwaApps.convCountWan": "{0}万",
+  "PC.Pages.NuwaApps.convCountKilo": "{0}K",
   "PC.Pages.UserApp.emptyDomain": "ドメインデータがありません",
   "PC.Pages.UserApp.loadFailed": "ドメイン情報の読み込みに失敗しました",
   "PC.Pages.Square.Square.plugin": "プラグイン",
@@ -5954,6 +5959,8 @@ export const JA_JP: SystemLangMap = {
   // ── 补齐运行时缺失文案 ────────────────────────────
   "PC.Common.Toast.operationFailed": "操作に失敗しました",
   "PC.Components.AgentInterventionChatLayer.dialogLabel": "処理待ちのエージェントリクエスト",
+  "PC.Components.AgentInterventionChatLayer.collapse": "折りたたむ",
+  "PC.Components.AgentInterventionChatLayer.expand": "展開",
   "PC.Components.AcpPermissionCard.allowAlways": "常に許可",
   "PC.Components.AcpPermissionCard.allowOnce": "一度だけ許可",
   "PC.Components.AcpPermissionCard.cancelShortcutHint": "キャンセル（Esc）",
@@ -6529,6 +6536,7 @@ export const JA_JP: SystemLangMap = {
   'PC.Pages.ConnectorManage.columnConnected': '接続状態',
   'PC.Pages.ConnectorManage.columnModified': '更新日時',
   'PC.Pages.ConnectorManage.actionView': '表示',
+  'PC.Pages.ConnectorManage.actionTools': 'ツール',
   'PC.Pages.ConnectorManage.statusEnabled': '有効',
   'PC.Pages.ConnectorManage.statusDisabled': '無効',
   'PC.Pages.ConnectorManage.authNoAuth': '認証不要',

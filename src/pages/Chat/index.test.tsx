@@ -10,15 +10,19 @@
  * - 资料库 / Page 预览下发给 LeftContent，在顶部图标下方展开
  * - new_chat 时默认选中 DefaultSelected=Yes 的 manualComponents
  */
+import { USER_INFO } from '@/constants/home.constants';
 import { conversationPageCacheManager } from '@/features/conversation/react/useConversationPageCache';
 import { fullPageInstanceCacheManager } from '@/features/conversation/react/useFullPageInstanceCache';
+import { apiGetStaticFileList } from '@/services/vncDesktop';
 import {
   AgentComponentTypeEnum,
   DefaultSelectedEnum,
+  MessageTypeEnum,
   TaskStatus,
 } from '@/types/enums/agent';
 import { AgentTypeEnum, OpenCloseEnum } from '@/types/enums/space';
 import { CONVERSATION_RENDERER_EVENT } from '@/utils/conversationRendererPreference';
+import { conversationTaskKey } from '@/utils/conversationTaskStorage';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +33,7 @@ const {
   mockUseLocation,
   mockHistory,
   mockRunAsync,
+  mockCreateConversation,
   mockLeftContent,
   mockAgentDetailModal,
   mockResizableSplit,
@@ -54,6 +59,7 @@ const {
   mockUseLocation: vi.fn(),
   mockHistory: { replace: vi.fn(), push: vi.fn(), action: 'POP', location: {} },
   mockRunAsync: vi.fn(),
+  mockCreateConversation: vi.fn(),
   mockLeftContent: vi.fn(),
   mockAgentDetailModal: vi.fn(),
   mockResizableSplit: vi.fn(),
@@ -102,6 +108,11 @@ vi.mock('umi', () => ({
 vi.mock('@/services/i18nRuntime', () => ({
   t: (k: string) => k,
   dict: (k: string) => k,
+}));
+
+vi.mock('@/services/agentConfig', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/services/agentConfig')>()),
+  apiAgentConversationCreate: mockCreateConversation,
 }));
 
 vi.mock('@/features/client-shell/localFileService', async (importOriginal) => ({
@@ -194,7 +205,7 @@ vi.mock('@/services/skill', () => ({
 }));
 
 vi.mock('./index.less', () => ({
-  default: new Proxy({}, { get: () => 'cls' }),
+  default: new Proxy({}, { get: (_target, key) => String(key) }),
 }));
 
 vi.mock('./components/LeftContent', () => ({
@@ -352,17 +363,6 @@ vi.mock('@/hooks/useTerminalWsUrl', () => ({
   default: () => '',
 }));
 
-vi.mock('./hooks/useAutoPreviewFile', () => ({
-  useAutoPreviewFile: () => ({ handleAutoPreviewLastFile: vi.fn() }),
-}));
-
-vi.mock('./hooks/useChatConversation', () => ({
-  useChatConversation: () => ({
-    handleClear: vi.fn(),
-    handleMessageSend: vi.fn(),
-  }),
-}));
-
 vi.mock('./hooks/useChatSandbox', () => ({
   useChatSandbox: () => ({
     setSelectedComputerId: vi.fn(),
@@ -378,6 +378,8 @@ vi.mock('./hooks/useChatSandbox', () => ({
 vi.mock('./hooks/useChatVariables', () => ({
   useChatVariables: () => ({
     variableParams: null,
+    getVariableParams: () => undefined,
+    applyFirstSendSettings: vi.fn(),
     setVariableParams: vi.fn(),
     isSendMessageRef: { current: false },
     isChatInputDisabled: false,
@@ -1061,6 +1063,56 @@ describe('ChatCore / ChatPage', () => {
     expect(mockScopedResets).not.toContain(101);
   });
 
+  it('刷子创建新会话后，返回常驻原会话可继续查看历史消息', async () => {
+    mockUseRealScope.current = true;
+    const route = {
+      key: 'conversation:100',
+      kind: 'conversation' as const,
+      conversationId: 100,
+      pathname: '/home/chat/100/200',
+      search: '',
+      params: { id: '100', agentId: '200' },
+    };
+    let completeCreation!: () => void;
+    mockCreateConversation.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          completeCreation = () =>
+            resolve({ code: '0000', data: { id: 101, agentId: 200 } });
+        }),
+    );
+    const view = render(<CachedChatPage route={route} active />);
+    await waitFor(() =>
+      expect(screen.getByTestId('left-content')).toHaveAttribute(
+        'data-message-text',
+        '内容-100',
+      ),
+    );
+    const onClear = mockLeftContent.mock.lastCall?.[0].chatSessionProps.onClear;
+    let creation!: Promise<void>;
+    act(() => {
+      creation = onClear();
+    });
+    const overlay = () => view.container.querySelector('.chat-loading-overlay');
+    expect(overlay()).toBeVisible();
+    await act(async () => {
+      completeCreation();
+      await creation;
+    });
+    expect(mockHistory.replace).toHaveBeenCalledWith(
+      '/home/chat/101/200',
+      expect.objectContaining({ messageSourceType: 'new_chat' }),
+    );
+    view.rerender(<CachedChatPage route={route} active={false} />);
+    view.rerender(<CachedChatPage route={route} active />);
+    expect(overlay()).toBeNull();
+    expect(screen.getByTestId('left-content')).toHaveAttribute(
+      'data-message-text',
+      '内容-100',
+    );
+    expect(mockScopedLoads).toEqual([100]);
+  });
+
   it('A/B 固定各自的 URL 渲染偏好，隐藏期间全局 query 变化不串页', async () => {
     const routeA = {
       key: 'conversation:100',
@@ -1370,6 +1422,73 @@ describe('ChatCore / ChatPage', () => {
     });
     expect(screen.queryByTestId('resizable-split')).toBeNull();
   });
+
+  it.each([true, false])(
+    '刷新时账号模型尚未初始化，按本机关闭偏好决定是否自动打开历史画作（已关闭：%s）',
+    async (closed) => {
+      const openPreviewView = vi.fn();
+      modelOverrides.current = { openPreviewView };
+      localStorage.setItem(USER_INFO, JSON.stringify({ id: 901 }));
+      if (closed) {
+        localStorage.setItem(
+          `${conversationTaskKey(100, 901, 2, 8)}tree`,
+          JSON.stringify({ view: 'closed' }),
+        );
+      }
+      mockRunAsync.mockResolvedValue({
+        data: {
+          id: 100,
+          tenantId: 2,
+          agent: { spaceId: 8 },
+          messageList: [
+            {
+              messageType: MessageTypeEnum.ASSISTANT,
+              text: '<task-result><file>drawings/painting.png</file></task-result>',
+            },
+          ],
+        },
+      });
+      const fileList = vi.mocked(apiGetStaticFileList);
+      await fileList.withImplementation(
+        async () => ({
+          code: '0000',
+          displayCode: '',
+          message: '',
+          debugInfo: {},
+          success: true,
+          tid: '',
+          data: {
+            files: [
+              {
+                name: 'drawings/painting.png',
+                isDir: false,
+                binary: true,
+                sizeExceeded: false,
+                contents: '',
+                fileProxyUrl: 'https://example.test/painting.png',
+              },
+            ],
+          },
+        }),
+        async () => {
+          await act(async () => {
+            render(<ChatCore id={100} agentId={200} />);
+          });
+        },
+      );
+
+      if (closed) {
+        expect(fileList).not.toHaveBeenCalled();
+        expect(openPreviewView).not.toHaveBeenCalled();
+      } else {
+        expect(fileList).toHaveBeenCalledWith(100, {
+          relativePath: 'drawings',
+          recursive: false,
+        });
+        expect(openPreviewView).toHaveBeenCalledWith(100);
+      }
+    },
+  );
 
   it('A→B→A 时按会话恢复各自工作区视图', async () => {
     const openPreviewView = vi.fn();

@@ -1167,6 +1167,7 @@ const ChatInputHome = forwardRef<ChatInputHomeRef, ChatInputProps>(
                         !pinnedProject &&
                         !readonly && (
                           <ComputerTypeSelector
+                            prioritizeLocalComputer
                             value={
                               agentSandboxId !== undefined &&
                               agentSandboxId !== null
@@ -1202,6 +1203,10 @@ const ChatInputHome = forwardRef<ChatInputHomeRef, ChatInputProps>(
                       {allowOtherModel === DefaultSelectedEnum.Yes && (
                         <ModelSelector
                           agentId={agentId}
+                          conversationId={
+                            stopConversationIdOverride ??
+                            getCurrentConversationId()
+                          }
                           selectedModelId={selectedModelId}
                           onModelSelect={onModelSelect}
                           agentType={agentType}

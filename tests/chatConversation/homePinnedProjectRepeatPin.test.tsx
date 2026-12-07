@@ -10,6 +10,7 @@ import { apiPublishedAgentInfo } from '@/services/agentDev';
 import { apiDisplayRecommendList } from '@/services/displayRecommend';
 import { fetchChatboxCategories } from '@/services/square';
 import { apiNormalProjectGetById } from '@/services/userProjectApp';
+import { DefaultSelectedEnum } from '@/types/enums/agent';
 import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
 import {
   act,
@@ -61,6 +62,24 @@ const handoffState = vi.hoisted(() => {
 });
 
 const messageMock = vi.hoisted(() => ({ warning: vi.fn() }));
+const navigation = vi.hoisted(() => ({
+  pathname: '/home',
+  search: '',
+  hash: '',
+  key: 'test-home-key',
+  action: 'POP' as 'POP' | 'PUSH' | 'REPLACE',
+  state: undefined as
+    | { newTask?: boolean; menuCode?: string; source?: string }
+    | undefined,
+}));
+const replaceHistory = vi.hoisted(() =>
+  vi.fn(
+    (
+      path: Pick<typeof navigation, 'pathname' | 'search' | 'hash'>,
+      state: (typeof navigation)['state'],
+    ) => void Object.assign(navigation, path, { state }),
+  ),
+);
 
 // 与 umi 一样让 model 活在路由外，切走再返回时只重挂 Home。
 const HomeInputContext = createContext<ReturnType<
@@ -75,7 +94,16 @@ const render = (ui: React.ReactElement) =>
   renderView(ui, { wrapper: HomeInputProvider });
 
 vi.mock('umi', () => ({
-  useLocation: () => ({ key: 'test-home-key' }),
+  useLocation: () => ({ ...navigation }),
+  history: {
+    get action() {
+      return navigation.action;
+    },
+    get location() {
+      return navigation;
+    },
+    replace: replaceHistory,
+  },
   useModel: (name: string) => {
     const homeInput = useContext(HomeInputContext);
     if (name === 'homeInputContext') return homeInput;
@@ -115,6 +143,12 @@ vi.mock('@/components/SiteFooter/index.less', () => ({
 vi.mock('antd', () => ({
   App: { useApp: () => ({ message: messageMock }) },
 }));
+vi.mock(
+  '@/components/business-component/ConversationSettings/useConversationSettingsPrompt',
+  () => ({
+    useConversationSettingsPrompt: () => ({ requestSettings: () => undefined }),
+  }),
+);
 
 vi.mock('@/services/i18nRuntime', () => ({
   dict: (key: string) => key,
@@ -215,12 +249,20 @@ vi.mock('@/pages/Home/components/HomeCategoryTabs', () => ({
 }));
 
 // 统一输入框桩：捕获 props（selectedTag/manualComponents/pinnedProject）
-const input = vi.hoisted(() => ({ props: {} as Record<string, any> }));
+const input = vi.hoisted(() => ({
+  props: {} as Record<string, any>,
+  hasContent: false,
+}));
 vi.mock('@/components/business-component/ChatInputUnified', async () => {
   const React = await import('react');
   return {
-    default: React.forwardRef((props: any) => {
+    default: React.forwardRef((props: any, ref) => {
       input.props = props;
+      React.useImperativeHandle(ref, () => ({
+        hasContent: () => input.hasContent,
+        clear: vi.fn(),
+        focus: vi.fn(),
+      }));
       return React.createElement('div', { 'data-testid': 'home-input' });
     }),
   };
@@ -277,6 +319,15 @@ const initNeverReceivedDefaultTools = () => {
 beforeEach(() => {
   vi.clearAllMocks();
   handoffState.reset();
+  Object.assign(navigation, {
+    pathname: '/home',
+    search: '',
+    hash: '',
+    key: 'test-home-key',
+    action: 'POP',
+    state: undefined,
+  });
+  input.hasContent = false;
   vi.mocked(apiNormalProjectGetById).mockReset();
   vi.mocked(apiNormalProjectGetById).mockResolvedValue({
     code: '0000',
@@ -285,6 +336,123 @@ beforeEach(() => {
 });
 
 afterEach(cleanup);
+
+describe('首页新建任务和模型选择', () => {
+  it.each([false, true])(
+    '后退到已处理的历史项时保留选择（首次进入有草稿：%s）',
+    async (hadDraft) => {
+      const originalUrl = window.location.href;
+      const originalState = window.history.state;
+      const homeUrl = '/home?from=sidebar#input';
+      const homeState = { newTask: true, source: 'sidebar' };
+      const syncHomeLocation = () => {
+        Object.assign(navigation, {
+          pathname: window.location.pathname,
+          search: window.location.search,
+          hash: window.location.hash,
+          key: window.history.state.key,
+          state: window.history.state.state,
+        });
+      };
+      vi.mocked(apiPublishedAgentInfo).mockImplementation(
+        async (agentId) =>
+          ({
+            data: { agentId, allowOtherModel: DefaultSelectedEnum.Yes },
+          } as Awaited<ReturnType<typeof apiPublishedAgentInfo>>),
+      );
+      replaceHistory.mockImplementationOnce(
+        ({ pathname, search, hash }, state) => {
+          window.history.replaceState(
+            { key: 'consumed-home-entry', state },
+            '',
+            pathname + search + hash,
+          );
+          syncHomeLocation();
+        },
+      );
+
+      try {
+        window.history.pushState(
+          { key: 'new-task-entry', state: homeState },
+          '',
+          homeUrl,
+        );
+        syncHomeLocation();
+        input.hasContent = hadDraft;
+        const { rerender } = render(<Home />);
+        await waitFor(() => expect(input.props.agentId).toBe(7));
+
+        act(() =>
+          input.props.onExpertAgentSelect({ targetId: 67, name: '专家' }),
+        );
+        await waitFor(() => expect(input.props.agentId).toBe(67));
+        act(() => input.props.onModelSelect(123));
+        input.hasContent = false;
+        window.history.pushState(null, '', '/space');
+        rerender(<div>其他页面</div>);
+
+        const popped = new Promise<void>((resolve) => {
+          window.addEventListener('popstate', () => resolve(), { once: true });
+        });
+        window.history.back();
+        await popped;
+        syncHomeLocation();
+        rerender(<Home />);
+
+        await waitFor(() => expect(input.props.agentTypeLoading).toBe(false));
+        expect(input.props.summonedExpert?.agentId).toBe(67);
+        expect(input.props.selectedModelId).toBe(123);
+        expect(
+          window.location.pathname +
+            window.location.search +
+            window.location.hash,
+        ).toBe(homeUrl);
+        expect(window.history.state.state).toEqual({ source: 'sidebar' });
+        expect(replaceHistory).toHaveBeenCalledTimes(1);
+      } finally {
+        window.history.replaceState(originalState, '', originalUrl);
+      }
+    },
+  );
+
+  it.each([
+    { allowOtherModel: DefaultSelectedEnum.No, modelId: undefined },
+    { allowOtherModel: DefaultSelectedEnum.Yes, modelId: 123 },
+  ])(
+    '返回首页时按当前智能体配置发送模型（allowOtherModel：$allowOtherModel）',
+    async ({ allowOtherModel, modelId }) => {
+      let currentModelPermission = DefaultSelectedEnum.Yes;
+      vi.mocked(apiPublishedAgentInfo).mockImplementation(
+        async (agentId) =>
+          ({
+            data: { agentId, allowOtherModel: currentModelPermission },
+          } as Awaited<ReturnType<typeof apiPublishedAgentInfo>>),
+      );
+      const { rerender } = render(<Home />);
+      await waitFor(() =>
+        expect(input.props.allowOtherModel).toBe(DefaultSelectedEnum.Yes),
+      );
+      act(() => input.props.onModelSelect(123));
+      rerender(<div>其他页面</div>);
+
+      currentModelPermission = allowOtherModel;
+      navigation.key = 'regular-home-return';
+      rerender(<Home />);
+      await waitFor(() =>
+        expect(input.props.allowOtherModel).toBe(allowOtherModel),
+      );
+      expect(input.props.selectedModelId).toBe(123);
+
+      await act(async () => input.props.onEnter('使用当前智能体配置'));
+      expect(handleCreateConversation.mock.lastCall?.[1].modelId).toBe(modelId);
+
+      await act(async () =>
+        input.props.onEnter('含输入框透传的模型', undefined, undefined, 123),
+      );
+      expect(handleCreateConversation.mock.lastCall?.[1].modelId).toBe(modelId);
+    },
+  );
+});
 
 describe('首页隐藏运行容器选择器时的发送参数', () => {
   beforeEach(() => {
@@ -447,34 +615,162 @@ describe('项目新建任务的电脑与工作目录', () => {
     },
   );
 
-  it('切走再返回保留项目和用户修改的电脑目录，发送仍绑定原项目', async () => {
+  const homeEntries = [
+    { name: '新建任务', state: { newTask: true } },
+    { name: '首页菜单', state: { menuCode: 'homepage' } },
+  ];
+
+  it.each(homeEntries)(
+    '有草稿时切走再点$name，保留项目和用户选择，发送仍绑定原项目',
+    async ({ state }) => {
+      pinNormalProject();
+      const { rerender } = render(<Home />);
+      await waitFor(() => expect(input.props.wholeDisabled).toBe(false));
+      act(() => input.props.onComputerSelect('777'));
+      act(() => input.props.onWorkspaceDirChange('/other/draft'));
+      act(() => input.props.onModelSelect(123));
+      act(() => input.props.onSpaceSelect(456));
+      act(() =>
+        input.props.onExpertAgentSelect({ targetId: 67, name: '新专家' }),
+      );
+
+      rerender(<div>其他页面</div>);
+      input.hasContent = true;
+      Object.assign(navigation, {
+        key: 'home-with-draft',
+        action: 'PUSH',
+        state,
+      });
+      rerender(<Home />);
+      await waitFor(() => expect(input.props.agentTypeLoading).toBe(false));
+
+      expect(input.props.pinnedProject?.name).toBe('常规项目 B');
+      expect(input.props.selectedComputerId).toBe('777');
+      expect(input.props.workspacePath).toBe('/other/draft');
+      expect(input.props.selectedModelId).toBe(123);
+      expect(input.props.selectedSpaceId).toBe(456);
+      expect(input.props.agentId).toBe(67);
+      expect(apiNormalProjectGetById).toHaveBeenCalledTimes(1);
+      await act(async () => input.props.onEnter('保留的草稿'));
+      expect(handleCreateConversation).toHaveBeenCalledWith(
+        67,
+        expect.objectContaining({
+          projectId: 6,
+          sandboxId: 777,
+          workspacePath: '/other/draft',
+        }),
+      );
+    },
+  );
+
+  it.each(
+    homeEntries.flatMap((entry) =>
+      [false, true].map((leaveHome) => ({ ...entry, leaveHome })),
+    ),
+  )(
+    '输入清空后点$name恢复默认选择（先切到其他页面：$leaveHome）',
+    async ({ state, leaveHome }) => {
+      pinNormalProject();
+      const { rerender } = render(<Home />);
+      await waitFor(() => expect(input.props.wholeDisabled).toBe(false));
+      act(() => input.props.onComputerSelect('777'));
+      act(() => input.props.onWorkspaceDirChange('/other/draft'));
+      act(() =>
+        input.props.onExpertAgentSelect({ targetId: 67, name: '新专家' }),
+      );
+      act(() => input.props.onSelectComponent({ id: 73, type: 'MCP' }));
+
+      input.hasContent = true;
+      Object.assign(navigation, {
+        key: 'home-with-content',
+        action: 'PUSH',
+        state,
+      });
+      rerender(<Home />);
+      expect(input.props.pinnedProject?.name).toBe('常规项目 B');
+      input.hasContent = false;
+      if (leaveHome) rerender(<div>其他页面</div>);
+      Object.assign(navigation, { key: 'empty-home', action: 'PUSH', state });
+      rerender(<Home />);
+      await waitFor(() => expect(input.props.agentTypeLoading).toBe(false));
+
+      expect(input.props.pinnedProject).toBeUndefined();
+      expect(input.props.selectedComputerId).toBe('-1');
+      expect(input.props.workspacePath).toBe('');
+      expect(input.props.selectedTag).toBeUndefined();
+      expect(input.props.summonedExpert).toBeUndefined();
+      expect(input.props.selectedComponentList).toEqual([]);
+      expect(input.props.agentId).toBe(7);
+      await act(async () => input.props.onEnter('独立任务'));
+      expect(handleCreateConversation.mock.lastCall?.[1]).not.toHaveProperty(
+        'projectId',
+      );
+    },
+  );
+
+  it('点首页复位后项目详情晚到，不能恢复旧电脑和目录', async () => {
+    let finish!: (response: any) => void;
+    vi.mocked(apiNormalProjectGetById).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    pinNormalProject();
+    const { rerender } = render(<Home />);
+    expect(input.props.wholeDisabled).toBe(true);
+
+    Object.assign(navigation, {
+      key: 'homepage-while-loading',
+      action: 'PUSH',
+      state: { menuCode: 'homepage' },
+    });
+    rerender(<Home />);
+    await act(async () =>
+      finish({
+        code: '0000',
+        data: { sandboxId: 417, fileWorkspacePath: '/old/project' },
+      }),
+    );
+
+    expect(input.props.pinnedProject).toBeUndefined();
+    expect(input.props.selectedComputerId).toBe('-1');
+    expect(input.props.workspacePath).toBe('');
+    expect(input.props.wholeDisabled).toBe(false);
+  });
+
+  it('浏览器前进或后退到首页菜单的历史项时保留项目配置', async () => {
     pinNormalProject();
     const { rerender } = render(<Home />);
     await waitFor(() => expect(input.props.wholeDisabled).toBe(false));
-    act(() => input.props.onComputerSelect('777'));
-    act(() => input.props.onWorkspaceDirChange('/other/draft'));
-    act(() =>
-      input.props.onExpertAgentSelect({ targetId: 67, name: '新专家' }),
-    );
-
     rerender(<div>其他页面</div>);
+    Object.assign(navigation, {
+      key: 'homepage-pop',
+      action: 'POP',
+      state: { menuCode: 'homepage' },
+    });
     rerender(<Home />);
-    await waitFor(() => expect(input.props.agentTypeLoading).toBe(false));
-
     expect(input.props.pinnedProject?.name).toBe('常规项目 B');
-    expect(input.props.selectedComputerId).toBe('777');
-    expect(input.props.workspacePath).toBe('/other/draft');
-    expect(input.props.agentId).toBe(67);
-    expect(apiNormalProjectGetById).toHaveBeenCalledTimes(1);
-    await act(async () => input.props.onEnter('保留的草稿'));
-    expect(handleCreateConversation).toHaveBeenCalledWith(
-      67,
-      expect.objectContaining({
-        projectId: 6,
-        sandboxId: 777,
-        workspacePath: '/other/draft',
-      }),
+    expect(input.props.workspacePath).toBe('/work/project');
+    expect(replaceHistory).not.toHaveBeenCalled();
+  });
+
+  it('全栈项目输入为空时新建任务清除自动命中的推荐，不会再次绑定旧项目', async () => {
+    pinUserAppProject();
+    mockHitRecommend();
+    vi.mocked(apiPublishedAgentInfo).mockImplementation(
+      async (id: number) => ({ data: agentDetailOf(id) } as any),
     );
+    const { rerender } = render(<Home />);
+    await waitFor(() =>
+      expect(input.props.selectedTag?.label).toBe('全栈应用开发'),
+    );
+    navigation.key = 'new-task-after-user-app';
+    navigation.state = { newTask: true };
+    rerender(<Home />);
+    await waitFor(() => expect(input.props.pinnedProject).toBeUndefined());
+    expect(input.props.selectedTag).toBeUndefined();
+    expect(input.props.onClearPinnedProject).toBeUndefined();
   });
 
   it('主动移除项目后再返回不恢复旧项目', async () => {

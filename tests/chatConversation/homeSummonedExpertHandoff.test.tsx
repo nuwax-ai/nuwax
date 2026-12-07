@@ -86,11 +86,15 @@ vi.mock('@/pages/Home/index.less', () => ({
 vi.mock('@/components/SiteFooter/index.less', () => ({
   default: new Proxy({}, { get: (_, key) => String(key) }),
 }));
+vi.mock('@/components/NewConversationSet/index.less', () => ({
+  default: {},
+}));
 vi.mock('@/pages/Home/components/ChatBoxRecommendNav/index.less', () => ({
   default: new Proxy({}, { get: (_, key) => String(key) }),
 }));
 
-vi.mock('antd', () => ({
+vi.mock('antd', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('antd')>()),
   App: { useApp: () => ({ message: { warning: vi.fn(), error: vi.fn() } }) },
 }));
 
@@ -117,18 +121,12 @@ vi.mock('@/pages/SpaceCreateProject/utils/projectCreateStrategy', () => ({
   createProjectAndNavigate: vi.fn(),
 }));
 
-// 受保护图标 hook 桩：公开 URL 原样返回，/api/f/ 与空值回落 undefined
-// （驱动 chip 回退默认图的分支）
 vi.mock('@/hooks/useAuthProtectedImageSrc', () => ({
   useAuthProtectedImageSrc: (url?: string) => ({
     displaySrc: url && !String(url).startsWith('/api/f/') ? url : undefined,
     loading: false,
     error: false,
   }),
-}));
-
-vi.mock('@/assets/images/agent_image.png', () => ({
-  default: 'agent-image-png',
 }));
 
 const handleCreateConversation = vi.hoisted(() => vi.fn());
@@ -219,9 +217,13 @@ beforeEach(() => {
     },
   );
   vi.clearAllMocks();
-  vi.mocked(apiPublishedAgentInfo).mockResolvedValue({
-    data: undefined,
-  } as any);
+  vi.mocked(apiPublishedAgentInfo).mockImplementation(
+    async (agentId) =>
+      ({
+        data: { agentId, variables: [] },
+      } as any),
+  );
+  handleCreateConversation.mockResolvedValue(100);
   Object.keys(handoffMap).forEach((key) => delete handoffMap[key]);
 });
 
@@ -240,6 +242,7 @@ describe('首页项目上框与专家透传消费', () => {
               id: 1,
               targetId: 71,
               label: '推荐一',
+              icon: '/api/f/rec-icon.svg',
               functionType: 'Chat',
               category: 'chat',
               prompts: [{ title: '标题一', content: '完整内容一', icon: '' }],
@@ -248,6 +251,7 @@ describe('首页项目上框与专家透传消费', () => {
               id: 2,
               targetId: 71,
               label: '推荐二',
+              icon: '',
               functionType: 'Chat',
               category: 'chat',
               prompts: [{ title: '标题二', content: '完整内容二', icon: '' }],
@@ -261,6 +265,10 @@ describe('首页项目上框与专家透传消费', () => {
     ] as any);
     render(<Home />);
     fireEvent.click(await screen.findByRole('button', { name: '推荐一' }));
+    expect(input.props.selectedTag).toEqual({
+      label: '推荐一',
+      icon: '/api/f/rec-icon.svg',
+    });
     fireEvent.click(screen.getByRole('button', { name: '标题一' }));
     expect(setText).toHaveBeenLastCalledWith('完整内容一');
     act(() => input.props.onClearSelectedTag());
@@ -268,7 +276,7 @@ describe('首页项目上框与专家透传消费', () => {
     expect(screen.queryByRole('button', { name: '标题一' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '标题二' }));
     expect(setText).toHaveBeenLastCalledWith('完整内容二');
-    expect(input.props.selectedTag?.label).toBe('推荐二');
+    expect(input.props.selectedTag).toEqual({ label: '推荐二', icon: '' });
   });
 
   it('同一智能体的不同标签按 recId 重拉详情，取消标签及选择专家清掉 recId', async () => {
@@ -561,7 +569,7 @@ describe('首页项目上框与专家透传消费', () => {
       ),
     );
     // 公开图标 URL 原样透传到 chip
-    expect(input.props.summonedExpert.iconSrc).toBe(
+    expect(input.props.summonedExpert.icon).toBe(
       'https://cdn.example.com/a.png',
     );
     // 页面回显专家名
@@ -572,17 +580,103 @@ describe('首页项目上框与专家透传消费', () => {
     expect(handoffMap.homeSummonedExpert).toBeUndefined();
   });
 
-  it('图标缺失或受保护地址解析失败时回退默认智能体图', async () => {
+  it('召唤专家没有配置图标时保留空值', async () => {
     handoffMap.homeSummonedExpert = {
       agentId: 9,
       name: '大赛',
-      icon: '/api/f/protected-icon',
+      icon: '',
     };
     render(<Home />);
-    await waitFor(() =>
-      expect(input.props.summonedExpert?.iconSrc).toBe('agent-image-png'),
-    );
+    await waitFor(() => expect(input.props.summonedExpert?.icon).toBe(''));
   });
+
+  it('专家首发先校验对话设置，取消后可重试并发送原消息和附件', async () => {
+    handoffMap.homeSummonedExpert = { agentId: 8, name: '天气专家' };
+    vi.mocked(apiPublishedAgentInfo).mockImplementation(
+      async (agentId) =>
+        ({
+          data: {
+            agentId,
+            variables:
+              agentId === 8
+                ? [
+                    {
+                      key: 'name',
+                      name: 'name',
+                      displayName: '姓名',
+                      inputType: 'Text',
+                    },
+                    {
+                      key: 'age',
+                      name: 'age',
+                      displayName: '年龄',
+                      inputType: 'Number',
+                      require: true,
+                    },
+                    {
+                      key: 'system',
+                      name: 'system',
+                      displayName: '系统变量',
+                      systemVariable: true,
+                      require: true,
+                    },
+                  ]
+                : [],
+          },
+        } as any),
+    );
+    render(<Home />);
+    await waitFor(() => expect(input.props.agentId).toBe(8));
+
+    const files = [{ uid: '1', name: '记录.txt', url: '/files/1' }];
+    let submission: Promise<boolean>;
+    const openSettings = async () => {
+      act(() => {
+        submission = input.props.onEnter('成都天气', files);
+      });
+      return screen.findByRole('dialog');
+    };
+    await openSettings();
+    const start = () =>
+      screen.getByRole('button', {
+        name: 'PC.Components.NewConversationSet.startConversation',
+      });
+    fireEvent.click(start());
+    await screen.findByText(
+      'PC.Components.NewConversationSet.pleaseInputField',
+    );
+    expect(handleCreateConversation).not.toHaveBeenCalled();
+    expect(screen.queryByText('系统变量')).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'PC.Common.Global.cancel' }),
+    );
+    await expect(submission!).resolves.toBe(false);
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+
+    await openSettings();
+    fireEvent.change(screen.getByLabelText('姓名'), {
+      target: { value: '小明' },
+    });
+    fireEvent.change(screen.getByRole('spinbutton'), {
+      target: { value: '0' },
+    });
+    fireEvent.click(start());
+    await waitFor(() =>
+      expect(handleCreateConversation).toHaveBeenCalledTimes(1),
+    );
+    expect(handleCreateConversation).toHaveBeenCalledWith(
+      8,
+      expect.objectContaining({
+        message: '成都天气',
+        files,
+        variableParams: { name: '小明', age: 0 },
+      }),
+    );
+    await expect(submission!).resolves.toBe(true);
+  }, 15000);
 
   it('无透传（直接进首页或刷新）不渲染召唤 chip', async () => {
     render(<Home />);

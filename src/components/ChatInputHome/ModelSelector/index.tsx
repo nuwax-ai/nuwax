@@ -89,6 +89,7 @@ const EllipsisTooltipText: React.FC<{
  */
 const ModelSelector: React.FC<ModelSelectorProps> = ({
   agentId,
+  conversationId,
   selectedModelId,
   onModelSelect,
   agentType,
@@ -143,10 +144,13 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
   // 回包即该智能体可用的全部模型(系统/个人/团队),一次请求按
   // scope + spaceType 分类进各 tab,无需再调个人/团队独立接口
   const fetchAllModelLists = useCallback(
-    async (id: number) => {
+    async (id: number, nextConversationId?: number | string | null) => {
       setLoading(true);
       try {
-        const res = await apiAgentConversationModelOptions(id);
+        const res = await apiAgentConversationModelOptions(
+          id,
+          nextConversationId,
+        );
         if (res.code === SUCCESS_CODE && res.data) {
           // 回包按"该智能体最近使用的模型"排序,先记录原始首项再分类
           // (首项可能在任意 tab,自动落回时跨 tab 优先恢复)
@@ -173,7 +177,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     [filterByAgentType],
   );
 
-  // 监听 agentId 的变化，当 agentId 改变时，重新加载数据并重置初始化状态与模型列表
+  // agentId / conversationId 变化时重拉；无会话时不带 conversationId
   useEffect(() => {
     if (isExternalList) return;
     if (agentId) {
@@ -182,9 +186,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
       setPersonalModels([]);
       setTeamModels([]);
       setPreferredModelId(undefined);
-      fetchAllModelLists(agentId);
+      fetchAllModelLists(agentId, conversationId);
     }
-  }, [agentId, fetchAllModelLists, isExternalList]);
+  }, [agentId, conversationId, fetchAllModelLists, isExternalList]);
 
   // 外部预加载模型列表：直接使用传入数据，跳过接口拉取
   useEffect(() => {
@@ -262,9 +266,9 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
     if (agentId) {
       // 标记为需要重置选中项为第一个
       setShouldResetSelection(true);
-      fetchAllModelLists(agentId);
+      fetchAllModelLists(agentId, conversationId);
     }
-  }, [agentId, fetchAllModelLists]);
+  }, [agentId, conversationId, fetchAllModelLists]);
 
   // 从空间列表中获取个人空间 ID
   const personalSpaceId = useMemo(() => {
@@ -305,7 +309,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
               if (agentId) {
                 // 标记为需要重置选中项为第一个
                 setShouldResetSelection(true);
-                fetchAllModelLists(agentId);
+                fetchAllModelLists(agentId, conversationId);
               }
             }
           } catch (error) {
@@ -314,7 +318,7 @@ const ModelSelector: React.FC<ModelSelectorProps> = ({
         },
       );
     },
-    [agentId, fetchAllModelLists],
+    [agentId, conversationId, fetchAllModelLists],
   );
 
   // 打开弹层时自动定位到选中模型所在的 tab

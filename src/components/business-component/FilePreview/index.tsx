@@ -38,13 +38,18 @@ import {
   localFileReadErrorMessage,
 } from './localFileActionMessages';
 import { bundledPdfResources } from './pdfCharacterMaps';
+import { improvePdfScrolling } from './pdfScrolling';
 import { useLocalPreviewSource } from './useLocalPreviewSource';
 import { mountXlsxImageOverlay } from './xlsxImageOverlay';
 import {
   extractXlsxImages,
   imagesFromPreviewer,
+  normalizeXlsxComments,
   omitXlsxDrawings,
   previewerHasSheetImages,
+  readXlsxPreviewSheets,
+  restoreXlsxPreviewFontSize,
+  xlsxSheetsHaveCellText,
 } from './xlsxSheetImages';
 
 // @ts-ignore
@@ -897,8 +902,19 @@ const FilePreviewContent: React.FC<
   }, [src, fileName, resolvedType, onError, localFile]);
 
   const initPreview = async (
-    options: { reusePptx?: boolean; refreshPptx?: boolean } = {},
+    options: {
+      reusePptx?: boolean;
+      refreshPptx?: boolean;
+      resizePdf?: boolean;
+    } = {},
   ) => {
+    const pdfScroll =
+      options.resizePdf && previewerRef.current?.pageHeight
+        ? {
+            top: previewerRef.current.wrapper.scrollTop,
+            pageHeight: previewerRef.current.pageHeight,
+          }
+        : undefined;
     const pptxScroll = options.reusePptx
       ? {
           outer: containerRef.current?.scrollTop ?? 0,
@@ -1095,11 +1111,9 @@ const FilePreviewContent: React.FC<
     try {
       let previewSrc: any = src;
 
-      if (
-        localPreview &&
-        typeof src === 'string' &&
-        ['docx', 'xlsx'].includes(type)
-      ) {
+      // 表格和文档插件会自己用 XHR 打开字符串地址，不带页面的登录头。
+      // 远程静态地址会被重定向到登录页，浏览器以跨域拦截。先按业务鉴权读成内容再交给插件。
+      if (typeof src === 'string' && ['docx', 'xlsx'].includes(type)) {
         const controller = new AbortController();
         pptxAbortControllerRef.current = controller;
         const { loadFilePreviewBuffer } = await import(
@@ -1107,6 +1121,7 @@ const FilePreviewContent: React.FC<
         );
         previewSrc = await loadFilePreviewBuffer(src, {
           signal: controller.signal,
+          refresh: options.refreshPptx || refreshKey !== undefined,
         });
         if (!isCurrentRequest() || controller.signal.aborted) return;
       }
@@ -1121,36 +1136,98 @@ const FilePreviewContent: React.FC<
           await previewer.preview(previewSrc);
           break;
         case 'xlsx': {
-          // 插件不改原文件。只有原文件预览失败时，才去掉绘图再试一次。
-          previewer = jsPreviewExcel.init(containerRef.current);
+          // 插件不改原文件。openpyxl 批注路径先改成插件能读的副本；仍失败再去掉绘图重试。
+          previewer = jsPreviewExcel.init(containerRef.current, {
+            transformData: restoreXlsxPreviewFontSize,
+          });
           let overlayImages: Awaited<ReturnType<typeof extractXlsxImages>> = [];
+          const normalizedComments = await normalizeXlsxComments(previewSrc);
+          let previewInput = normalizedComments ?? previewSrc;
+          let previewError: unknown = null;
           try {
-            await previewer.preview(previewSrc);
+            await previewer.preview(previewInput);
           } catch (error) {
+            previewError = error;
+          }
+          if (
+            previewError &&
+            !normalizedComments &&
+            isCurrentRequest() &&
+            containerRef.current
+          ) {
+            const fixed = await normalizeXlsxComments(
+              previewer?.fileData ?? previewSrc,
+            );
+            if (fixed) {
+              previewInput = fixed;
+              try {
+                previewer.destroy?.();
+              } catch (e) {
+                /* ignore */
+              }
+              containerRef.current.innerHTML = '';
+              previewer = jsPreviewExcel.init(containerRef.current, {
+                transformData: restoreXlsxPreviewFontSize,
+              });
+              try {
+                await previewer.preview(previewInput);
+                previewError = null;
+              } catch (error) {
+                previewError = error;
+              }
+            }
+          }
+          if (previewError) {
+            const error = previewError;
             const fallback = await omitXlsxDrawings(
-              previewer?.fileData ?? previewSrc,
+              previewer?.fileData ?? previewInput,
             );
-            if (!fallback || !isCurrentRequest() || !containerRef.current) {
-              throw error;
+            if (fallback && isCurrentRequest() && containerRef.current) {
+              overlayImages = await extractXlsxImages(
+                previewer?.fileData ?? previewSrc,
+              );
+              try {
+                previewer.destroy?.();
+              } catch (e) {
+                /* ignore */
+              }
+              if (isCurrentRequest() && containerRef.current) {
+                containerRef.current.innerHTML = '';
+                previewer = jsPreviewExcel.init(containerRef.current, {
+                  transformData: restoreXlsxPreviewFontSize,
+                });
+                try {
+                  await previewer.preview(fallback);
+                  previewError = null;
+                } catch (retryError) {
+                  previewError = error;
+                }
+              }
             }
-            overlayImages = await extractXlsxImages(
-              previewer?.fileData ?? previewSrc,
+          }
+          // 插件失败时会留下空的 sheet3，正文仍在工作表里，这里直接铺回去。
+          if (
+            !xlsxSheetsHaveCellText(previewer?.xs?.getData?.()) &&
+            isCurrentRequest() &&
+            containerRef.current
+          ) {
+            const sheets = await readXlsxPreviewSheets(
+              previewer?.fileData ?? previewInput ?? previewSrc,
             );
-            try {
-              previewer.destroy?.();
-            } catch (e) {
-              /* ignore */
-            }
-            if (!isCurrentRequest() || !containerRef.current) throw error;
-            containerRef.current.innerHTML = '';
-            previewer = jsPreviewExcel.init(containerRef.current);
-            try {
-              await previewer.preview(fallback);
-            } catch (retryError) {
-              throw error;
+            if (sheets && isCurrentRequest() && containerRef.current) {
+              try {
+                previewer?.destroy?.();
+              } catch (e) {
+                /* ignore */
+              }
+              containerRef.current.innerHTML = '';
+              previewer = jsPreviewExcel.init(containerRef.current);
+              previewer.xs.loadData(sheets);
+              previewError = null;
             }
           }
           if (!isCurrentRequest() || !containerRef.current) break;
+          if (previewError) throw previewError;
           const modelImages = overlayImages.length
             ? overlayImages
             : imagesFromPreviewer(previewer);
@@ -1216,6 +1293,7 @@ const FilePreviewContent: React.FC<
               onRendered?.();
             },
           });
+          improvePdfScrolling(previewer, pdfScroll);
           previewerRef.current = previewer;
           await previewer.preview(previewSrc);
           break;
@@ -1377,7 +1455,10 @@ const FilePreviewContent: React.FC<
           ['pptx', 'xlsx', 'pdf', 'docx'].includes(resolvedType)
         ) {
           lastSizeRef.current = { width, height };
-          initPreview({ reusePptx: resolvedType === 'pptx' });
+          initPreview({
+            reusePptx: resolvedType === 'pptx',
+            resizePdf: resolvedType === 'pdf',
+          });
         }
       }, 500);
     });

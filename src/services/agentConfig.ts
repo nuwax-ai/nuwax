@@ -525,11 +525,18 @@ export async function apiAgentConversationShare(
 /**
  * 智能体会话可选模型列表
  * @param agentId 智能体ID
+ * @param conversationId 有会话时带上，便于按会话上下文返回模型；无会话可不传
  */
 export async function apiAgentConversationModelOptions(
   agentId: number,
+  conversationId?: number | string | null,
 ): Promise<RequestResponse<ModelOptionDto[]>> {
+  const hasConversationId =
+    conversationId !== undefined &&
+    conversationId !== null &&
+    `${conversationId}` !== '';
   return request(`/api/agent/conversation/model/options/${agentId}`, {
     method: 'GET',
+    ...(hasConversationId ? { params: { conversationId } } : {}),
   });
 }

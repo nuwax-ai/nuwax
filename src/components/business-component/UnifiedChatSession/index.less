@@ -40,6 +40,8 @@
 // 本层对指针穿透：消息区滚动/点击、进度胶囊、快捷导航等背景交互不拦截，仅卡片自身可交互
 // （产品定调 2026-09-17：弹窗不挡页面）；决策完成后卸载、会话布局无跳动
 .intervention-dock {
+  --intervention-card-max-height: calc(100cqh - 60px);
+
   position: absolute;
   inset: 0;
   z-index: 30; // 盖过输入框(sticky,z-index:10)与消息区

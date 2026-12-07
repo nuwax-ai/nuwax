@@ -25,6 +25,7 @@ export interface WorkspaceStaticFile extends StaticFileInfo {
 export function useWorkspaceDirectoryFiles(
   conversationId: number | undefined,
   options?: {
+    onDirectoryLoaded?: (path: string, directories: Set<string>) => void;
     /**
      * 首拉门控（「打开文件树面板才拉」口径）：false 时挂载/切会话不主动拉
      * 根层，由面板打开链（openPreviewView → fileTreeRefreshTrigger →
@@ -38,6 +39,8 @@ export function useWorkspaceDirectoryFiles(
   const localContextKey = getLocalFilesContextKey(conversationId);
   const contextEpochRef = useRef(0);
   const enabled = options?.enabled !== false;
+  const onDirectoryLoadedRef = useRef(options?.onDirectoryLoaded);
+  onDirectoryLoadedRef.current = options?.onDirectoryLoaded;
   const [currentPath, setCurrentPath] = useState('');
   const [files, setFiles] = useState<WorkspaceStaticFile[]>([]);
   const [loadedDirectoryPaths, setLoadedDirectoryPaths] = useState<Set<string>>(
@@ -79,9 +82,10 @@ export function useWorkspaceDirectoryFiles(
     pendingDirectoryRefreshesRef.current.clear();
     directoryLoadingCountRef.current.clear();
     activeRequestCountRef.current = 0;
+    loadedDirectoryPathsRef.current = new Set();
     setCurrentPath('');
     setFiles([]);
-    setLoadedDirectoryPaths(new Set());
+    setLoadedDirectoryPaths(loadedDirectoryPathsRef.current);
     setLoading(false);
     setFileListLoaded(false);
     setLoadingDirectoryPaths(new Set());
@@ -160,6 +164,14 @@ export function useWorkspaceDirectoryFiles(
           dataSourceId: WORKSPACE_SOURCE_ID,
           relativePath: file.name,
         }));
+        const directDirectoryPaths = new Set(
+          directoryFiles
+            .filter((file) => file.isDir)
+            .map((file) => file.name.replace(/^\/+|\/+$/g, '')),
+        );
+        if (Array.isArray(result.data?.files)) {
+          onDirectoryLoadedRef.current?.(requestPath, directDirectoryPaths);
+        }
         // 只替换这一层的直接子项，已加载的其它目录和更深层保留
         setFiles((loadedFiles) =>
           mergeDirectoryLevelFiles(loadedFiles, directoryFiles, requestPath),
@@ -169,11 +181,6 @@ export function useWorkspaceDirectoryFiles(
         }
         setLoadedDirectoryPaths((loadedPaths) => {
           // 本次响应里的直接子目录。更深的已加载目录是否保留，看它的第一段还在不在
-          const directDirectoryPaths = new Set(
-            directoryFiles
-              .filter((file) => file.isDir)
-              .map((file) => file.name.replace(/^\/+|\/+$/g, '')),
-          );
           const next = new Set(
             [...loadedPaths].filter((loadedPath) => {
               // 不在本次目录下面的路径（兄弟目录、其它分支）原样保留
@@ -275,12 +282,12 @@ export function useWorkspaceDirectoryFiles(
 
   /** 首拉只去重；文件变更遇到在途请求时保留一次后续刷新。 */
   const loadDirectoryIfIdle = useCallback(
-    (path: string, refresh = false) => {
+    (path: string, options?: { refresh?: boolean; silent?: boolean }) => {
       if (inflightDirectoryRequestsRef.current.has(path)) {
-        if (refresh) pendingDirectoryRefreshesRef.current.add(path);
+        if (options?.refresh) pendingDirectoryRefreshesRef.current.add(path);
         return;
       }
-      void loadDirectory(path);
+      void loadDirectory(path, options);
     },
     [loadDirectory],
   );
@@ -290,7 +297,10 @@ export function useWorkspaceDirectoryFiles(
   // （openPreviewView → fileTreeRefreshTrigger → refreshAllLoaded）会补拉
   useEffect(() => {
     if (!conversationId || !enabled) return;
-    loadDirectoryIfIdle('');
+    // 切回同一工作区时继续展示已加载的目录，空目录也已完成首次加载。
+    loadDirectoryIfIdle('', {
+      silent: loadedDirectoryPathsRef.current.has(''),
+    });
   }, [conversationId, enabled, loadDirectoryIfIdle]);
 
   /**
@@ -305,7 +315,7 @@ export function useWorkspaceDirectoryFiles(
       // 首次展开尚未返回的目录也可能读到了变更前的快照。
       ...inflightDirectoryRequestsRef.current.keys(),
     ]);
-    paths.forEach((path) => loadDirectoryIfIdle(path, true));
+    paths.forEach((path) => loadDirectoryIfIdle(path, { refresh: true }));
   }, [loadDirectoryIfIdle]);
 
   const navigate = useCallback(
