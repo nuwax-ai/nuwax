@@ -3398,6 +3398,7 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.EditAgent.AgentModelSetting.selectReasoningModel": "Please select a reasoning model",
   "PC.Pages.EditAgent.AgentModelSetting.topPTooltip": "Top p is the cumulative probability: The model selects from the highest probability words when generating output until the total probability of these words reaches the Top p value. This limits the model to only select high-probability words, thereby controlling output diversity. It is recommended not to adjust together with \"Generation Randomness\".",
   "PC.Pages.EditAgent.ArrangeTitle.arrange": "Orchestration",
+  "PC.Pages.EditAgent.ArrangeTitle.modelComponentMissing": "The agent model configuration is missing. Contact an administrator to restore it before switching models.",
   "PC.Pages.EditAgent.ArrangeTitle.selectChatModel": "Please select a chat model",
   "PC.Pages.EditAgent.DebugDetails.calledComponents": "Invoked Components",
   "PC.Pages.EditAgent.DebugDetails.elapsedTime": "Elapsed {0} ms",
