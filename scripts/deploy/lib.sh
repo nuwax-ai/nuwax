@@ -7,9 +7,6 @@
 #   CURRENT_STEP     失败提示里的当前步骤名
 #   return_to_start  失败归位函数（die 时调用；未定义则跳过）
 
-# 提测脚本属人工授权的受保护分支推送例外，放行仓库 .husky/pre-push 的分支门禁。
-export NUWAX_ALLOW_PROTECTED_PUSH=1
-
 log() { echo ">>> $*"; }
 die() {
   trap - ERR
