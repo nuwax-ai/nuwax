@@ -5,6 +5,8 @@ export function prepareMessageMeetingStyles(
   target: Document,
   root: HTMLElement,
 ): void {
+  // 主站样式会设置 html 最小宽度，独立会议窗口需要按自身视口缩放。
+  target.documentElement.style.minWidth = '0';
   root.setAttribute('data-message-app-scope', '');
   const container = getMessageStyleRoot();
   if (!container) return;

@@ -1616,7 +1616,38 @@ const driveGroupedToolTraceV2Probe = async () => {
   expect(!detailParsed.hasLegacyParams, `不得嵌套旧参数卡：${detail}`);
 };
 
+const driveRawJsxProbe = async () => {
+  await waitForReplaySettled();
+  await waitForRenderStable();
+  const probe = await pageJs(
+    String.raw`JSON.stringify({
+      history: document.body.textContent.includes('<input ref={historyInputRef} />'),
+      streamed: document.body.textContent.includes('<input ref={fileInputRef} />'),
+      bold: [...document.querySelectorAll('strong')].some((node) => node.textContent === '加粗'),
+      v2Fallback: !!document.querySelector('[data-v2-fallback="v1"]'),
+      markdownFallback: !!document.querySelector('[data-testid="markdown-render-fallback"]'),
+    })`,
+    'raw JSX probe',
+  );
+  const result = JSON.parse(probe);
+  expect(
+    result.history && result.streamed,
+    `历史或流式 JSX 原文缺失：${probe}`,
+  );
+  expect(result.bold, `普通 Markdown 应继续渲染：${probe}`);
+  expect(
+    !result.v2Fallback && !result.markdownFallback,
+    `不应触发渲染回退：${probe}`,
+  );
+};
+
 const INTERACTIVE_CASES = [
+  {
+    id: 'RAW_JSX_REF',
+    speed: 0.25,
+    drive: driveRawJsxProbe,
+    renderers: ['v1', 'v2'],
+  },
   // dock/输入区驱动：渲染无关，双渲染线都跑
   {
     id: 'PERMISSION_REQUEST',
