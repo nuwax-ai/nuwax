@@ -97,10 +97,16 @@ const LeftContent: React.FC<LeftContentProps> = ({
             })}
           >
             <div
-              className={cx('flex', 'items-center', 'gap-4', {
-                [styles['browser-style3-title-leading']]:
-                  alignBrowserStyle3Title,
-              })}
+              className={cx(
+                'flex',
+                'items-center',
+                'gap-4',
+                styles['title-leading'],
+                {
+                  [styles['browser-style3-title-leading']]:
+                    alignBrowserStyle3Title,
+                },
+              )}
             >
               {/* 应用智能体模式下，显示内容导航按钮；hideMenu 时隐藏展开导航图标 */}
               <ConditionRender
@@ -161,7 +167,14 @@ const LeftContent: React.FC<LeftContentProps> = ({
                 ))}
             </div>
 
-            <div className={cx('flex', 'items-center', 'gap-4')}>
+            <div
+              className={cx(
+                'flex',
+                'items-center',
+                'gap-4',
+                styles['title-actions'],
+              )}
+            >
               {/* 需付费订阅的智能体：打开订阅套餐 */}
               {headerProps.isEnableSubscription &&
                 effectiveAgent?.paymentRequired &&
