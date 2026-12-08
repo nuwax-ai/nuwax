@@ -19,6 +19,8 @@ import { katexPlugin } from 'ds-markdown/plugins'; // 新增：引入插件创�
 import './ds-markdown.css';
 import genCustomPlugin from './genCustomPlugin';
 import { getMarkdownLocale, getSafeCurrentLang } from './getMarkdownLocale';
+import { isLargeUnfencedJsxSource } from './largeUnfencedSource';
+import MarkdownRenderBoundary from './MarkdownRenderBoundary';
 import { replaceMathBracket, unwrapLatexInlineCode } from './utils';
 
 const cx = classNames.bind(styles);
@@ -39,6 +41,7 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
     disableTyping = true,
     theme = 'light',
     thinking = '',
+    answer = '',
     status,
     thinkingFinished,
     collapseProcessGroups = false,
@@ -70,6 +73,14 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
     const mermaidProvider = useMemo(() => mermaidConfig, []);
     const currentLang = getSafeCurrentLang();
     const markdownLocale = useMemo(() => getMarkdownLocale(), [currentLang]);
+    const sourceModeRef = useRef({ id: requestId, enabled: false });
+    if (sourceModeRef.current.id !== requestId) {
+      sourceModeRef.current = { id: requestId, enabled: false };
+    }
+    // 一旦改为原文展示，当前消息保持该模式，避免流式增量中卸载后重挂
+    // MarkdownCMD 导致前半段正文丢失或再次触发重解析。
+    if (isLargeUnfencedJsxSource(answer)) sourceModeRef.current.enabled = true;
+    const showSourceAsText = sourceModeRef.current.enabled;
 
     return (
       <div
@@ -79,50 +90,61 @@ const MarkdownRenderer: React.FC<MarkdownRendererProps> = memo(
         data-key={`${requestId}`}
         className={cx(styles['markdown-container'], className)}
       >
-        <ConfigProvider
-          key={currentLang}
-          locale={markdownLocale}
-          mermaidConfig={mermaidProvider}
-        >
-          {/* 用ds-markdown替换react-markdown，传递自定义components插件 */}
-          <div
-            className={cx(styles['markdown-cmd-container'], {
-              [styles['thinking-collapsed']]: !isExpanded,
-            })}
+        <MarkdownRenderBoundary source={answer} resetKey={String(requestId)}>
+          <ConfigProvider
+            key={currentLang}
+            locale={markdownLocale}
+            mermaidConfig={mermaidProvider}
           >
-            {hasThinking && (
-              <div
-                className={styles['thinking-header']}
-                onClick={() => setIsExpanded(!isExpanded)}
-              >
-                <BulbOutlined className={styles['thinking-icon']} />
-                <span className={styles['thinking-title']}>
-                  {!isThinkingFinished
-                    ? dict('PC.Components.MarkdownRenderer.thinking')
-                    : dict('PC.Components.MarkdownRenderer.thought')}
-                </span>
-                <DownOutlined
-                  className={cx(styles['expand-icon'], {
-                    [styles['is-expanded']]: isExpanded,
-                  })}
+            {/* 用ds-markdown替换react-markdown，传递自定义components插件 */}
+            <div
+              className={cx(styles['markdown-cmd-container'], {
+                [styles['thinking-collapsed']]: !isExpanded,
+              })}
+            >
+              {hasThinking && (
+                <div
+                  className={styles['thinking-header']}
+                  onClick={() => setIsExpanded(!isExpanded)}
+                >
+                  <BulbOutlined className={styles['thinking-icon']} />
+                  <span className={styles['thinking-title']}>
+                    {!isThinkingFinished
+                      ? dict('PC.Components.MarkdownRenderer.thinking')
+                      : dict('PC.Components.MarkdownRenderer.thought')}
+                  </span>
+                  <DownOutlined
+                    className={cx(styles['expand-icon'], {
+                      [styles['is-expanded']]: isExpanded,
+                    })}
+                  />
+                </div>
+              )}
+              {showSourceAsText ? (
+                <pre
+                  data-testid="markdown-large-source"
+                  style={{ maxHeight: 480, overflow: 'auto' }}
+                >
+                  <code>{answer}</code>
+                </pre>
+              ) : (
+                <MarkdownCMD
+                  ref={markdownRef}
+                  timerType="requestAnimationFrame"
+                  interval={12}
+                  plugins={plugins}
+                  codeBlock={{ headerActions }}
+                  theme={theme}
+                  math={{
+                    splitSymbol: 'bracket',
+                    replaceMathBracket,
+                  }}
+                  disableTyping={disableTyping}
                 />
-              </div>
-            )}
-            <MarkdownCMD
-              ref={markdownRef}
-              timerType="requestAnimationFrame"
-              interval={12}
-              plugins={plugins}
-              codeBlock={{ headerActions }}
-              theme={theme}
-              math={{
-                splitSymbol: 'bracket',
-                replaceMathBracket,
-              }}
-              disableTyping={disableTyping}
-            />
-          </div>
-        </ConfigProvider>
+              )}
+            </div>
+          </ConfigProvider>
+        </MarkdownRenderBoundary>
       </div>
     );
   },
@@ -171,6 +193,7 @@ const PureMarkdownRenderer = memo(
     );
     const currentLang = getSafeCurrentLang();
     const markdownLocale = useMemo(() => getMarkdownLocale(), [currentLang]);
+    const showSourceAsText = isLargeUnfencedJsxSource(children);
     return (
       <div
         key={`${requestId}`}
@@ -178,23 +201,34 @@ const PureMarkdownRenderer = memo(
         data-key={`${requestId}`}
         className={cx(styles['markdown-container'], className)}
       >
-        <ConfigProvider key={currentLang} locale={markdownLocale}>
-          <DsMarkdown
-            interval={interval}
-            timerType={timerType}
-            disableTyping={disableTyping}
-            plugins={plugins}
-            codeBlock={{ headerActions: false }}
-            theme={theme}
-            // 文件预览 MD 通常直接写 $...$ / $$...$$，用 dollar 模式跳过括号预处理，
-            // 避免误伤 $\sqrt[3]{x}$、$f'(x)$ 等含 [] / () 的公式
-            math={{
-              splitSymbol: 'dollar',
-            }}
-          >
-            {markdownChildren}
-          </DsMarkdown>
-        </ConfigProvider>
+        <MarkdownRenderBoundary source={children} resetKey={String(requestId)}>
+          <ConfigProvider key={currentLang} locale={markdownLocale}>
+            {showSourceAsText ? (
+              <pre
+                data-testid="markdown-large-source"
+                style={{ maxHeight: 480, overflow: 'auto' }}
+              >
+                <code>{children}</code>
+              </pre>
+            ) : (
+              <DsMarkdown
+                interval={interval}
+                timerType={timerType}
+                disableTyping={disableTyping}
+                plugins={plugins}
+                codeBlock={{ headerActions: false }}
+                theme={theme}
+                // 文件预览 MD 通常直接写 $...$ / $$...$$，用 dollar 模式跳过括号预处理，
+                // 避免误伤 $\sqrt[3]{x}$、$f'(x)$ 等含 [] / () 的公式
+                math={{
+                  splitSymbol: 'dollar',
+                }}
+              >
+                {markdownChildren}
+              </DsMarkdown>
+            )}
+          </ConfigProvider>
+        </MarkdownRenderBoundary>
       </div>
     );
   },
