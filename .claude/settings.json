@@ -18,6 +18,15 @@
             "command": "node .claude/hooks/deploy-gate.mjs"
           }
         ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node .codex/hooks/protected-branch-guard.mjs"
+          }
+        ]
       }
     ]
   },
