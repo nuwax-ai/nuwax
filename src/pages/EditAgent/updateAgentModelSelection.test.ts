@@ -78,12 +78,44 @@ describe('updateAgentModelSelection', () => {
     expect(result?.targetId).toBe(300698);
   });
 
-  it('does not claim success or send an update without a model component', async () => {
+  it('calls the model update with a null ID when no component is available', async () => {
+    update.mockResolvedValueOnce({ code: '4000', data: null } as any);
+    await expect(
+      updateAgentModelSelection(agent(null), 300698, 'new model'),
+    ).rejects.toThrow('Failed to update model');
+    expect(update).toHaveBeenCalledWith({
+      id: null,
+      targetId: 300698,
+      bindConfig: null,
+    });
+    expect(listComponents).toHaveBeenCalledWith(33305868);
+  });
+
+  it('confirms a recovered component after an update without an ID', async () => {
+    listComponents
+      .mockResolvedValueOnce({ code: '0000', data: [] } as any)
+      .mockResolvedValueOnce({
+        code: '0000',
+        data: [{ ...component, targetId: 300698, name: 'new model' }],
+      } as any);
+    const result = await updateAgentModelSelection(
+      agent(null),
+      300698,
+      'new model',
+    );
+    expect(update).toHaveBeenCalledWith({
+      id: null,
+      targetId: 300698,
+      bindConfig: null,
+    });
+    expect(result).toMatchObject({ id: component.id, targetId: 300698 });
+  });
+
+  it('does not report success if no component is found after an update', async () => {
     await expect(
       updateAgentModelSelection(agent(null), 300698, 'new model'),
     ).resolves.toBeNull();
-    expect(update).not.toHaveBeenCalled();
-    expect(listComponents).toHaveBeenCalledWith(33305868);
+    expect(listComponents).toHaveBeenCalledTimes(2);
   });
 
   it('queries the independent component list when both detail fields omit the model', async () => {
