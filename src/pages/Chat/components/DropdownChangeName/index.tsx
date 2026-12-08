@@ -15,7 +15,6 @@ import {
   MenuProps,
   message,
   Modal,
-  Space,
   Typography,
 } from 'antd';
 import { ModalFuncProps } from 'antd/es/modal/interface';
@@ -278,14 +277,17 @@ const DropdownChangeName: React.FC<Porps> = ({
     <>
       <Dropdown menu={menuProps}>
         <div ref={anchorRef} className={cx(styles['dropdown-container'])}>
-          <Space size={4}>
-            {cachedConversationInfo?.id && (
-              <>
+          {cachedConversationInfo?.id && (
+            <>
+              <span
+                className={styles.topic}
+                title={cachedConversationInfo.topic}
+              >
                 {cachedConversationInfo.topic}
-                <DownOutlined style={{ fontSize: '12px' }} />
-              </>
-            )}
-          </Space>
+              </span>
+              <DownOutlined style={{ fontSize: '12px' }} />
+            </>
+          )}
         </div>
       </Dropdown>
       {modalOpenEdit ? (

@@ -2,6 +2,10 @@
 @import '@/styles/token';
 
 .dropdown-container {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
   padding: @paddingXxs @paddingXs;
   border-radius: @borderRadius;
   cursor: pointer;
@@ -10,6 +14,13 @@
   &:hover {
     background-color: #f3f3f3;
   }
+}
+
+.topic {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .avatar-upload-item {
