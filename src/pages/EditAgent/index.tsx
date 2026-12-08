@@ -1321,6 +1321,9 @@ const EditAgent: React.FC = () => {
                           agentConfigInfo,
                           modelId,
                           name,
+                          originalModelConfigList.find(
+                            (item) => item.id === modelId,
+                          ),
                         );
                       if (!modelComponentConfig) {
                         messageAntd.error(
