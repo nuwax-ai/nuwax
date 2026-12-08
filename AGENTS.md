@@ -29,12 +29,11 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 ### 受保护分支：禁止直接提交
 
-- **禁止直接 commit / merge / push** 到 `main`、`master`、`dev`、`test` 和当前版本需求分支（匹配 `feat-YYYY.MM` / `feat-YYYY.MM.DD`，策略见 `.codex/protected-branches.json`）。
-- 硬护栏已接入：`.codex/hooks.json` 与 `.claude/settings.json` 会在执行前拦截对受保护分支的直接 `commit / merge / cherry-pick / push`；`.husky/pre-push` 在 git 推送前对所有客户端强制生效（`deploy_test*.sh` / `deploy_sync_test.sh` 已内置授权环境变量放行）。
+- **禁止直接 commit / merge / push** 到 `main`、`master`、`dev`、`test` 和当前版本需求分支（形如 `feat-YYYY.MM` / `feat-YYYY.MM.DD`）。
 - 一切改动先落到工作分支，再通过 PR 合入。agent 自建分支统一用 `codex/<type>-<slug>`（如 `codex/fix-nw572-task-title`）；人工分支可用 `fix/…`、`feat/…`、`hotfix/…`，合入路径相同。
 - **紧急热修快车道（Hotfix）**：生产紧急缺陷从 `main` 拉 `hotfix/<slug>`，紧急提测走 `deploy_test_clean.sh hotfix/<slug>`；合入 `main` 与当前版本分支一律通过 PR（或 cherry-pick PR）留痕，禁止关闭草稿 PR 后在本地直接 merge 进版本分支。
 - **Worktree 纪律**：按需最多为单个任务建 1 个 worktree；PR 合并或关闭后立刻 `git worktree remove` 并删除本地分支，不留废弃目录。
-- 不允许「先合进需求分支再补 PR」「先直接提交再说」。仅人可执行的例外：提测脚本（`deploy_sync_test.sh` / `deploy_test.sh` / `deploy_test_clean.sh`）的级联合并、发版流程产生的 merge 与 tag、经用户当场明确授权的回滚热修（人工在宿主终端设置 `NUWAX_ALLOW_PROTECTED_PUSH=1` / `NUWAX_ALLOW_PROTECTED_GIT=1` 放行）。agent 不得自行执行这些例外。
+- 不允许「先合进需求分支再补 PR」「先直接提交再说」。仅人可执行的例外：提测脚本（`deploy_sync_test.sh` / `deploy_test.sh` / `deploy_test_clean.sh`）的级联合并、发版流程产生的 merge 与 tag、经用户当场明确授权的回滚热修、以及把已在 GitHub 合入的提交同步到内网远端。agent 不得自行执行这些例外。
 
 ### PR 规则
 
