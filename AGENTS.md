@@ -23,6 +23,32 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 - 两条提测脚本使用共享 `push_both_remotes`，第二端并发更新产生合并时会回推第一端；失败不得绕过质量门或把单端成功记为双端成功。
 - `deploy_test_clean.sh` 专门重建临时 test：旧 test 先写入并核验本机 Git bundle 后才删除，不创建 backup 分支；成功仅保留最近一份常规恢复文件，失败运行的 bundle 和产物留在运行目录。构建后禁止通过自愈合并改变已验证源码，并发更新即停止，目标分支仍普通双推。test 只推内网仓库：按 URL 识别，`origin` 已是 `git.yichamao.com` 时推这一次；`origin` 是 GitHub 时不删、不推 GitHub 的 test。
 
+## 提交与合并规则（PR 必经，三仓库统一）
+
+适用于所有人和所有 agent（Codex / Claude Code / ZCode / Cursor）。`nuwax`、`nuwax-mobile`、`nuwax-client` 三仓同一份，只有「受保护分支 / 目标分支 / 质量门」按仓库不同。
+
+### 受保护分支：禁止直接提交
+
+- **禁止直接 commit / merge / push** 到 `main`、`dev`、`test` 和当前版本需求分支（形如 `feat-2026.11`、`feat-2026.12`）。
+- 一切改动先落到工作分支，再通过 PR 合入。agent 自建分支统一用 `codex/<type>-<slug>`（如 `codex/fix-nw572-task-title`）；人工分支可用 `fix/…`、`feat/…`，合入路径相同。
+- 不允许「先合进需求分支再补 PR」「先直接提交再说」。仅人可执行的例外：提测脚本（`deploy_sync_test.sh` / `deploy_test.sh` / `deploy_test_clean.sh`）的级联合并、发版流程产生的 merge 与 tag、经用户当场明确授权的回滚热修。agent 不得自行执行这些例外。
+
+### PR 规则
+
+- PR 开在 GitHub，目标分支 = 当前版本需求分支，以最近合并的 PR 为准（`gh pr list --state merged --limit 5`）。拿不准先问用户，不要猜，也不要默认 `main`。
+- 标题用 conventional commits：`type(scope): 中文描述`，type 取 `feat|fix|perf|refactor|docs|test|build|chore|revert`；修 bug 带需求或问题编号（如 `NW-572`）。
+- 描述必须写全四项，缺一项不算开完：① 改了什么、为什么；② 怎么验证的（命令 + 结果；真实页面或 E2E 验收的路径）；③ 没验证的部分与风险（「仅静态检查」「未跑 E2E」要明写）；④ 关联的 issue / 需求 / 资料库文档。
+- 一个 PR 只做一件事；修复附复现步骤或验收记录，文档与验收记录随同一个 PR 提交，不另开线程。
+- PR 开出来后把链接发给用户。**agent 不自行合并**，除非用户明确说「合并」；CI 未绿、冲突未解时不得报告「已完成」。
+- 分支推送遵守上文「Git 远端与提交交付规范」：双推 `origin` + `gitlab`、不强推、核对两端 HEAD 一致。
+
+### 提交前自查
+
+- 只提交源码与文档。`dist/`、日志、`.env*`、证书一律不提交（临时 `test` 分支的产物只按 `deploy_test_clean.sh` 的规则产生）。
+- 跑覆盖改动的最小质量门，并把结果写进 PR 描述：`pnpm test:typecheck` 与 `npx vitest run <改动相关文件>`；会话逻辑或会话测试改动必跑 `npm run test:conversation`；改了分层依赖加 `npm run lint:arch`。
+- commit message 同 conventional 格式（commit-msg 钩子会校验），不绕过 husky 钩子。
+- 已经误提交到受保护分支：不要自行 reset 或 force push，停下来告诉用户，由用户决定回退还是补 PR。
+
 ## 当前交付排除项（2026-11-02）
 
 - 按用户决定，终端持久化、跨会话终端保活、多终端及运行实例管理暂不合入 `feat-2026.11` / `dev` / `test`，也不得通过客户端源码或产物 pin 带入 `release/v3.1.0`。候选仅保留在独立历史/分支，重新纳入须用户明确授权。任务终态恢复修复（NW-081）继续保留。
