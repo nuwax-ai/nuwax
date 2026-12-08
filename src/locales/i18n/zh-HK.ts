@@ -3228,6 +3228,7 @@ export const ZH_HK: SystemLangMap = {
   "PC.Pages.EditAgent.AgentModelSetting.topPTooltip": "Top p 為累計概率: 模型在生成輸出時會從概率最高的詞彙開始選擇，直到這些詞彙的總概率累積達到 Top p 值。這樣可以限制模型只選擇這些高概率的詞彙，從而控制輸出內容的多樣性。建議不要與 \"生成隨機性\" 同時調整。",
   "PC.Pages.EditAgent.agentOverview": "智能體概覽",
   "PC.Pages.EditAgent.ArrangeTitle.arrange": "編排",
+  "PC.Pages.EditAgent.ArrangeTitle.modelComponentMissing": "智能體模型設定缺失，暫時無法切換，請聯絡管理員處理。",
   "PC.Pages.EditAgent.ArrangeTitle.selectChatModel": "請選擇會話模型",
   "PC.Pages.EditAgent.bindCardDataSource": "為卡片綁定數據源",
   "PC.Pages.EditAgent.codeExampleOptionsComment": "//options 選項列表；",
