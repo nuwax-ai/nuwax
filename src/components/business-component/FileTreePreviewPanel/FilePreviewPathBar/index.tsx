@@ -2,17 +2,27 @@ import { dict } from '@/services/i18nRuntime';
 import type { FileNode } from '@/types/interfaces/appDev';
 import type { FileSaveState } from '@/types/interfaces/fileTree';
 import { isPreviewableFile } from '@/utils/appDevUtils';
+import { copyTextToClipboard } from '@/utils/clipboard';
 import { isMarkdownFile } from '@/utils/common';
 import { isBareOpenUiFileName, isOpenUiFileName } from '@/utils/openUiArtifact';
 import {
   CheckCircleOutlined,
+  CopyOutlined,
+  DownOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
   LoadingOutlined,
   ReloadOutlined,
   SaveOutlined,
 } from '@ant-design/icons';
-import { Button, ConfigProvider, Segmented, Tooltip, message } from 'antd';
+import {
+  Button,
+  ConfigProvider,
+  Dropdown,
+  Segmented,
+  Tooltip,
+  message,
+} from 'antd';
 import classNames from 'classnames';
 import React, { useMemo, useState } from 'react';
 import { getFilePreviewPathSegments } from './getFilePreviewPathSegments';
@@ -105,6 +115,12 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
     return null;
   }
   const label = segments.join(' > ');
+  const relativePath = segments.join('/');
+  const fileName = segments[segments.length - 1];
+  const directory = segments.slice(0, -1).join('/');
+  const copy = (value: string) => {
+    void copyTextToClipboard(value, undefined, true);
+  };
 
   const handleRefresh = async () => {
     if (!onRefresh || refreshing) {
@@ -125,6 +141,39 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
       <span className={cx(styles.pathLabel)} title={label}>
         {label}
       </span>
+      <Tooltip title={dict('PC.Components.FilePreview.copyPath')}>
+        <Button
+          type="text"
+          size="small"
+          icon={<CopyOutlined />}
+          aria-label={dict('PC.Components.FilePreview.copyPath')}
+          onClick={() => copy(relativePath)}
+        />
+      </Tooltip>
+      <Dropdown
+        trigger={['click']}
+        menu={{
+          items: [
+            {
+              key: 'name',
+              label: dict('PC.Components.FilePreview.copyFileName'),
+            },
+            {
+              key: 'directory',
+              label: dict('PC.Components.FilePreview.copyDirectory'),
+              disabled: !directory,
+            },
+          ],
+          onClick: ({ key }) => copy(key === 'name' ? fileName : directory),
+        }}
+      >
+        <Button
+          type="text"
+          size="small"
+          icon={<DownOutlined />}
+          aria-label={dict('PC.Components.FilePreview.copyOptions')}
+        />
+      </Dropdown>
       {saveState && (
         <Tooltip title={saveLabel} trigger={['hover', 'focus']}>
           <span
