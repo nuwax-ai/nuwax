@@ -1,0 +1,13 @@
+{
+  "repo": "nuwax",
+  "protectedPatterns": [
+    "^main$",
+    "^master$",
+    "^dev$",
+    "^test$",
+    "^feat-\\d{4}\\.\\d{1,2}(\\.\\d{1,2})?$"
+  ],
+  "envBypassCommit": "NUWAX_ALLOW_PROTECTED_GIT",
+  "envBypassPush": "NUWAX_ALLOW_PROTECTED_PUSH",
+  "prRuleDoc": "AGENTS.md"
+}

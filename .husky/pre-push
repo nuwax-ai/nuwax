@@ -1,0 +1,6 @@
+#!/bin/sh
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
+GUARD="$ROOT/.codex/hooks/protected-branch-guard.mjs"
+if [ -f "$GUARD" ] && command -v node >/dev/null 2>&1; then
+  exec node "$GUARD" --pre-push "$@"
+fi
