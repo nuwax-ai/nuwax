@@ -29,6 +29,19 @@
       padding: @paddingXs 12px @paddingXs 32px;
       box-sizing: content-box;
 
+      .title-leading {
+        min-width: 0;
+        flex-shrink: 1;
+
+        .icon-box {
+          flex-shrink: 0;
+        }
+      }
+
+      .title-actions {
+        flex-shrink: 0;
+      }
+
       &.title-container-collapsed {
         padding-left: @paddingXs;
       }
