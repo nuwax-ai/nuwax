@@ -3395,6 +3395,7 @@ export const ZH_CN: SystemLangMap = {
   "PC.Pages.EditAgent.AgentModelSetting.selectReasoningModel": "请选择推理模型",
   "PC.Pages.EditAgent.AgentModelSetting.topPTooltip": "Top p 为累计概率: 模型在生成输出时会从概率最高的词汇开始选择，直到这些词汇的总概率累积达到 Top p 值。这样可以限制模型只选择这些高概率的词汇，从而控制输出内容的多样性。建议不要与 \"生成随机性\" 同时调整。",
   "PC.Pages.EditAgent.ArrangeTitle.arrange": "编排",
+  "PC.Pages.EditAgent.ArrangeTitle.modelComponentMissing": "智能体模型配置缺失，暂时无法切换，请联系管理员处理。",
   "PC.Pages.EditAgent.ArrangeTitle.selectChatModel": "请选择会话模型",
   "PC.Pages.EditAgent.DebugDetails.calledComponents": "调用组件",
   "PC.Pages.EditAgent.DebugDetails.elapsedTime": "耗时{0} ms",
