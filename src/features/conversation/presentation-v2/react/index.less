@@ -372,6 +372,10 @@
   white-space: nowrap;
 }
 
+.node-row-wrapper[data-node-kind='reasoning'] .node-summary {
+  flex: 1 1 0;
+}
+
 // 运行中思考摘要的贴尾滚动视口：滚动由 ProcessNodeRow 的 rAF 贴尾逐帧驱动
 // （故不设 scroll-behavior:smooth，会把程序赋值异步动画化）；滚动条隐藏保持
 // 「播放」观感，左缘淡出强化内容从右侧持续流出的方向感

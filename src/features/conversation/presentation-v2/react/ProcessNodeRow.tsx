@@ -496,7 +496,11 @@ const ProcessNodeRow: React.FC<ProcessNodeRowProps> = ({
           </span>
         </>
       ) : (
-        <span className={cx(styles['node-summary'])}>{summaryText}</span>
+        <span className={cx(styles['node-summary'])}>
+          {node.kind === 'reasoning'
+            ? node.thinkText?.replace(/\s+/g, ' ').trim() || summaryText
+            : summaryText}
+        </span>
       )}
       {toolPresentation?.meta && (
         <span className={cx(styles['node-meta'])}>{toolPresentation.meta}</span>
