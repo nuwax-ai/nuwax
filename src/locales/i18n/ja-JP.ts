@@ -3250,6 +3250,7 @@ export const JA_JP: SystemLangMap = {
   "PC.Pages.EditAgent.AgentModelSetting.topPTooltip": "Top p は累積確率です。モデルは、出力を生成するときに、これらの単語の合計確率が Top p 値に達するまで、最も確率の高い単語から選択します。これにより、確率の高い単語のみを選択するようにモデルが制限され、出力の多様性が制御されます。 「生成ランダム性」と合わせて調整しないことをお勧めします。",
   "PC.Pages.EditAgent.agentOverview": "エージェントの概要",
   "PC.Pages.EditAgent.ArrangeTitle.arrange": "オーケストレーション",
+  "PC.Pages.EditAgent.ArrangeTitle.modelComponentMissing": "エージェントのモデル設定がないため、切り替えできません。管理者に復旧を依頼してください。",
   "PC.Pages.EditAgent.ArrangeTitle.selectChatModel": "チャットモデルを選択してください",
   "PC.Pages.EditAgent.bindCardDataSource": "カードのデータソースをバインドする",
   "PC.Pages.EditAgent.codeExampleOptionsComment": "//options オプションのリスト;",

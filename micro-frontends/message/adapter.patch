@@ -763,7 +763,7 @@ index 0000000..36ba2ec
 +  );
 +}
 diff --git a/nuwax-im-web/src/components/ChatWindow.tsx b/nuwax-im-web/src/components/ChatWindow.tsx
-index 7794cfb..7e40c4c 100644
+index acf5d50..5d98364 100644
 --- a/nuwax-im-web/src/components/ChatWindow.tsx
 +++ b/nuwax-im-web/src/components/ChatWindow.tsx
 @@ -1,4 +1,5 @@
@@ -781,7 +781,7 @@ index 7794cfb..7e40c4c 100644
  import ChatJoinRequestsPanel from './ChatJoinRequestsPanel';
  import ChatLinkPanel from './ChatLinkPanel';
  import ChatMembersPanel from './ChatMembersPanel';
-@@ -1094,8 +1097,8 @@ export default function ChatWindow() {
+@@ -1095,8 +1098,8 @@ export default function ChatWindow() {
      //   这条隐性前提撑着 —— 那正是重构时最容易踩坏的一类依赖。
      let done = false;
      function detach() {
@@ -792,7 +792,7 @@ index 7794cfb..7e40c4c 100644
      }
      function ask() {
        // ★`done` 与 detach 是双保险：pointerdown 与 keydown 可能在同一瞬间各来一次
-@@ -1113,8 +1116,8 @@ export default function ChatWindow() {
+@@ -1114,8 +1117,8 @@ export default function ChatWindow() {
          })
          .catch(() => undefined);
      }
@@ -803,7 +803,7 @@ index 7794cfb..7e40c4c 100644
      return detach;
    }, [notifyOn]);
    /**
-@@ -2068,7 +2071,7 @@ export default function ChatWindow() {
+@@ -2069,7 +2072,7 @@ export default function ChatWindow() {
    //   ★下面 active 的回退（不在 visibleTabs ⇒ 弹回 ANCHOR_TAB）**自动兜住**
    //   "用户正停在资料库页时切到智能体/自环会话"：那一帧 docs 从可见集消失，
    //   回退逻辑当帧把他带回「消息」，不需要另写 effect。
@@ -812,7 +812,7 @@ index 7794cfb..7e40c4c 100644
    /**
     * ★★DEV-434：当前选中的是不是一个**真实存在**的自定义链接。
     *
-@@ -2162,8 +2165,7 @@ export default function ChatWindow() {
+@@ -2163,8 +2166,7 @@ export default function ChatWindow() {
        return next;
      });
      setActiveTab(ANCHOR_TAB);
@@ -822,7 +822,7 @@ index 7794cfb..7e40c4c 100644
     * ★★DEV-256（用户原话「把搜索放到右边去只展示搜索图标」）：
     * 把**固定工具位**从标签行里分出去，交给顶栏右侧渲染成图标按钮。
     *
-@@ -2536,13 +2538,13 @@ export default function ChatWindow() {
+@@ -2537,13 +2539,13 @@ export default function ChatWindow() {
        e.preventDefault();
        accept(files);
      };
@@ -842,7 +842,7 @@ index 7794cfb..7e40c4c 100644
      };
    });
  
-@@ -4989,7 +4991,7 @@ export default function ChatWindow() {
+@@ -5010,7 +5012,7 @@ export default function ChatWindow() {
        ?? null;
      if (!id) return;
      e.preventDefault();
@@ -851,7 +851,7 @@ index 7794cfb..7e40c4c 100644
    };
  
    const removePending = (id: string): void => {
-@@ -5598,7 +5600,7 @@ export default function ChatWindow() {
+@@ -5619,7 +5621,7 @@ export default function ChatWindow() {
    // ★★DEV-323 ③b：isSelfP2p 同样**必须成对传**（用户拍板口径就是"隐藏标签页**并**
    //   去掉添加菜单里的入口"）—— 只改上面那一处，自聊里的「+」照样能把资料库加回来，
    //   加完顶部什么都不多，正是这条注释警告过的那种死按钮。
@@ -860,7 +860,7 @@ index 7794cfb..7e40c4c 100644
    const plusItems: MenuProps['items'] = [
      {
        key: 'add',
-@@ -5689,6 +5691,8 @@ export default function ChatWindow() {
+@@ -5710,6 +5712,8 @@ export default function ChatWindow() {
        />
      ) : active === 'files' ? (
        <ChatFilesPanel convId={activeConvId} onClose={closeSide} />
@@ -869,7 +869,7 @@ index 7794cfb..7e40c4c 100644
      ) : active === 'search' ? (
        <ChatSearchPanel convId={activeConvId} onGoMessages={closeSide} onClose={closeSide} />
      ) : active === 'announcement' ? (
-@@ -6037,7 +6041,7 @@ export default function ChatWindow() {
+@@ -6058,7 +6062,7 @@ export default function ChatWindow() {
                      ),
                      disabled: notifyToggleDisabled(notifySt),
                    },
@@ -878,7 +878,7 @@ index 7794cfb..7e40c4c 100644
                      key: 'notifyTest',
                      label: '发送测试通知',
                      // ★★DEV-231 需求④：点不了的只有两种 —— 权限压根不可用（点了必然没有结果），
-@@ -6045,7 +6049,7 @@ export default function ChatWindow() {
+@@ -6066,7 +6070,7 @@ export default function ChatWindow() {
                      //   ★`default`（还没问过权限）时**可以点**：那正是最需要一次实际结果
                      //   来确认的情形；而且这一次点击本身就是用户手势，权限会被顺便问出来。
                      disabled: notifyToggleDisabled(notifySt) || !notifyOn,
@@ -887,7 +887,7 @@ index 7794cfb..7e40c4c 100644
                    // ★★DEV-254 需求③（用户原话「见附件红色圈起来的不需要」，附件把这一项圈红了）：
                    //   这里原来还有一条 `{ type: 'divider' }` + `{ key: 'sync', label: '手动增量同步' }`，
                    //   与它的 `onClick` 分支（`syncIncremental().then(...)`）**一并删掉**。
-@@ -7069,6 +7073,7 @@ export default function ChatWindow() {
+@@ -7105,6 +7109,7 @@ export default function ChatWindow() {
              if (convId != null) reloadCustomLinks(convId).catch(() => undefined);
            }
          }}
@@ -895,7 +895,7 @@ index 7794cfb..7e40c4c 100644
        />
  
        {/* ★★DEV-434：添加 / 编辑自定义链接（同一个弹窗两种模式）。
-@@ -7084,8 +7089,7 @@ export default function ChatWindow() {
+@@ -7120,8 +7125,7 @@ export default function ChatWindow() {
          onClose={() => {
            setAddLinkOpen(false);
            setEditLinkKey(null);
@@ -929,10 +929,10 @@ index ebcfad1..8c213e7 100644
    //   它们必须在下一次 onChange 时被**原样补回**偏好里 —— 理由见下面那段（实测得来）。
    const listableKeys = new Set(listable.map((t) => t.key));
 diff --git a/nuwax-im-web/src/components/MessageBubble.tsx b/nuwax-im-web/src/components/MessageBubble.tsx
-index 5d7771b..a8e3790 100644
+index a135c78..bc7746c 100644
 --- a/nuwax-im-web/src/components/MessageBubble.tsx
 +++ b/nuwax-im-web/src/components/MessageBubble.tsx
-@@ -1806,7 +1806,7 @@ function MessageBubble({
+@@ -1814,7 +1814,7 @@ function MessageBubble({
    const viewerIsManager = useChatStore((s) => isOwnerOrManager(s.convs.find((c) => String(c.convId) === String(m.convId)), s.userId));
    const [editing, setEditing] = useState(false);
    const [editText, setEditText] = useState('');
@@ -941,7 +941,7 @@ index 5d7771b..a8e3790 100644
    const self = m.senderId != null && userId != null && String(m.senderId) === String(userId);
    // ★NW-260：自己 → 当前登录用户头像优先，快照兜底；别人 → 服务端下发值（原有口径）。
    const shownAvatar = self ? (myAvatar || m.senderAvatar) : m.senderAvatar;
-@@ -2464,7 +2464,7 @@ function MessageBubble({
+@@ -2491,7 +2491,7 @@ function MessageBubble({
  
    const doRevoke = () => {
      if (activeConvId == null) return;
@@ -950,7 +950,7 @@ index 5d7771b..a8e3790 100644
        title: '撤回这条消息？',
        // ★业务失败（如 IM_20001 超撤回时限）必须 toast 出来 ——
        //   静默失败的表现是「弹窗关了但消息还在」，用户会反复重试（S8 E2E 实测教训）
-@@ -2482,7 +2482,7 @@ function MessageBubble({
+@@ -2509,7 +2509,7 @@ function MessageBubble({
     */
    const doDeleteMe = () => {
      if (activeConvId == null) return;
@@ -959,7 +959,7 @@ index 5d7771b..a8e3790 100644
        title: '删除这条消息？',
        content: '仅从你自己的聊天记录中删除，对方的记录不受影响。',
        okText: '删除',
-@@ -2501,7 +2501,7 @@ function MessageBubble({
+@@ -2528,7 +2528,7 @@ function MessageBubble({
     */
    const doDeleteAll = () => {
      if (activeConvId == null) return;
@@ -2187,6 +2187,67 @@ index 8ee5552..ccd9ff5 100644
  /**
   * ★安装 {@code window.__im} 桥（业务方从浏览器控制台接入的那扇门）。
   *
+diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
+index 1395c03..7c7b7bf 100644
+--- a/nuwax-im-web/src/lib/leaveGuard.ts
++++ b/nuwax-im-web/src/lib/leaveGuard.ts
+@@ -32,6 +32,7 @@
+  * 组件卸载时（effect cleanup）同样处理。
+  */
+ import { useEffect, useRef } from 'react';
++import { isMessageEmbedded } from '../hostRuntime';
+ 
+ /** 浏览器原生提示：返回非空字符串即可触发（现代浏览器忽略自定义文案）。 */
+ const LEAVE_PROMPT_TEXT = '会议还在进行中，确定要离开会议吗？';
+@@ -105,6 +106,11 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
+     return e.returnValue;
+   };
+ 
++  const removeBeforeUnload = () => host.removeEventListener('beforeunload', onBeforeUnload);
++  host.addEventListener('beforeunload', onBeforeUnload);
++  // 内嵌会议随主站路由保活，主站历史栈由宿主管理。
++  if (isMessageEmbedded()) return removeBeforeUnload;
++
+   const onPopState = () => {
+     if (disposed || done) return;
+     if (selfBack) {
+@@ -138,14 +144,13 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
+     }
+   };
+ 
+-  host.addEventListener('beforeunload', onBeforeUnload as (e: never) => void);
+   host.addEventListener('popstate', onPopState as (e: never) => void);
+   pushGuard();
+ 
+   return () => {
+     if (disposed) return;
+     disposed = true;
+-    host.removeEventListener('beforeunload', onBeforeUnload as (e: never) => void);
++    removeBeforeUnload();
+     host.removeEventListener('popstate', onPopState as (e: never) => void);
+     // ★主动离会 / 会议结束：把我们多压的那条记录弹掉，别污染用户的历史栈。
+     if (!selfBack && isGuardEntry(host)) {
+diff --git a/nuwax-im-web/src/lib/meetingWindow.ts b/nuwax-im-web/src/lib/meetingWindow.ts
+index a65a70c..569d562 100644
+--- a/nuwax-im-web/src/lib/meetingWindow.ts
++++ b/nuwax-im-web/src/lib/meetingWindow.ts
+@@ -29,6 +29,8 @@
+  * 换成绝对地址 —— 空白文档的 baseURI 解析不出相对路径。
+  */
+ 
++import { prepareMessageMeetingStyles } from '../meetingWindowStyles';
++
+ /** 独立窗口的 window.name：同名窗口会被复用（不会每点一次多开一个）。 */
+ export const MEETING_WINDOW_NAME = 'nuwax-im-meeting-window';
+ 
+@@ -161,6 +163,7 @@ export function prepareDocument(
+   root.id = rootId;
+   root.style.height = '100%';
+   body.appendChild(root);
++  prepareMessageMeetingStyles(target, root);
+   return root;
+ }
+ 
 diff --git a/nuwax-im-web/src/lib/notify.ts b/nuwax-im-web/src/lib/notify.ts
 index cfc84a8..6f6ee5e 100644
 --- a/nuwax-im-web/src/lib/notify.ts
@@ -2450,7 +2511,7 @@ index e9e7938..04251f1 100644
 +  return isMessageActive() && doc != null && doc.visibilityState === 'visible' && doc.hasFocus() === true;
  }
 diff --git a/nuwax-im-web/src/store/chat.ts b/nuwax-im-web/src/store/chat.ts
-index 335680e..a2ba70b 100644
+index 6cef569..f0843b1 100644
 --- a/nuwax-im-web/src/store/chat.ts
 +++ b/nuwax-im-web/src/store/chat.ts
 @@ -1,3 +1,4 @@
@@ -2458,16 +2519,16 @@ index 335680e..a2ba70b 100644
  /**
   * ★全局聊天 store（zustand）。
   *
-@@ -237,7 +238,7 @@ import type { ConvUpdateFrame } from '../lib/convUpdate';
+@@ -239,7 +240,7 @@ import type { ConvUpdateFrame } from '../lib/convUpdate';
  // ★DEV-226 需求⑤：桌面通知（判据与出口都在那个文件里，store 只负责"有这么一条消息"）。
  import { notifyContentOf, pushNotify } from '../lib/notify';
  import { isPlatformMode, PLATFORM_LOGIN_URL } from '../authMode';
 -import { imSocket, ConnState } from '../ws/ImSocket';
 +import { ImSocket, ConnState } from '../ws/ImSocket';
- import { currentDeviceId, KickReason } from '../ws/protocol';
+ import { currentDeviceId, ensureUniqueTabId, KickReason } from '../ws/protocol';
  // ★DEV-260：通讯录变更帧 → 「该不该打扰、说什么」的纯函数（含单测）。
  //   ★文案与判据<b>都</b>在 lib 层：store 一 import 就拉起 zustand/React/api，
-@@ -310,7 +311,7 @@ import { isMentionedMe, raiseMentionAnchor } from '../lib/mentionBar';
+@@ -312,7 +313,7 @@ import { isMentionedMe, raiseMentionAnchor } from '../lib/mentionBar';
   * 否则会出现"同一个会话两个 key、合并失效"（而它<b>没有任何症状</b>：
   * 只是偶尔多一个请求，永远不会有人来报）。见 {@code lib/singleFlight.ts}。
   */
@@ -2476,7 +2537,7 @@ index 335680e..a2ba70b 100644
  
  /**
   * ★★DEV-247：同一个会话的「资料库」空间<b>并发只建一次</b>。
-@@ -328,7 +329,7 @@ const membersFlight = createSingleFlight<string, void>();
+@@ -330,7 +331,7 @@ const membersFlight = createSingleFlight<string, void>();
   * 会话行上的 {@code spaceId} 判（第 ① 步的短路），不靠这个 Map。
   * ★与 {@code membersFlight} 同一个理由用 {@code String(convId)} 做 key。
   */
@@ -2485,7 +2546,7 @@ index 335680e..a2ba70b 100644
  
  /**
   * ★★DEV-347：同一个会话的 tail 拉取<b>并发只发一次</b>。
-@@ -351,7 +352,7 @@ const docsFlight = createSingleFlight<string, Id>();
+@@ -353,7 +354,7 @@ const docsFlight = createSingleFlight<string, Id>();
   * 下一次调用照常真的请求（见 {@code lib/singleFlight.ts} 文件头）。
   * ★key 同样用 {@code String(convId)}：store 各处 {@code messagesByConv} 的口径是字符串。
   */
@@ -2494,7 +2555,7 @@ index 335680e..a2ba70b 100644
  
  /**
   * ★★DEV-347：增量同步（含续拉链）<b>并发只跑一条</b>。
-@@ -366,7 +367,7 @@ const tailFlight = createSingleFlight<string, void>();
+@@ -368,7 +369,7 @@ const tailFlight = createSingleFlight<string, void>();
   * 的第二次照常真的同步（这一点很重要：断线期间的新消息正是靠它补的）。
   * 键是常量，因为"增量同步"这件事本身全局只该有一条在飞。
   */
@@ -2503,7 +2564,7 @@ index 335680e..a2ba70b 100644
  
  /**
   * ★★DEV-382：上一次"回到前台 / 恢复联网对账"**真的发起**的时刻（模块级，刻意不进 state）。
-@@ -815,11 +816,12 @@ function emptySessionPatch(
+@@ -817,11 +818,12 @@ function emptySessionPatch(
   * 被关的那条再触发客户端重连 —— 线上表现为"页面一直在请求接口"。
   * 收口放在 store 而不是各调用点：调用点会继续增加，单飞只有一处。
   */
@@ -2517,7 +2578,7 @@ index 335680e..a2ba70b 100644
    // ---- 登录态
    /** ★{@code IdInput}（string|number）而不是 number：平台模式下 userId 由 whoami 给出，
     *  经 {@code json.ts} 归一化后是 <b>string</b>；mock 模式下是 number。
-@@ -2328,7 +2330,7 @@ function flushLocalCache(dirty: DirtySnapshot): void {
+@@ -2330,7 +2332,7 @@ function flushLocalCache(dirty: DirtySnapshot): void {
  }
  
  /** 落盘调度器（debounce + maxWait，见 lib/cacheFlush.ts）。 */
@@ -2526,7 +2587,7 @@ index 335680e..a2ba70b 100644
  
  /**
   * ★★DEV-173 决策②：冷启动要预展示的那一份快照。
-@@ -2453,10 +2455,37 @@ function preloadSnapshot(): Partial<ChatState> | null {
+@@ -2455,10 +2457,37 @@ function preloadSnapshot(): Partial<ChatState> | null {
    }
  }
  
@@ -2565,7 +2626,7 @@ index 335680e..a2ba70b 100644
    // ★★DEV-173 决策②：冷启动预展示。★求值一次，覆盖点只有下面那一处 spread。
    const preload = preloadSnapshot();
    // ------------------------------------------------------------------
-@@ -3306,6 +3335,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3308,6 +3337,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 重连路径是"刚断过线，必须重问一次"。
     */
    async function loadTailFromServer(convId: Id): Promise<void> {
@@ -2573,7 +2634,7 @@ index 335680e..a2ba70b 100644
      const key = String(convId);
      // ★★DEV-173：先把磁盘上那一页【同步】贴出来 —— 这一步没有 await，
      //   所以浏览器会在下面那次网络往返期间把聊天记录画出来。
-@@ -3358,6 +3388,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3360,6 +3390,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      //   "当前水位线之后的最后一页"，续拉（A）把水位线推平之后，
      //   只有再问一次才知道这一页该长什么样。
      const page = await msgApi.history(convId, undefined, MSG_PAGE_SIZE);
@@ -2581,7 +2642,7 @@ index 335680e..a2ba70b 100644
      set((s) => {
        const prev = s.messagesByConv[key] ?? [];
        // ★★断层判定（见 lib/convCache.hasSeqGapBetween）：贴出来的那一页是
-@@ -3441,6 +3472,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3443,6 +3474,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 它不是缓存，settle 即清键）。
     */
    function loadTailOnce(convId: Id): Promise<void> {
@@ -2589,7 +2650,7 @@ index 335680e..a2ba70b 100644
      return tailFlight.run(String(convId), () => loadTailFromServer(convId));
    }
  
-@@ -3520,6 +3552,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3522,6 +3554,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * （点会话、点智联录），不需要在这里再堆一层重试。
     */
    function catchUpAfterGap(opts?: { full?: boolean }): Promise<void> {
@@ -2597,7 +2658,7 @@ index 335680e..a2ba70b 100644
      // ★默认 full（保持 DEV-347/382 既有行为不变）：只有明确传 `full: false` 才降级。
      //   ★写成 `!== false` 而不是 `?? true`：调用方传 `{}` 或 `undefined` 都要落到 full，
      //     而 `{full: undefined}` 这种写法在 JS 里很常见，两种写法对它等价 —— 选前者只是因为
-@@ -3529,6 +3562,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3531,6 +3564,7 @@ export const useChatStore = create<ChatState>((set, get) => {
        .syncIncremental()
        .catch(() => undefined)
        .then(() => {
@@ -2605,7 +2666,7 @@ index 335680e..a2ba70b 100644
          const active = get().activeConvId == null ? null : String(get().activeConvId);
          if (active == null) return;
          // ★无条件重问一次（先抹记账再拉）：重连/回前台是"环境变了"的事件，
-@@ -3680,10 +3714,11 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3682,10 +3716,11 @@ export const useChatStore = create<ChatState>((set, get) => {
     */
    let lookingRetryTimer: ReturnType<typeof setTimeout> | null = null;
    function scheduleLookingRetry(): void {
@@ -2618,7 +2679,7 @@ index 335680e..a2ba70b 100644
        if (isLooking(document)) {
          // ★判据翻真了：走正常补报入口（它自己会再查一遍判据，这里不抄近路）
          get().flushPendingRead();
-@@ -3723,7 +3758,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3725,7 +3760,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      //   于是变成 1 秒一次的连接乒乓，每次重连还顺带拉一份完整会话列表。
      //   ★判据用 imSocket.active（connected/connecting/reconnecting），不是 connected：
      //   两次调用是并发到达的，第一次的 CONNECT_ACK 尚未回来时 state 还是 connecting。
@@ -2627,7 +2688,7 @@ index 335680e..a2ba70b 100644
      set({
        sessionGeneration: get().sessionGeneration + 1,
        userId: opts.userId,
-@@ -3752,6 +3787,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3761,6 +3796,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      } catch {
        // 注册失败不阻塞登录（设备表是推送用的辅助数据）
      }
@@ -2635,7 +2696,7 @@ index 335680e..a2ba70b 100644
      imSocket.connect(opts.token);
      // ★★DEV-172：这里【必须】吞掉失败，两个理由各自都成立：
      //   ① enterSession 被 probePlatformSession 的 try 包着 —— 会话列表拉取失败冒出去
-@@ -3760,7 +3796,9 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3769,7 +3805,9 @@ export const useChatStore = create<ChatState>((set, get) => {
      //   ② 本次给"加载失败"做了可见的终态（failed + 重试按钮），不吞的话那条路径
      //      根本走不到：界面在跳登录页，用户永远看不到重试入口。
      await get().loadConversations().catch(() => undefined);
@@ -2645,7 +2706,7 @@ index 335680e..a2ba70b 100644
      // ★★DEV-168：默认打开第一个会话（用户需求第三条："直接进去消息对话列表，默认打开第一个会话"）。
      //   ★★为什么放在【这里】而不是 loadConversations 里（这是个真坑，不是风格问题）：
      //   loadConversations 有 8 个调用者（onReconnected / createP2p / createGroup /
-@@ -3772,6 +3810,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3781,6 +3819,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      //   拉历史消息失败若冒出去，会被那个 catch 当成【鉴权失败】——于是一次网络抖动
      //   会把用户送去登录页。这正是"两个不相干的失败共用一个 catch"的典型事故。
      await openDefaultConv().catch(() => undefined);
@@ -2653,7 +2714,7 @@ index 335680e..a2ba70b 100644
      // ★通讯录必须**容错**：新表上线初期、平台侧资料服务抖动都可能让它失败，
      //   而它只是侧栏第二个 Tab 的内容 —— 让它把登录流程整个拖垮
      //   （症状：会话列表已经好了，界面却卡在登录页）是完全不成比例的。
-@@ -3791,7 +3830,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3800,7 +3839,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 这条不是为了单测 —— 判据全在 {@code lib/directOpen.ts}）。
     */
    function currentSearch(): string {
@@ -2662,7 +2723,7 @@ index 335680e..a2ba70b 100644
    }
  
    /**
-@@ -3848,8 +3887,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3857,8 +3896,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 这条路径跑在登录链路里，一次"我给了个过期的群号"绝不能让整个 IM 起不来。
     * 用户看得到 {@link DIRECT_OPEN_FAILED_TEXT} 那句提示，而排查细节在 {@code console.warn} 里。
     */
@@ -2672,7 +2733,7 @@ index 335680e..a2ba70b 100644
      // ★★DEV-356：邀请链接在场时，{@code ?groupNo=} 必须**让开**。
      //   ★理由只有一条但很硬：那条直达<b>参数一到就提交一条入群申请单</b>，
      //     而邀请链路的拍板是 {@code confirm}（点确认才提交）—— 两个都跑的话，
-@@ -3921,25 +3959,32 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3930,25 +3968,32 @@ export const useChatStore = create<ChatState>((set, get) => {
            if (!get().convs.some((c) => sameId(c.convId, plan.convId))) {
              throw new Error(DIRECT_OPEN_FAILED_TEXT);
            }
@@ -2708,7 +2769,7 @@ index 335680e..a2ba70b 100644
            return true;
  
          case 'join': {
-@@ -3947,6 +3992,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3956,6 +4001,7 @@ export const useChatStore = create<ChatState>((set, get) => {
            //   不在就真的提交一条申请。★文案复用 lib/joinGroup 的 joinOutcomeOf，
            //   与「加入群组」弹窗<b>逐字相同</b>（同一句"申请已提交，等待管理员审核"）。
            const dto = await get().applyJoinByGroupNo(plan.groupNo, null);
@@ -2716,7 +2777,7 @@ index 335680e..a2ba70b 100644
            const outcome = joinOutcomeOf(dto);
            set({ directOpenNotice: { level: outcome.level, text: outcome.text } });
            // ★★回执里带 convId ≠ 能进（pending / rejected 也带）—— 判据在 joinConvIdOf 里，
-@@ -3958,6 +4004,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3967,6 +4013,7 @@ export const useChatStore = create<ChatState>((set, get) => {
          }
        }
      } catch (e) {
@@ -2724,7 +2785,7 @@ index 335680e..a2ba70b 100644
        // ★失败了：留一句 warn（带原始参数，便于排查）+ 落一条提示，然后退回默认会话。
        console.warn('[IM-DIRECT] 直达失败，退回默认会话', req.kind, req.raw, e);
        set({ directOpenNotice: { level: 'error', text: DIRECT_OPEN_FAILED_TEXT } });
-@@ -3982,8 +4029,16 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -3991,8 +4038,16 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 再试一遍还是坏的，只会把同一句提示弹两遍。
     */
    let directOpenTask: Promise<boolean> | null = null;
@@ -2742,7 +2803,7 @@ index 335680e..a2ba70b 100644
      return directOpenTask;
    }
  
-@@ -4025,7 +4080,9 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4034,7 +4089,9 @@ export const useChatStore = create<ChatState>((set, get) => {
      //
      //   <p>★返回 true = 参数已经处理掉（成功进了会话）⇒ 默认打开<b>整个跳过</b>；
      //   返回 false = 没参数 / 失败了 ⇒ 照常走默认逻辑（拍板⑤："然后退回默认会话"）。
@@ -2752,7 +2813,7 @@ index 335680e..a2ba70b 100644
  
      const st = get();
      let id = pickDefaultConvId(st.convs, st.activeConvId);
-@@ -4818,6 +4875,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4827,6 +4884,8 @@ export const useChatStore = create<ChatState>((set, get) => {
      },
  
      onReconnected: () => {
@@ -2761,7 +2822,7 @@ index 335680e..a2ba70b 100644
        // ★重连成功 → HTTP 增量同步补齐断线期间的消息（afterSeqs = 本地水位线）
        // ★★DEV-347（拍板 B）：续拉完成之后，再补拉"当前正开着的那条会话"的 tail。
        //   ★★为什么光有续拉（A）不够：A 补的是 {@code /sync} 看得见的增量，
-@@ -4850,6 +4909,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4859,6 +4918,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 详见 {@code lib/syncResume.tailKeysToInvalidate}。
     */
    function applySyncResult(r: SyncResult): void {
@@ -2769,7 +2830,7 @@ index 335680e..a2ba70b 100644
      if (r.messages) {
        for (const m of r.messages) {
          // ★自发消息不重复：sync 服务端已排除来源端补发语义，前端再按幂等合并兜底
-@@ -4908,6 +4968,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4917,6 +4977,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      let prev: SyncCursor | null = null;
      let rounds = 0;
      for (;;) {
@@ -2777,7 +2838,7 @@ index 335680e..a2ba70b 100644
        const r = await syncApi.sync({
          // ★每轮都重算水位线：上一轮刚合并进来的消息会把水位线推高，
          //   服务端据此跳过已补的段（cursor 只决定"这一轮处理哪个会话"）。
-@@ -4918,6 +4979,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4927,6 +4988,7 @@ export const useChatStore = create<ChatState>((set, get) => {
          //   之后每轮都必须带上，否则服务端会把已经补过的会话再算一遍。
          ...(prev == null ? {} : { cursor: prev }),
        });
@@ -2785,7 +2846,7 @@ index 335680e..a2ba70b 100644
        applySyncResult(r);
        rounds += 1;
        const step = nextSyncStep(prev, r, rounds);
-@@ -4990,6 +5052,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4999,6 +5061,7 @@ export const useChatStore = create<ChatState>((set, get) => {
    /** ★DEV-292 D2：窗口定时器与尾随标记收进 lib，store 只留接线。 */
    const readRefreshScheduler = createReadRefreshScheduler({
      windowMs: READ_REFRESH_DEBOUNCE_MS,
@@ -2793,7 +2854,7 @@ index 335680e..a2ba70b 100644
      fire: (key) => {
        // ★用 `refreshReadCounts`（清签名 + 重查），不是 `ensureReadEligible`：
        //   后者会被"签名没变"那道闸门挡掉 —— 而这里签名**恰恰**不会变
-@@ -5207,6 +5270,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5216,6 +5279,7 @@ export const useChatStore = create<ChatState>((set, get) => {
  
    const readReportSender = createReadRefreshScheduler({
      windowMs: READ_REPORT_DEBOUNCE_MS,
@@ -2801,7 +2862,7 @@ index 335680e..a2ba70b 100644
      fire: (key) => {
        const seq = pendingReportSeq.get(key) ?? 0;
        pendingReportSeq.delete(key);
-@@ -5277,6 +5341,19 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5286,6 +5350,19 @@ export const useChatStore = create<ChatState>((set, get) => {
      },
    });
    readHeartbeat.start();
@@ -2821,7 +2882,7 @@ index 335680e..a2ba70b 100644
    /** ★与后端 `ReadStatusRequest.msgIds` 的上限一致（`store/chat.ts` 里那句 slice(0,200) 同值）。 */
    const READ_ELIGIBLE_MAX = 200;
  
-@@ -5410,12 +5487,14 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5419,12 +5496,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       */
      probePlatformSession: async () => {
        // ★★单飞（DEV-157）：并发调用共用同一次探测，见 platformProbeInFlight 的说明。
@@ -2836,7 +2897,7 @@ index 335680e..a2ba70b 100644
            set({ authProbe: 'idle' });
            // ★★DEV-173 决策②：预展示的身份核对。
            //   ★位置必须在 loginFromSession【之前】：那个函数一进去就会设 userId、
-@@ -5423,8 +5502,9 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5432,8 +5511,9 @@ export const useChatStore = create<ChatState>((set, get) => {
            //   发出去一串请求（包括设备注册），再把它推翻。
            reconcilePreloadedIdentity(String(user.userId));
            await get().loginFromSession(user);
@@ -2847,7 +2908,7 @@ index 335680e..a2ba70b 100644
            const err = e as ApiError;
            // ★★DEV-168：判据全部交给 {@link enterAuthEntry}（→ lib/authEntry.ts）。
            //
-@@ -6683,6 +6763,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -6692,6 +6772,8 @@ export const useChatStore = create<ChatState>((set, get) => {
        return conv.convId;
      },
  
@@ -2856,7 +2917,7 @@ index 335680e..a2ba70b 100644
      createP2pWithAgent: async (agentId) => {
        // ★★DEV-354：与上面 createP2p 逐行同款，只差一个入参 —— 服务端负责把
        //   **平台原生 agentId** 换算成 subject id（前端做不了，见 lib/directOpen 文件头）。
-@@ -7788,6 +7870,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7802,6 +7884,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       * （这正是服务端 javadoc 说的"停在中间"—— 本批把它从<b>永久</b>变成<b>下一次</b>）。
       */
      syncIncremental: async () => {
@@ -2864,7 +2925,7 @@ index 335680e..a2ba70b 100644
        // ★★DEV-347：并发合并 —— 同一次重连里 {@code onReconnected} 与 WS 的
        //   {@code SYNC_RESP} 帧可能同时触发；没有它，两者会各自把整条续拉链
        //   完整跑一遍（风暴），而它们读的是同一份水位线、写的是同一个 store。
-@@ -7823,6 +7906,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7837,6 +7920,7 @@ export const useChatStore = create<ChatState>((set, get) => {
              await new Promise<void>((resolve) => {
                setTimeout(resolve, waitMs);
              });
@@ -2872,7 +2933,7 @@ index 335680e..a2ba70b 100644
            }
          }
        });
-@@ -7922,7 +8006,11 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7936,7 +8020,11 @@ export const useChatStore = create<ChatState>((set, get) => {
    //   ★preload 为 null 时返回的<b>就是</b>上面那个对象本身（不是一份浅拷贝）：
    //   zustand 建 store 时会自己持有它，这里多拷一份没有意义。
    return preload ? { ...initial, ...preload } : initial;
@@ -2885,7 +2946,7 @@ index 335680e..a2ba70b 100644
  
  // ======================================================================
  // ★★DEV-173：脏标记的唯一入口
-@@ -7944,7 +8032,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7958,7 +8046,8 @@ export const useChatStore = create<ChatState>((set, get) => {
  //   mergeMessage 收口 / 发送失败标 msgStatus / 撤回 onMsgRevoke / 已读回执
  //   onReadNotify / 已读回执聚合 onReadNotifyAgg / selectConv 拉历史 /
  //   loadOlderMessages 翻历史 / revokeMessage。
@@ -2895,7 +2956,7 @@ index 335680e..a2ba70b 100644
    // ★登出/鉴权失效途中不标脏：那一路的磁盘处置是 purge，标脏只会把刚删的东西
    //   重新写回去（与 flushLocalCache 开头那道守卫是同一个理由，两道都留着 ——
    //   一道挡"不写"，一道挡"不排定时器"）。
-@@ -7955,7 +8044,28 @@ useChatStore.subscribe((st, prev) => {
+@@ -7969,7 +8058,28 @@ useChatStore.subscribe((st, prev) => {
        if (st.messagesByConv[key] !== prev.messagesByConv[key]) flushScheduler.markMsgs(key);
      }
    }
@@ -2925,7 +2986,7 @@ index 335680e..a2ba70b 100644
  
  // ======================================================================
  // ★★DEV-327：window.__im 监听桥的另外两个事件源（未读 / 连接状态）
-@@ -7986,7 +8096,8 @@ useChatStore.subscribe((st, prev) => {
+@@ -8000,7 +8110,8 @@ useChatStore.subscribe((st, prev) => {
  // ★★快照**按字段分开喂**（不是无脑全量喂）：每次喂都是一份新对象，
  //   无脑喂会让宿主每次 store 变化都拿到一个新引用 —— 白分配，
  //   且宿主若用引用比较做变更检测会一直误判成"变了"。
@@ -2935,7 +2996,7 @@ index 335680e..a2ba70b 100644
    if (s.unreadTotal !== prev.unreadTotal) {
      emitImUnread(s.unreadTotal);
      setImBridgeSnapshot({ unreadTotal: s.unreadTotal });
-@@ -8005,7 +8116,6 @@ useChatStore.subscribe((s, prev) => {
+@@ -8019,7 +8130,6 @@ useChatStore.subscribe((s, prev) => {
  //   （preload 快照那条路尤其明显）—— 那几个字段在本次会话里**一次都不会"变化"**，
  //   于是它们永远停在模块默认值（未读 0、未登录）上，
  //   而宿主 getSnapshot() 恰好就是在这段窗口里被调用的（它刚接进来）。
@@ -2943,7 +3004,7 @@ index 335680e..a2ba70b 100644
    const s0 = useChatStore.getState();
    setImBridgeSnapshot({
      connState: s0.connState,
-@@ -8013,7 +8123,9 @@ useChatStore.subscribe((s, prev) => {
+@@ -8027,7 +8137,9 @@ useChatStore.subscribe((s, prev) => {
      unreadTotal: s0.unreadTotal,
      userId: s0.userId == null ? null : String(s0.userId),
    });
@@ -3292,10 +3353,10 @@ index 9d92f0d..8387ffb 100644
 +  "include": ["vite.config.ts", "vite.upstream.config.ts"]
  }
 diff --git a/nuwax-im-web/tsconfig.test.json b/nuwax-im-web/tsconfig.test.json
-index 0f3e11c..3ff25b2 100644
+index 16d68f5..f640b19 100644
 --- a/nuwax-im-web/tsconfig.test.json
 +++ b/nuwax-im-web/tsconfig.test.json
-@@ -40,6 +40,7 @@
+@@ -41,6 +41,7 @@
      "src/lib/plainText.test.ts",
      "src/lib/dev368Chain.test.ts",
      "src/lib/topTabs.test.ts",
@@ -3307,63 +3368,3 @@ diff --git a/nuwax-im-web/vite.config.ts b/nuwax-im-web/vite.upstream.config.ts
 similarity index 100%
 rename from nuwax-im-web/vite.config.ts
 rename to nuwax-im-web/vite.upstream.config.ts
-diff --git a/nuwax-im-web/src/lib/meetingWindow.ts b/nuwax-im-web/src/lib/meetingWindow.ts
-index a65a70c49..569d562bf 100644
---- a/nuwax-im-web/src/lib/meetingWindow.ts
-+++ b/nuwax-im-web/src/lib/meetingWindow.ts
-@@ -29,6 +29,8 @@
-  * 换成绝对地址 —— 空白文档的 baseURI 解析不出相对路径。
-  */
- 
-+import { prepareMessageMeetingStyles } from '../meetingWindowStyles';
-+
- /** 独立窗口的 window.name：同名窗口会被复用（不会每点一次多开一个）。 */
- export const MEETING_WINDOW_NAME = 'nuwax-im-meeting-window';
- 
-@@ -161,5 +163,6 @@ export function prepareDocument(
-   root.id = rootId;
-   root.style.height = '100%';
-   body.appendChild(root);
-+  prepareMessageMeetingStyles(target, root);
-   return root;
- }
-diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
-index 1395c03..7c7b7bf 100644
---- a/nuwax-im-web/src/lib/leaveGuard.ts
-+++ b/nuwax-im-web/src/lib/leaveGuard.ts
-@@ -32,6 +32,7 @@
-  * 组件卸载时（effect cleanup）同样处理。
-  */
- import { useEffect, useRef } from 'react';
-+import { isMessageEmbedded } from '../hostRuntime';
- 
- /** 浏览器原生提示：返回非空字符串即可触发（现代浏览器忽略自定义文案）。 */
- const LEAVE_PROMPT_TEXT = '会议还在进行中，确定要离开会议吗？';
-@@ -105,6 +106,11 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
-     return e.returnValue;
-   };
- 
-+  const removeBeforeUnload = () => host.removeEventListener('beforeunload', onBeforeUnload);
-+  host.addEventListener('beforeunload', onBeforeUnload);
-+  // 内嵌会议随主站路由保活，主站历史栈由宿主管理。
-+  if (isMessageEmbedded()) return removeBeforeUnload;
-+
-   const onPopState = () => {
-     if (disposed || done) return;
-     if (selfBack) {
-@@ -138,14 +144,13 @@ export function installLeaveGuard(host: LeaveGuardHost, onLeave?: () => void): (
-     }
-   };
- 
--  host.addEventListener('beforeunload', onBeforeUnload as (e: never) => void);
-   host.addEventListener('popstate', onPopState as (e: never) => void);
-   pushGuard();
- 
-   return () => {
-     if (disposed) return;
-     disposed = true;
--    host.removeEventListener('beforeunload', onBeforeUnload as (e: never) => void);
-+    removeBeforeUnload();
-     host.removeEventListener('popstate', onPopState as (e: never) => void);
-     // ★主动离会 / 会议结束：把我们多压的那条记录弹掉，别污染用户的历史栈。
-     if (!selfBack && isGuardEntry(host)) {
