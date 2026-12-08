@@ -28,7 +28,24 @@ export async function updateAgentModelSelection(
       (item) => item.type === AgentComponentTypeEnum.Model && !!item.id,
     );
   }
-  if (!component?.id) return null;
+  if (!component?.id) {
+    // 让服务端处理缺失的组件；不能把 agentId 当作组件 ID 使用。
+    const response = await apiAgentComponentModelUpdate({
+      id: null,
+      targetId: modelId,
+      bindConfig: null,
+    });
+    if (response.code !== SUCCESS_CODE)
+      throw new Error('Failed to update model');
+    const refreshed = await apiAgentComponentList(agent.id);
+    if (refreshed.code !== SUCCESS_CODE)
+      throw new Error('Failed to query model component');
+    component = refreshed.data?.find(
+      (item) => item.type === AgentComponentTypeEnum.Model && !!item.id,
+    );
+    if (!component?.id || component.targetId !== modelId) return null;
+    return component;
+  }
 
   const response = await apiAgentComponentModelUpdate({
     id: component.id,

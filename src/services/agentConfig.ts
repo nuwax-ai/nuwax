@@ -187,7 +187,9 @@ export async function apiAgentComponentSubAgentUpdate(
 
 // 更新模型组件配置
 export async function apiAgentComponentModelUpdate(
-  data: AgentComponentModelUpdateParams,
+  data:
+    | AgentComponentModelUpdateParams
+    | { id: null; targetId: number; bindConfig: null },
 ): Promise<RequestResponse<null>> {
   return request('/api/agent/component/model/update', {
     method: 'POST',
