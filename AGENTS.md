@@ -9,7 +9,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 - 会话合同网:`npm run test:conversation`;会话 E2E:`e2e:conversation`(需 dev server + ego-browser 登录态)、`e2e:mock-chat`(mock 场景走查);组合 `verify:conversation`
 - 分层依赖检查:`npm run lint:arch`(depcruise;存量豁免基线 `.dependency-cruiser-known-violations.json`)
 - 提交:husky 钩子自动 prettier;commit message 走 conventional(`type(scope): subject`,verify-commit 校验);`standard-version` 发版
-- 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 版本分支(当前 feat-2026.11，双远端)→dev→test 级联合并+质量门+构建,推 gitlab/test 内网测试环境;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置
+- 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 当前版本分支(以 `gh pr list --state merged --limit 5` 为准，双远端)→dev→test 级联合并+质量门+构建,推 gitlab/test 内网测试环境;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置
 - 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
 - 临时 test 提测:`bash deploy_test_clean.sh [目标分支]` —— 省略目标时使用当前分支；目标分支提交全部非 dist 改动（含已有业务改动）、升级子模块并完成质量门和构建；目标分支双推成功后，将旧 test 保存到本机恢复文件，再只删除并重建内网 test，不推 GitHub。成功保留最近一份恢复文件，不创建 backup 分支。旧入口保留；`DRY_RUN=1` 完全只读，规则与失败恢复见 [提测手册](./docs/deploy-sync-test-runbook.md#临时-test-通道从指定分支重建)。
 - 提测提速三约定(2026-09-30):① 主区不干净时脚本自动转入 `.deploy-worktree` 隔离跑全链(主区/并行开发零互抢,`USE_WORKTREE=0/1` 控制)② 网络抖动(SSL 瞬断/fetch 断)脚本自动退避重试,勿手工重启整链;提测前**不再本地预跑质量门**(脚本步骤 4 即门,断点续跑免重付)
@@ -18,7 +18,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 ## Git 远端与提交交付规范（2026-11-02）
 
 - `origin` 为 GitHub `https://github.com/nuwax-ai/nuwax.git`，是默认拉取/推送及分支上游；`gitlab` 为内网 `https://git.yichamao.com/agent-platform/nuwax.git`，推送时显式指定。
-- **每次代码合并与提交完成后，必须同步推送 GitHub 和 GitLab 的对应分支**，包括个人分支、`feat-2026.11`、`dev` 与构建产物提交。不能只推一个远端后报告完成。`deploy_test_clean.sh` 发布的 `test` 是例外：这条带 dist 的新分支只推内网，供测试环境扫描。
+- **每次代码合并与提交完成后，必须同步推送 GitHub 和 GitLab 的对应分支**，包括个人分支、当前版本分支、`dev` 与构建产物提交。不能只推一个远端后报告完成。`deploy_test_clean.sh` 发布的 `test` 是例外：这条带 dist 的新分支只推内网，供测试环境扫描。
 - 先 fetch 两端并保留双方已有提交，普通推送，不强推。手动交付用 `git push origin <分支>` 与 `git push gitlab <分支>`；任一失败保留现场、补齐另一个远端，并核对两个远端 HEAD 一致后才算交付完成。
 - 两条提测脚本使用共享 `push_both_remotes`，第二端并发更新产生合并时会回推第一端；失败不得绕过质量门或把单端成功记为双端成功。
 - `deploy_test_clean.sh` 专门重建临时 test：旧 test 先写入并核验本机 Git bundle 后才删除，不创建 backup 分支；成功仅保留最近一份常规恢复文件，失败运行的 bundle 和产物留在运行目录。构建后禁止通过自愈合并改变已验证源码，并发更新即停止，目标分支仍普通双推。test 只推内网仓库：按 URL 识别，`origin` 已是 `git.yichamao.com` 时推这一次；`origin` 是 GitHub 时不删、不推 GitHub 的 test。
@@ -29,9 +29,12 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 ### 受保护分支：禁止直接提交
 
-- **禁止直接 commit / merge / push** 到 `main`、`dev`、`test` 和当前版本需求分支（形如 `feat-2026.11`、`feat-2026.12`）。
-- 一切改动先落到工作分支，再通过 PR 合入。agent 自建分支统一用 `codex/<type>-<slug>`（如 `codex/fix-nw572-task-title`）；人工分支可用 `fix/…`、`feat/…`，合入路径相同。
-- 不允许「先合进需求分支再补 PR」「先直接提交再说」。仅人可执行的例外：提测脚本（`deploy_sync_test.sh` / `deploy_test.sh` / `deploy_test_clean.sh`）的级联合并、发版流程产生的 merge 与 tag、经用户当场明确授权的回滚热修。agent 不得自行执行这些例外。
+- **禁止直接 commit / merge / push** 到 `main`、`master`、`dev`、`test` 和当前版本需求分支（匹配 `feat-YYYY.MM` / `feat-YYYY.MM.DD`，策略见 `.codex/protected-branches.json`）。
+- 硬护栏已接入：`.codex/hooks.json` 与 `.claude/settings.json` 会在执行前拦截对受保护分支的直接 `commit / merge / cherry-pick / push`；`.husky/pre-push` 在 git 推送前对所有客户端强制生效（`deploy_test*.sh` / `deploy_sync_test.sh` 已内置授权环境变量放行）。
+- 一切改动先落到工作分支，再通过 PR 合入。agent 自建分支统一用 `codex/<type>-<slug>`（如 `codex/fix-nw572-task-title`）；人工分支可用 `fix/…`、`feat/…`、`hotfix/…`，合入路径相同。
+- **紧急热修快车道（Hotfix）**：生产紧急缺陷从 `main` 拉 `hotfix/<slug>`，紧急提测走 `deploy_test_clean.sh hotfix/<slug>`；合入 `main` 与当前版本分支一律通过 PR（或 cherry-pick PR）留痕，禁止关闭草稿 PR 后在本地直接 merge 进版本分支。
+- **Worktree 纪律**：按需最多为单个任务建 1 个 worktree；PR 合并或关闭后立刻 `git worktree remove` 并删除本地分支，不留废弃目录。
+- 不允许「先合进需求分支再补 PR」「先直接提交再说」。仅人可执行的例外：提测脚本（`deploy_sync_test.sh` / `deploy_test.sh` / `deploy_test_clean.sh`）的级联合并、发版流程产生的 merge 与 tag、经用户当场明确授权的回滚热修（人工在宿主终端设置 `NUWAX_ALLOW_PROTECTED_PUSH=1` / `NUWAX_ALLOW_PROTECTED_GIT=1` 放行）。agent 不得自行执行这些例外。
 
 ### PR 规则
 
@@ -51,7 +54,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 ## 当前交付排除项（2026-11-02）
 
-- 按用户决定，终端持久化、跨会话终端保活、多终端及运行实例管理暂不合入 `feat-2026.11` / `dev` / `test`，也不得通过客户端源码或产物 pin 带入 `release/v3.1.0`。候选仅保留在独立历史/分支，重新纳入须用户明确授权。任务终态恢复修复（NW-081）继续保留。
+- 按用户决定，终端持久化、跨会话终端保活、多终端及运行实例管理暂不合入当前版本需求线 / `dev` / `test`，也不得通过客户端源码或产物 pin 带入桌面客户端 `release/*` 线（2026-11-02 起延续生效）。候选仅保留在独立历史/分支，重新纳入须用户明确授权。任务终态恢复修复（NW-081）继续保留。
 - NW-317 任务正文搜索与历史消息定位按用户 2026-11-04 决定暂缓；与后端确认方案并获得用户重新纳入授权前，不合入或启用该功能。现有任务标题搜索继续保留。
 
 ## 核心业务入口
