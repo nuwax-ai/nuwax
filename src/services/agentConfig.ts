@@ -189,7 +189,11 @@ export async function apiAgentComponentSubAgentUpdate(
 export async function apiAgentComponentModelUpdate(
   data:
     | AgentComponentModelUpdateParams
-    | { id: null; targetId: number; bindConfig: null },
+    | {
+        id: null;
+        targetId: number;
+        bindConfig: AgentComponentModelUpdateParams['bindConfig'] | null;
+      },
 ): Promise<RequestResponse<null>> {
   return request('/api/agent/component/model/update', {
     method: 'POST',
