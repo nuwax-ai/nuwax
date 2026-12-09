@@ -25,6 +25,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const apiConnectorProviderPageList = vi.hoisted(() => vi.fn());
+const openInfo = vi.hoisted(() => vi.fn());
 const connectorConnectState = vi.hoisted(() => ({
   updateItem: undefined as
     | undefined
@@ -57,6 +58,9 @@ vi.mock('@/hooks/useConnectorConnect', () => {
     connectCtx: null,
     closeConnectModal: vi.fn(),
     handleConnected: vi.fn(),
+    infoCtx: null,
+    openInfo,
+    closeInfoModal: vi.fn(),
     deviceCtx: null,
     closeDeviceAuthModal: vi.fn(),
     handleDeviceConnected: vi.fn(),
@@ -79,6 +83,10 @@ vi.mock('@/components/business-component/ConnectorConnectModal', () => ({
   default: () => null,
 }));
 vi.mock('@/components/business-component/ConnectorDeviceAuthModal', () => ({
+  default: () => null,
+}));
+// 信息弹窗入口由 openInfo 契约覆盖，组件本身不在此文件渲染
+vi.mock('@/components/business-component/ConnectorInfoModal', () => ({
   default: () => null,
 }));
 vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
@@ -570,6 +578,35 @@ describe('ConnectorListView·分页与连接流程', () => {
       expect(
         switchOf('connector:system:weather')?.getAttribute('aria-checked'),
       ).toBe('true'),
+    );
+  });
+
+  it('整卡点击：调用 openInfo 打开连接器信息弹窗（携带 service）', async () => {
+    apiConnectorProviderPageList.mockResolvedValue(
+      pageOf([
+        provider({
+          id: 12,
+          service: 'github',
+          displayName: 'GitHub',
+          authType: 'oauth2',
+        }),
+      ]),
+    );
+    renderView({ type: 'system' });
+    await screen.findByText('GitHub');
+
+    fireEvent.click(
+      document.querySelector(
+        '[data-connector-key="connector:system:github"]',
+      ) as HTMLElement,
+    );
+
+    expect(openInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 'connector:system:github',
+        service: 'github',
+        authType: 'oauth2',
+      }),
     );
   });
 });

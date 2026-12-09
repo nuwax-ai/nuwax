@@ -103,6 +103,10 @@ vi.mock('@/hooks/useSubscription', () => ({
 vi.mock('@/components/business-component/ConnectorConnectModal', () => ({
   default: () => null,
 }));
+// 连接器整卡点击的信息弹窗（列表组件内渲染）：入口契约不在本文件覆盖
+vi.mock('@/components/business-component/ConnectorInfoModal', () => ({
+  default: () => null,
+}));
 vi.mock('@/components/business-component/PaymentSubscriptionModal', () => ({
   default: () => null,
 }));
