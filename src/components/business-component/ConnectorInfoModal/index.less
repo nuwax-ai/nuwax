@@ -17,6 +17,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  // 滚动条内缩：弹窗关闭按钮固定在右上角（距边 16px），滚动容器若占满
+  // 内边距会与滚动条重叠；左右同量内缩保持内容居中，右侧让出 24px
+  margin-inline: 24px;
   max-height: 70vh;
   overflow-y: auto;
 
