@@ -4,8 +4,9 @@
  * 团队空间/搜索场景，接口参数矩阵见 useConnectorList）、滚动分页、
  * 连接/断开全流程内聚（共享 useConnectorConnect：oauth2 授权窗 / 扫码
  * 设备码 / 凭据弹窗 / 断开寻址，两个子弹窗随组件渲染）。
- * 无选中交互（纯连接管理）；tab/搜索框/分类 pill 等宿主 UI 不在组件内，
- * 连接态变更经 onConnectedChange 通知宿主同步派生数据（如「已连接」页签）。
+ * 无选中语义（纯连接管理），整卡点击打开连接器信息弹窗（logo / 描述 /
+ * prompts，复用 ConnectorInfoModal）；tab/搜索框/分类 pill 等宿主 UI 不在
+ * 组件内，连接态变更经 onConnectedChange 通知宿主同步派生数据（如「已连接」页签）。
  *
  * 用法：
  * ```tsx
@@ -19,6 +20,7 @@
  */
 import ConnectorConnectModal from '@/components/business-component/ConnectorConnectModal';
 import ConnectorDeviceAuthModal from '@/components/business-component/ConnectorDeviceAuthModal';
+import ConnectorInfoModal from '@/components/business-component/ConnectorInfoModal';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import useConnectorConnect from '@/hooks/useConnectorConnect';
 import { t } from '@/services/i18nRuntime';
@@ -80,6 +82,9 @@ const ConnectorListView: React.FC<ConnectorListViewProps> = ({
     connectCtx,
     closeConnectModal,
     handleConnected,
+    infoCtx,
+    openInfo,
+    closeInfoModal,
     deviceCtx,
     closeDeviceAuthModal,
     handleDeviceConnected,
@@ -215,6 +220,31 @@ const ConnectorListView: React.FC<ConnectorListViewProps> = ({
     [handleDisconnect],
   );
 
+  /**
+   * 整卡点击：复用共享的连接器信息弹窗（logo / 描述 / prompts）。
+   * 先拉详情再打开；已连接卡片弹窗内「连接」按钮禁用。卡片内的连接 /
+   * 断开按钮与开关均 stopPropagation，不会误触整卡点击。
+   */
+  const handleCardClick = useCallback(
+    (item: ConnectorListItem) => {
+      void openInfo({
+        id: item.key,
+        service: item.rawId !== undefined ? String(item.rawId) : undefined,
+        authType: item.authType,
+        connected: item.connected,
+      });
+    },
+    [openInfo],
+  );
+
+  /** 信息弹窗「连接」：先关弹窗，再走原有连接分流（凭据/授权窗/扫码/免鉴权） */
+  const handleInfoConnect = useCallback(() => {
+    const item = infoCtx?.item;
+    if (!item) return;
+    closeInfoModal();
+    void handleConnect(item);
+  }, [infoCtx, closeInfoModal, handleConnect]);
+
   // ---- 滚动分页与首屏补拉（滚动容器为组件根节点）----
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
@@ -256,6 +286,7 @@ const ConnectorListView: React.FC<ConnectorListViewProps> = ({
   const cardProps = {
     onToggleConnect: handleToggleConnect,
     onDisconnect: handleDisconnectClick,
+    onCardClick: handleCardClick,
     // 开关 loading（连接+启停）与断开按钮 loading（仅断开）分离,
     // 启停时不再带亮断开按钮
     busyKeys: switchBusyKeys,
@@ -318,6 +349,17 @@ const ConnectorListView: React.FC<ConnectorListViewProps> = ({
         spaceId={connectSource === 'team' ? spaceId : undefined}
         onClose={closeConnectModal}
         onConnected={handleConnected}
+      />
+
+      {/* 连接器信息弹窗（整卡点击）：与专家·技能·连接器广场页同款，
+          「连接」入口复用同一分流 */}
+      <ConnectorInfoModal
+        open={infoCtx !== null}
+        record={infoCtx?.record ?? null}
+        connected={infoCtx?.item.connected}
+        connecting={infoCtx ? connectingIds.includes(infoCtx.item.id) : false}
+        onClose={closeInfoModal}
+        onConnect={handleInfoConnect}
       />
 
       {/* 扫码连接（设备码）弹窗：授权成功后就地更新卡片为已连接 */}

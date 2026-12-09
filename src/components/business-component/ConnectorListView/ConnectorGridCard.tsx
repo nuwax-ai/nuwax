@@ -1,7 +1,7 @@
 /**
  * grid 变体卡片：两栏网格连接器卡（与技能/专家卡同款简化布局，总高 70px）
  * ——圆形图标 + 名称/单行描述 + 连接状态槽（已连接/未连接标 + hover「断开」
- * 覆盖）+ 常驻连接开关。无选中交互（纯连接管理）。
+ * 覆盖）+ 常驻连接开关。无选中交互；整卡点击打开连接器信息弹窗。
  */
 import { t } from '@/services/i18nRuntime';
 import { Button, Switch } from 'antd';
@@ -28,6 +28,8 @@ export interface ConnectorCardBaseProps {
   index: number;
   onToggleConnect: (item: ConnectorListItem) => void;
   onDisconnect: (item: ConnectorListItem) => void;
+  /** 整卡点击（打开连接器信息弹窗）；卡内按钮/开关已 stopPropagation */
+  onCardClick?: (item: ConnectorListItem) => void;
   /** 开关 loading 条目 key（连接中 + 启停中） */
   busyKeys?: string[];
   /** 断开按钮 loading 条目 key（仅断开中——启停不应带亮断开按钮） */
@@ -76,13 +78,18 @@ const ConnectorGridCard: React.FC<ConnectorCardBaseProps> = ({
   index,
   onToggleConnect,
   onDisconnect,
+  onCardClick,
   busyKeys,
   disconnectBusyKeys,
 }) => {
   const busy = busyKeys?.includes(item.key);
   const disconnectBusy = disconnectBusyKeys?.includes(item.key);
   return (
-    <div data-connector-key={item.key} className={cx(styles.card)}>
+    <div
+      data-connector-key={item.key}
+      className={cx(styles.card)}
+      onClick={() => onCardClick?.(item)}
+    >
       <div className={cx(styles['card-head'])}>
         <ConnectorIcon
           icon={item.icon}

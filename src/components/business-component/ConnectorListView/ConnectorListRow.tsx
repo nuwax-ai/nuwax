@@ -1,7 +1,7 @@
 /**
  * list 变体行：单栏横排紧凑行——圆形小图标 + 名称/描述上下两行 +
  * 连接状态槽 + 右端开关。无边线，悬停方形圆角灰底；hover「断开」覆盖
- * 状态标。与 grid 变体功能一致，仅布局不同；无选中交互。
+ * 状态标。与 grid 变体功能一致，仅布局不同；整卡点击打开连接器信息弹窗。
  * simple 模式：无背景圆形图标 + 标题单行，不渲染描述、状态与开关。
  */
 import { t } from '@/services/i18nRuntime';
@@ -24,6 +24,7 @@ const ConnectorListRow: React.FC<
   index,
   onToggleConnect,
   onDisconnect,
+  onCardClick,
   busyKeys,
   disconnectBusyKeys,
   simple = false,
@@ -34,6 +35,7 @@ const ConnectorListRow: React.FC<
     <div
       data-connector-key={item.key}
       className={cx(styles['list-row'], simple && styles['row-simple'])}
+      onClick={() => onCardClick?.(item)}
     >
       <ConnectorIcon
         icon={item.icon}

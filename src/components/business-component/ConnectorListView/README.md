@@ -2,7 +2,7 @@
 
 数据与连接流程内聚的连接器列表通用组件：按场景拉取接口、滚动分页、连接/断开全流程（共享 `useConnectorConnect`：oauth2 授权窗 / 扫码设备码 / 凭据弹窗 / 断开寻址，两个子弹窗随组件渲染），提供 **grid（两栏卡片，默认）/ list（单栏横排行）** 两种布局变体，功能完全一致。
 
-**无选中交互**——纯连接管理列表；连接态变更经 `onConnectedChange` 通知宿主同步派生数据（如「已连接」页签显隐）。
+**无选中语义**——纯连接管理列表，整卡点击打开连接器信息弹窗（复用 `ConnectorInfoModal`）；连接态变更经 `onConnectedChange` 通知宿主同步派生数据（如「已连接」页签显隐）。
 
 ## 功能边界
 
@@ -10,7 +10,8 @@
 
 - 四场景接口调用与参数组装（见下表）、关键字 300ms 防抖、分页竞态丢弃、触底追加、首屏补拉、加载/空态；
 - 连接/断开全流程：开关切换按 `connected` 分流（未连接 →`handleConnect` 按 authType 走 oauth2 授权窗 / 扫码 / 凭据弹窗；已连接 →`handleDisconnect` 按 service 寻址连接 ID），成功后就地回写开关 + `onConnectedChange` 通知；凭据弹窗（`ConnectorConnectModal`）与扫码弹窗（`ConnectorDeviceAuthModal`）随组件渲染；
-- 卡片交互：开关旁常驻「已连接/未连接」状态标（圆点+文字），已连接 hover 时「断开」按钮等宽盖住状态标（不挤开开关）。
+- 卡片交互：开关旁常驻「已连接/未连接」状态标（圆点+文字），已连接 hover 时「断开」按钮等宽盖住状态标（不挤开开关）；
+- 整卡点击：拉详情后打开连接器信息弹窗（logo / 描述 / prompts；已连接时「连接」按钮禁用），弹窗内「连接」复用同一连接分流；卡内按钮/开关均 `stopPropagation`。
 
 **外置（宿主负责）：**
 
@@ -92,4 +93,4 @@
 
 ## 与能力弹窗的关系
 
-`CapabilityModal` 的连接器维度**已接入本组件**：弹窗保留类型导航/数据源 tab（含「已连接」页签显隐与清空回落，经自有 `useConnectedConnectors` 判定）/搜索框/分类 pill，列表区渲染 `<ConnectorListView type={connectedView ? 'connected' : source} keyword category spaceId onConnectedChange />`。连接/断开全流程（共享 hook + 凭据/扫码子弹窗）已内聚在组件内，弹窗侧的对应实现（useConnectorConnect 引用/两个子弹窗/ CapabilityCard 连接器分支/数据层连接器适配器）均已移除。
+`CapabilityModal` 的连接器维度**已接入本组件**：弹窗保留类型导航/数据源 tab（含「已连接」页签显隐与清空回落，经自有 `useConnectedConnectors` 判定）/搜索框/分类 pill，列表区渲染 `<ConnectorListView type={connectedView ? 'connected' : source} keyword category spaceId onConnectedChange />`。连接/断开全流程（共享 hook + 凭据/扫码子弹窗）与整卡点击的连接器信息弹窗均已内聚在组件内，弹窗侧的对应实现（useConnectorConnect 引用/子弹窗/CapabilityCard 连接器分支/数据层连接器适配器）均已移除。
