@@ -17,6 +17,8 @@ interface CardWrapperProps {
   extra?: React.ReactNode;
   // 内容
   content: string;
+  // 描述溢出时是否 hover 展示全文（默认开启；连接器卡片按产品要求关闭）
+  contentTooltip?: boolean;
   // 标题
   title: React.ReactNode;
   // 头像
@@ -42,6 +44,7 @@ const CardWrapper: React.FC<PropsWithChildren<CardWrapperProps>> = ({
   footer,
   extra,
   content,
+  contentTooltip = true,
   title,
   avatar,
   name,
@@ -201,11 +204,16 @@ const CardWrapper: React.FC<PropsWithChildren<CardWrapperProps>> = ({
         </div>
       </header>
       {content?.length > 0 ? (
-        <EllipsisTooltip
-          text={content}
-          maxLines={2}
-          className={cx(styles.content)}
-        />
+        contentTooltip ? (
+          <EllipsisTooltip
+            text={content}
+            maxLines={2}
+            className={cx(styles.content)}
+          />
+        ) : (
+          // 等比截断但不挂 hover 浮层：连接器卡片由整卡点击弹窗承载完整信息
+          <div className={cx('text-ellipsis-2', styles.content)}>{content}</div>
+        )
       ) : (
         // 此卡片此处需要占位
         <div className={cx(styles.content)} />

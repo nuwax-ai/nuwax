@@ -50,6 +50,7 @@ import type {
 } from '../../types';
 import ResourceToolbar from '../ResourceToolbar';
 import ResourceCard from './components/ResourceCard';
+import useConnectorCategoryLabels from './hooks/useConnectorCategoryLabels';
 import useResourceCategories from './hooks/useResourceCategories';
 import useResourceList from './hooks/useResourceList';
 import styles from './index.less';
@@ -105,6 +106,23 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
 
   // 分类字典
   const categories = useResourceCategories(resourceType, source);
+
+  // 连接器卡片分类展示文案：接口 category 存分类 key。
+  // 系统广场/已连接维度的页签字典即内容分类，直接复用；
+  // 团队空间维度的页签字典是空间列表，需单独拉取内容分类字典。
+  const needTeamConnectorLabels =
+    resourceType === 'connector' && source === 'team';
+  const teamConnectorLabels = useConnectorCategoryLabels(
+    needTeamConnectorLabels,
+  );
+  const connectorCategoryLabels = useMemo<Record<string, string>>(() => {
+    if (resourceType !== 'connector') return {};
+    if (source === 'team') return teamConnectorLabels;
+    return categories.reduce<Record<string, string>>((acc, item) => {
+      if (item.key) acc[item.key] = item.label;
+      return acc;
+    }, {});
+  }, [resourceType, source, categories, teamConnectorLabels]);
 
   /**
    * 团队空间维度：二级 tab 为空间列表，首位「全部」页签默认选中——专家/
@@ -758,6 +776,13 @@ const ResourceAggregation: React.FC<ResourceAggregationProps> = ({
                   }
                   // 连接器卡片：标题下方展示分类 + 连接状态，hover 右上角连接/断开按钮
                   showConnect={resourceType === 'connector'}
+                  // 分类展示文案：category 是 key，按字典翻译；未命中回退原值
+                  // （兼容历史自由文本分类）
+                  categoryLabel={
+                    item.category
+                      ? connectorCategoryLabels[item.category]
+                      : undefined
+                  }
                 />
               ))}
             </div>

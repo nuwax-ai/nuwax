@@ -76,6 +76,11 @@ interface ResourceCardProps {
   onPaymentClick?: (item: ResourceItem) => void;
   /** 是否按连接器卡片展示（分类 + 连接状态行、hover 连接/断开按钮） */
   showConnect?: boolean;
+  /**
+   * 分类展示文案（连接器卡片）：接口 category 存分类 key，由上层按分类
+   * 字典翻译；字典未命中（历史自由文本分类）时回退 item.category 原值
+   */
+  categoryLabel?: string;
   /** 断开按钮点击回调（携带卡片条目；仅连接器卡片且已连接时生效） */
   onDisconnect?: (item: ResourceItem) => void;
   /** 断开请求中（按钮 loading 防重复点击） */
@@ -112,6 +117,7 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
   showPayment,
   onPaymentClick,
   showConnect,
+  categoryLabel,
   onDisconnect,
   disconnecting,
   onConnect,
@@ -165,6 +171,8 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
       avatar={publishUser ? publishUser.avatar || defaultAvatar : undefined}
       name={publishUser?.nickName || publishUser?.userName || ''}
       content={description || ''}
+      // 连接器卡片描述不做 hover 全文浮层，完整信息由整卡点击弹窗承载
+      contentTooltip={!showConnect}
       icon={iconDisplaySrc || ''}
       defaultIcon={agentImage}
       extra={
@@ -173,7 +181,7 @@ const ResourceCard: React.FC<ResourceCardProps> = ({
           <div className={cx('flex', 'items-center', styles['connect-info'])}>
             {item.category && (
               <span className={cx(styles['category-text'])}>
-                {item.category}
+                {categoryLabel || item.category}
               </span>
             )}
             <span
