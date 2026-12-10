@@ -34,6 +34,7 @@ export type MockScenarioId =
   | 'ASK_QUESTION'
   | 'ASK_QUESTION_UNANSWERED'
   | 'CHATBOT_ASK_REQUIRED'
+  | 'CHATBOT_ASK_LONG'
   | 'CHATBOT_ASK_SKIPPABLE'
   | 'CHATBOT_ASK_SEQUENTIAL'
   | 'OPENUI_RENDER'
@@ -595,7 +596,11 @@ const planAllCompleted = () =>
 // ── 场景定义 ──
 
 /** 对齐后端 Event/ASK_QUESTION 的标准 v2 载荷；每题 requestId 独立。 */
-const chatbotQuestion = (index: number, allowSkip: boolean): MockSseEvent => ({
+const chatbotQuestion = (
+  index: number,
+  allowSkip: boolean,
+  longForm = false,
+): MockSseEvent => ({
   eventType: 'PROCESSING',
   requestId: `mock-chatbot-turn-${index}`,
   data: {
@@ -628,8 +633,22 @@ const chatbotQuestion = (index: number, allowSkip: boolean): MockSseEvent => ({
               options: [
                 { value: '方案A', label: '方案A' },
                 { value: '方案B', label: '方案B' },
+                ...(longForm
+                  ? [
+                      { value: '方案C', label: '方案C' },
+                      { value: '方案D', label: '方案D' },
+                    ]
+                  : []),
               ],
             },
+            ...(longForm
+              ? Array.from({ length: 8 }, (_, i) => ({
+                  name: `note${i + 1}`,
+                  title: `补充说明${i + 1}`,
+                  widget: 'textarea',
+                  placeholder: `补充说明${i + 1}`,
+                }))
+              : []),
           ],
         },
       },
@@ -641,6 +660,7 @@ export const MOCK_SCENARIOS: MockScenario[] = [
   ...(
     [
       ['CHATBOT_ASK_REQUIRED', '问答型必答（回应后续跑）', false, 1],
+      ['CHATBOT_ASK_LONG', '问答型长表单（回应后续跑）', false, 1],
       ['CHATBOT_ASK_SKIPPABLE', '问答型可跳过（回应后续跑）', true, 1],
       ['CHATBOT_ASK_SEQUENTIAL', '问答型连续同标题问题', false, 2],
     ] as const
@@ -653,7 +673,7 @@ export const MOCK_SCENARIOS: MockScenario[] = [
       agentType: 'ChatBot',
       events: [],
       responseDrivenAsk: Array.from({ length: count }, (_, i) =>
-        chatbotQuestion(i + 1, allowSkip),
+        chatbotQuestion(i + 1, allowSkip, id === 'CHATBOT_ASK_LONG'),
       ),
     }),
   ),

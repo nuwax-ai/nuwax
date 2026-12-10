@@ -444,6 +444,93 @@ const runResponseDrivenAskSuite = async () => {
         );
       },
     },
+    {
+      scenario: 'CHATBOT_ASK_LONG',
+      name: 'NW-511 长表单在 768 和 1080 高度可滚动、折叠并提交',
+      run: async () => {
+        try {
+          for (const [width, height] of [
+            [1366, 768],
+            [1920, 1080],
+          ]) {
+            await page.cdp('Emulation.setDeviceMetricsOverride', {
+              width,
+              height,
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            await navigate('CHATBOT_ASK_LONG');
+            await pending('mock-chatbot-ask-1');
+            // mock 页额外有工具栏；滚动外层页模拟实际会话占满窗口。
+            await page.evaluate(() =>
+              window.scrollTo(0, document.body.scrollHeight),
+            );
+            await page.waitForTimeout(250);
+            const initial = await page.evaluate(() => {
+              const dock = document.querySelector(
+                '[data-agent-intervention-dock]',
+              );
+              const card = dock.querySelector('[role="region"]');
+              const surface = card.querySelector('[class*="formSurface"]');
+              const rect = surface.getBoundingClientRect();
+              const confirm = [...dock.querySelectorAll('button')].find(
+                (button) => button.textContent.includes('确认'),
+              );
+              const buttonRect = confirm.getBoundingClientRect();
+              return {
+                scrollable: surface.scrollHeight > surface.clientHeight,
+                point: { x: rect.left + 20, y: rect.top + 120 },
+                buttonVisible:
+                  buttonRect.top >= 0 && buttonRect.bottom <= innerHeight,
+              };
+            });
+            check(
+              initial.scrollable && initial.buttonVisible,
+              `${height} 高度表单或提交按钮不可达: ${JSON.stringify(initial)}`,
+            );
+            await page.mouse.move(initial.point.x, initial.point.y);
+            await page.mouse.wheel(0, 1800);
+            await page.waitForTimeout(300);
+            const lastVisible = await page.evaluate(() => {
+              const surface = document.querySelector(
+                '[data-agent-intervention-dock] [class*="formSurface"]',
+              );
+              const field = surface.querySelector(
+                'textarea[placeholder="补充说明8"]',
+              );
+              const outer = surface.getBoundingClientRect();
+              const inner = field.getBoundingClientRect();
+              return (
+                surface.scrollTop > 0 &&
+                inner.top >= outer.top &&
+                inner.bottom <= outer.bottom
+              );
+            });
+            check(lastVisible, `${height} 高度鼠标滚动无法到达末项`);
+            await page.fill(
+              'loc=css:textarea[placeholder="补充说明8"]',
+              '长表单末项',
+            );
+            await clickDock('收起');
+            await clickDock('展开');
+            const restored = await page.evaluate(
+              () =>
+                document.querySelector('textarea[placeholder="补充说明8"]')
+                  .value,
+            );
+            check(restored === '长表单末项', `${height} 高度折叠后丢失输入`);
+            await submit();
+            const result = await completed();
+            check(
+              result.askState.responses.at(-1)?.text.includes('长表单末项'),
+              `${height} 高度提交缺失末项`,
+            );
+          }
+        } finally {
+          await page.cdp('Emulation.clearDeviceMetricsOverride');
+        }
+      },
+    },
   ].filter(
     (test) => !selectedIds?.length || selectedIds.includes(test.scenario),
   );
