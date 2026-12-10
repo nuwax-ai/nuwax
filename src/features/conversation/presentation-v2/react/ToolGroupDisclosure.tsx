@@ -66,9 +66,16 @@ const ToolGroupDisclosure: React.FC<ToolGroupDisclosureProps> = ({
       const allCreate =
         kind === 'file-edit' && matching.every((item) => item.isCreate);
       const kindStatus = getToolGroupStatus(matching.map((item) => item.node));
-      // 运行中的动作类保持动词词条（live 语义）；终态按组内节点数计数拼接
-      if (kindStatus === 'running') {
-        return toolActionLabel(kind, kindStatus, allCreate);
+      // 运行中的动作类保持动词词条（live 语义）；终态按组内节点数计数拼接。
+      // 活动组（整轮仍在跑且本组是最后一项）里，工具执行完到下一条命令到来之间
+      // 组内会短暂全部 finished，若此时切回计数词条，标题就在「正在运行命令」与
+      // 「运行了 N 条命令」之间随每条命令反复跳变（文案长度、灰阶、扫光一起变，
+      // 视觉抖动）。所以活动组整轮保持动词词条，整轮收尾才落成计数。
+      if (
+        kindStatus === 'running' ||
+        (group.active && kindStatus === 'finished')
+      ) {
+        return toolActionLabel(kind, 'running', allCreate);
       }
       return dict(
         `PC.Components.ConversationRendererV2.${
@@ -106,7 +113,10 @@ const ToolGroupDisclosure: React.FC<ToolGroupDisclosureProps> = ({
         <span
           className={cx(
             styles['tool-group-title'],
-            group.status === 'running' && styles['shimmer-text'],
+            // 活动组与 running 组同样带扫光：命令间隙若停扫光，标题会随每条
+            // 命令反复明暗跳变，观感与文案切换叠加成抖动。
+            (group.status === 'running' || group.active) &&
+              styles['shimmer-text'],
           )}
         >
           {title}
