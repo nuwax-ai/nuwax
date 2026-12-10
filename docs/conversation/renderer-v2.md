@@ -22,7 +22,7 @@ src/features/conversation/presentation-v2/          纯投影层（无 React，�
   traceViewModel.ts        分组后过滤、段关联与展示模型
   traceDisclosureState.ts  纯折叠默认值与状态转换
   toolDetail.ts             协议优先的工具详情归一化（终端/文件/搜索/浏览器/Skill/通用）
-  renderPreferences.ts     三档预设表 + 逐类覆盖 + 失败节点最低可见性 + 外层默认态
+  renderPreferences.ts     三档预设表 + 逐类覆盖 + 失败节点最低可见性 + 折叠策略 + 外层默认态
   index.ts                 纯函数出口
   react/                   React 层（组件与样式）
     ConversationRendererV2.tsx   列表渲染器（ErrorBoundary + 投影 try/catch 双保险回退 V1）
@@ -45,9 +45,12 @@ UnifiedChatSession/components/ChatContentArea  渲染线选择边界（messageRe
 ## 配置
 
 - 渲染线仅接受 URL `conversationRenderer=v1|v2` 调试覆盖；未指定时使用构建默认 `v2`（`CONVERSATION_RENDERER_DEFAULT`）。
+- V2 展示设置有两项：`preset`（`focused|balanced|detailed`，默认 `balanced`）与 `disclosure`（`collapsed|standard`，默认 `collapsed`，即过程默认收起、点开才看）。预设与逐类展示规则由 `renderPreferences.ts` 定义。
+- `collapsed` 下运行中的整轮头会显示「当前动作 · 裸时钟」（如「正在运行命令 · 00:12」），动作取最后一个运行中节点；收起态仍能看出进度落在哪一步。
+- 生效优先级：URL 调试（`conversationPreset` / `conversationDisclosure`）> 桌面客户端 webview 注入的 `window.__NUWAX_HOST_CONFIG__.conversation` > 构建默认。注入后广播 `nuwax-host-config-changed`，已挂载会话即时切换。
+- 以上配置只作用于 V2；V1 不消费 `preset` / `disclosure`，V1 行为保持冻结。
 - 输入区的调试按钮和渲染设置面板已移除；启动迁移会清理旧面板写入的 renderer localStorage 值。
-- V2 使用 `balanced` 预设和空节点覆盖作为固定默认值；预设/逐类展示规则仍由 `renderPreferences.ts` 定义。
-- 接入面：`pages/Chat` 与 `/mock-chat` 已接入；`PreviewAndDebug`、 `ConversationAgent` 面板、AppDev 未传 `messageRenderer`，恒走 V1。
+- 接入面：所有 `UnifiedChatSession` 入口（Chat、智能体详情、EditAgent 预览、ConversationAgent、AppDevPro、插件）默认走 V2；`/chat-temp` 直接渲染 `ChatView`，恒走 V1。
 
 ## 回退
 

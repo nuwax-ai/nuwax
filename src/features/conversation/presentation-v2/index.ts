@@ -8,10 +8,12 @@ export {
   projectConversation,
 } from './projectConversation';
 export {
+  DEFAULT_V2_DISCLOSURE,
   DEFAULT_V2_PRESET,
   PRESET_NODE_MODES,
   PROCESS_NODE_KINDS,
   defaultTraceExpanded,
+  isDisclosureMode,
   isNodePresentationMode,
   isRendererPreset,
   resolveNodeMode,
@@ -29,6 +31,7 @@ export {
 } from './traceItems';
 export type {
   CompletedInteractionPayload,
+  ConversationDisclosureMode,
   ConversationFinalAnswer,
   ConversationPresentationV2,
   ConversationProcessNode,

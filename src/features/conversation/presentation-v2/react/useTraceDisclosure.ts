@@ -52,13 +52,21 @@ export function useTraceDisclosure(
       });
     },
     groupIsExpanded: (group: ToolGroup) =>
-      resolveToolGroupExpanded(group.active, state.groups[group.id]),
+      resolveToolGroupExpanded(
+        group.active,
+        state.groups[group.id],
+        preferences.disclosure,
+      ),
     toggleGroup: (group: ToolGroup) =>
       dispatch({
         type: 'toggle',
         scope: 'groups',
         id: group.id,
-        defaultExpanded: group.active,
+        defaultExpanded: resolveToolGroupExpanded(
+          group.active,
+          undefined,
+          preferences.disclosure,
+        ),
       }),
     segmentDisclosure: (segment: ProcessSegment) =>
       resolveSegmentDisclosure({
@@ -68,6 +76,7 @@ export function useTraceDisclosure(
         canCollapse: segment.canCollapse,
         hasPersistentContent: segment.hasPersistentContent,
         manualExpanded: state.segments[segment.id],
+        disclosure: preferences.disclosure,
       }),
     toggleSegment: (id: string, expanded: boolean) =>
       dispatch({

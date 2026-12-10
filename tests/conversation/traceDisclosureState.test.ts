@@ -2,6 +2,7 @@ import {
   createTraceDisclosureState,
   reduceTraceDisclosure,
   resolveSegmentDisclosure,
+  resolveToolGroupExpanded,
 } from '@/features/conversation/presentation-v2/traceDisclosureState';
 import { buildTraceViewModel } from '@/features/conversation/presentation-v2/traceViewModel';
 import type { ConversationProcessNode } from '@/features/conversation/presentation-v2/types';
@@ -110,6 +111,39 @@ describe('轨迹折叠规则 R-DISCLOSURE', () => {
     expect(
       resolveSegmentDisclosure({ ...options, running: false }).expanded,
     ).toBe(true);
+  });
+
+  it('collapsed：可折叠段默认收起且始终提供折叠入口，单项段仍直出', () => {
+    const options = {
+      running: true,
+      traceExpanded: true,
+      active: true,
+      canCollapse: true,
+      hasPersistentContent: false,
+      disclosure: 'collapsed' as const,
+    };
+    expect(resolveSegmentDisclosure(options)).toEqual({
+      mounted: true,
+      expanded: false,
+      showToggle: true,
+    });
+    expect(
+      resolveSegmentDisclosure({ ...options, manualExpanded: true }).expanded,
+    ).toBe(true);
+    expect(
+      resolveSegmentDisclosure({ ...options, canCollapse: false }),
+    ).toEqual({ mounted: true, expanded: true, showToggle: false });
+    // 终态同样默认收起，且仍可手动展开
+    expect(
+      resolveSegmentDisclosure({ ...options, running: false }).expanded,
+    ).toBe(false);
+  });
+
+  it('collapsed：工具组默认收起，手动选择优先', () => {
+    expect(resolveToolGroupExpanded(true, undefined, 'collapsed')).toBe(false);
+    expect(resolveToolGroupExpanded(true, true, 'collapsed')).toBe(true);
+    expect(resolveToolGroupExpanded(true, false, 'collapsed')).toBe(false);
+    expect(resolveToolGroupExpanded(true, undefined, 'standard')).toBe(true);
   });
 });
 

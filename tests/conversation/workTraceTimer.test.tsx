@@ -47,7 +47,12 @@ vi.mock('@/features/conversation/presentation-v2/react/index.less', () => ({
   default: new Proxy({}, { get: (_target, key: string) => key }),
 }));
 
-const preferences = { preset: 'balanced', nodeOverrides: {} } as const;
+const preferences = {
+  preset: 'balanced',
+  nodeOverrides: {},
+  // 计时隔离用例依赖活动组默认展开，沿用 standard
+  disclosure: 'standard',
+} as const;
 
 const createTurn = (): ConversationTurnPresentationV2 => ({
   key: 'running-tools',
