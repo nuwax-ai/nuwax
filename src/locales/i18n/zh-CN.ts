@@ -7333,6 +7333,7 @@ export const ZH_CN: SystemLangMap = {
   "PC.Components.OAuthScopeSetting.submitted": "已保存，授权范围变更已提交审核",
   "PC.Components.CommercialLicense.authorizationRequired": "请联系官方获取试用授权或商业授权",
   "PC.Components.CreditInsufficientNotice.banner": "积分余额不足，请增购积分继续使用",
+  "PC.Components.CreditInsufficientNotice.close": "关闭",
   "PC.Components.CreditInsufficientNotice.upgrade": "增购积分",
   "PC.Components.CreditInsufficientNotice.modalTitle": "增购积分",
   "PC.Components.CreditInsufficientNotice.loadFailed": "套餐信息加载失败，请稍后重试",
