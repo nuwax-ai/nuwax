@@ -71,14 +71,15 @@ it('历史多轮只取本轮的有效工具时间，标记估算来源', () => {
   expect(screen.getByText('00:43（按工具记录估算）')).toBeInTheDocument();
 });
 
-it('历史缺少有效耗时显示短横线，有最终结果时优先使用最终耗时', () => {
+it('历史缺少有效耗时不展示，有最终结果时优先使用最终耗时', () => {
   const user = message('user', AssistantRoleEnum.USER);
   const assistant = message('assistant', AssistantRoleEnum.ASSISTANT, {
     text: historyTag('broken'),
     componentExecutedList: [historyTool('broken', 10000, 5000)],
   });
   const view = render(<ConversationStatus messageList={[user, assistant]} />);
-  expect(screen.getByText('—')).toBeInTheDocument();
+  expect(view.container.firstChild).toHaveTextContent('');
+  expect(view.container.firstChild?.childNodes).toHaveLength(1);
   view.rerender(
     <ConversationStatus
       messageList={[
@@ -94,6 +95,21 @@ it('历史缺少有效耗时显示短横线，有最终结果时优先使用最�
     />,
   );
   expect(screen.getByText('00:10')).toBeInTheDocument();
+  view.rerender(
+    <ConversationStatus
+      messageList={[
+        user,
+        {
+          ...assistant,
+          finalResult: {
+            startTime: 1000,
+            endTime: 1000,
+          } as MessageInfo['finalResult'],
+        },
+      ]}
+    />,
+  );
+  expect(screen.getByText('00:00')).toBeInTheDocument();
 });
 
 it('从历史快照的毫秒时间戳恢复本轮计时', () => {

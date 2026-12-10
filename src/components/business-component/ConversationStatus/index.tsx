@@ -105,7 +105,7 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
     : Math.max(elapsedSeconds, finalSeconds ?? 0);
   const formattedTime =
     secondsToDisplay === undefined
-      ? '—'
+      ? undefined
       : `${String(Math.floor(secondsToDisplay / 60)).padStart(2, '0')}:${String(
           secondsToDisplay % 60,
         ).padStart(2, '0')}`;
@@ -136,11 +136,13 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
       <div className={cx(styles.statusBadge, 'flex-1')}>
         <RunOver messageInfo={statusMessage} showTerminalStatus />
       </div>
-      <div className={cx(styles.timer)}>
-        {estimated
-          ? dict('PC.Components.ConversationStatus.estimated', formattedTime)
-          : formattedTime}
-      </div>
+      {formattedTime !== undefined && (
+        <div className={cx(styles.timer)}>
+          {estimated
+            ? dict('PC.Components.ConversationStatus.estimated', formattedTime)
+            : formattedTime}
+        </div>
+      )}
     </div>
   );
 };
