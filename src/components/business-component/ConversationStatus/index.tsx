@@ -104,7 +104,7 @@ const ConversationStatus: React.FC<ConversationStatusProps> = ({
     ? finalSeconds
     : Math.max(elapsedSeconds, finalSeconds ?? 0);
   const formattedTime =
-    secondsToDisplay === undefined
+    secondsToDisplay === undefined || secondsToDisplay === 0
       ? undefined
       : `${String(Math.floor(secondsToDisplay / 60)).padStart(2, '0')}:${String(
           secondsToDisplay % 60,
