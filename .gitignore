@@ -54,6 +54,10 @@ package-lock.json
 .kilo
 .temp
 .hermes
+.agents/*
+.claude/*
+.nuwax-harness/*
+.opencode/*
 # /deploy_test.sh
 .playwright-mcp/
 
