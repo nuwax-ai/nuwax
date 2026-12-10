@@ -190,7 +190,10 @@ const ROLE_INFO: RoleInfo = {
 const PREFS = (
   preset: ConversationRenderPreferencesV2['preset'],
   nodeOverrides: ConversationRenderPreferencesV2['nodeOverrides'] = {},
-): ConversationRenderPreferencesV2 => ({ preset, nodeOverrides });
+  // 既有用例聚焦折叠状态机本身，沿用 standard 的「活动层展开」前提；
+  // 产品默认 collapsed 的行为由「默认折叠」用例单独覆盖。
+  disclosure: ConversationRenderPreferencesV2['disclosure'] = 'standard',
+): ConversationRenderPreferencesV2 => ({ preset, nodeOverrides, disclosure });
 
 /** 通用整轮：用户 + 思考 + 工具 + 中间说明 + 最终回答 */
 const buildTurn = (overrides: Partial<MessageInfo> = {}): MessageInfo[] => [
@@ -1896,5 +1899,83 @@ describe('ConversationRendererV2 · 回答与异常', () => {
       expect(screen.getByTestId('v2-trace-toggle')).toBeInTheDocument();
     });
     expect(consoleError).toHaveBeenCalled();
+  });
+});
+
+describe('ConversationRendererV2 · 默认折叠（collapsed）', () => {
+  const collapsedPrefs = PREFS('balanced', {}, 'collapsed');
+
+  it('运行轮默认收起整轮轨迹，点开后才渲染过程', () => {
+    renderV2(buildTurn({ status: MessageStatusEnum.Loading }), collapsedPrefs);
+    const toggle = screen.getByTestId('v2-trace-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(screen.queryByTestId('v2-narration')).toBeNull();
+    // 最终回答不受折叠影响
+    expect(screen.getByTestId('v2-final-answer')).toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByTestId('v2-narration')).toHaveTextContent(
+      '天气查询完成',
+    );
+  });
+
+  it('展开整轮后过程段与工具组仍默认收起，可逐层点开', () => {
+    renderV2(buildGroupedTurn(true), collapsedPrefs);
+    fireEvent.click(screen.getByTestId('v2-trace-toggle'));
+
+    // 多段场景：段自身也默认收起，需要先展开段才能看到组
+    const segmentToggles = screen.queryAllByTestId('v2-trace-segment-toggle');
+    segmentToggles.forEach((toggle) => {
+      expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    });
+    if (segmentToggles.length > 0) {
+      fireEvent.click(segmentToggles[0]);
+      expect(segmentToggles[0].getAttribute('aria-expanded')).toBe('true');
+    }
+
+    const group = document.querySelector('[data-tool-group-id]');
+    expect(group).not.toBeNull();
+    const groupToggle = group!.querySelector('button');
+    expect(groupToggle?.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(groupToggle!);
+    expect(groupToggle?.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('运行中收起时头部补当前动作，不再是纯计时', () => {
+    renderV2(
+      [
+        msg({ id: 'u1', role: AssistantRoleEnum.USER, text: '跑一下测试' }),
+        msg({
+          id: 'a1',
+          role: AssistantRoleEnum.ASSISTANT,
+          text: processTag({
+            executeId: 'run-1',
+            type: 'ToolCall',
+            status: 'EXECUTING',
+            name: '运行 npm test',
+          }),
+          processingList: [
+            {
+              executeId: 'run-1',
+              name: '运行 npm test',
+              type: AgentComponentTypeEnum.ToolCall,
+              status: 'EXECUTING',
+              result: { executeId: 'run-1', input: { command: 'npm test' } },
+            },
+          ] as MessageInfo['processingList'],
+          status: MessageStatusEnum.Loading,
+        }),
+      ],
+      collapsedPrefs,
+    );
+    const toggle = screen.getByTestId('v2-trace-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    // 动作词条（mock 环境 dict 返回 key），运行中工具动作为 Running 后缀
+    expect(toggle).toHaveTextContent(/toolAction\w*Running/);
+    // 动作 + 裸时钟并排，而不是「工作中 00:00」
+    expect(toggle).toHaveTextContent(/\d{2}:\d{2}/);
+    expect(toggle).not.toHaveTextContent('traceMetricRunning');
   });
 });

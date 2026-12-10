@@ -1,6 +1,7 @@
 /** R-DISCLOSURE：纯折叠规则与状态转换；普通 live/sub 共用，不依赖 React。 */
 import { resolveNodeMode } from './renderPreferences';
 import type {
+  ConversationDisclosureMode,
   ConversationProcessNode,
   ConversationRenderPreferencesV2,
 } from './types';
@@ -98,7 +99,8 @@ export function reduceTraceDisclosure(
 export const resolveToolGroupExpanded = (
   active: boolean,
   manual?: boolean,
-): boolean => manual ?? active;
+  disclosure: ConversationDisclosureMode = 'standard',
+): boolean => manual ?? (disclosure === 'collapsed' ? false : active);
 
 export const resolveProcessNodeExpanded = (
   node: ConversationProcessNode,
@@ -116,6 +118,7 @@ export function resolveSegmentDisclosure(options: {
   canCollapse: boolean;
   hasPersistentContent: boolean;
   manualExpanded?: boolean;
+  disclosure?: ConversationDisclosureMode;
 }) {
   const {
     running,
@@ -124,10 +127,16 @@ export function resolveSegmentDisclosure(options: {
     canCollapse,
     hasPersistentContent,
     manualExpanded,
+    disclosure = 'standard',
   } = options;
+  const collapsed = disclosure === 'collapsed';
   return {
     mounted: traceExpanded || hasPersistentContent,
-    expanded: !running || !canCollapse || active || Boolean(manualExpanded),
-    showToggle: traceExpanded && running && canCollapse && !active,
+    expanded: collapsed
+      ? !canCollapse || Boolean(manualExpanded)
+      : !running || !canCollapse || active || Boolean(manualExpanded),
+    showToggle: collapsed
+      ? traceExpanded && canCollapse
+      : traceExpanded && running && canCollapse && !active,
   };
 }
