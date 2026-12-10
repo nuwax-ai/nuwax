@@ -7373,6 +7373,7 @@ export const EN_US: SystemLangMap = {
   "PC.Components.OAuthScopeSetting.submitted": "Saved. The scope change was submitted for review",
   "PC.Components.CommercialLicense.authorizationRequired": "Please contact the official team for a trial or commercial license.",
   "PC.Components.CreditInsufficientNotice.banner": "Insufficient credits. Buy more credits to continue.",
+  "PC.Components.CreditInsufficientNotice.close": "Close",
   "PC.Components.CreditInsufficientNotice.upgrade": "Buy credits",
   "PC.Components.CreditInsufficientNotice.modalTitle": "Buy credits",
   "PC.Components.CreditInsufficientNotice.loadFailed": "Couldn't load plans. Please try again later.",
