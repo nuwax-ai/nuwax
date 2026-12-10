@@ -109,7 +109,7 @@ it('历史缺少有效耗时不展示，有最终结果时优先使用最终耗�
       ]}
     />,
   );
-  expect(screen.getByText('00:00')).toBeInTheDocument();
+  expect(view.container.firstChild?.childNodes).toHaveLength(1);
 });
 
 it('从历史快照的毫秒时间戳恢复本轮计时', () => {
@@ -136,7 +136,10 @@ it('思考中追加无状态消息或收到旧耗时时，底部计时继续，�
   const context = message('context-1', AssistantRoleEnum.SYSTEM);
   const view = render(<ConversationStatus messageList={[user, assistant]} />);
 
-  act(() => vi.advanceTimersByTime(2000));
+  expect(view.container.firstChild?.childNodes).toHaveLength(1);
+  act(() => vi.advanceTimersByTime(1000));
+  expect(screen.getByText('00:01')).toBeInTheDocument();
+  act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByText('00:02')).toBeInTheDocument();
 
   view.rerender(
