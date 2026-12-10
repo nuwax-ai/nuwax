@@ -19,7 +19,7 @@ export type SupplierModelNameAutoCompleteProps = {
 
 /**
  * 表单字段存展示用模型名称；选项 value 为 modelId。
- * onSelect 与标识列一致走联动；失焦时对 id / 唯一名称再解析联动，否则仅落盘手写名称。
+ * 输入时同步表单值；选择或失焦命中 id / 唯一名称时联动供应商模型。
  */
 const SupplierModelNameAutoComplete: React.FC<
   SupplierModelNameAutoCompleteProps
@@ -99,7 +99,10 @@ const SupplierModelNameAutoComplete: React.FC<
           return;
         }
         const picked = currentProvider?.models?.find((m) => m.id === s);
-        setDisplay(picked ? (picked.name || '').trim() || picked.id : s);
+        const nextName = picked ? (picked.name || '').trim() || picked.id : s;
+        skipNextBlurRef.current = false;
+        setDisplay(nextName);
+        onChange?.(nextName);
         setSupplierNameOptionsFilter(s);
       }}
       onSelect={(optVal) =>

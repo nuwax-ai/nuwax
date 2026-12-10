@@ -162,7 +162,7 @@ const QrCodeLogin: React.FC<Props> = ({
     setPhase('loading');
     setGeneration((value) => value + 1);
   };
-  // 品牌名固定为「女娲Nuwax」，只翻译前后的提示，保留各语言的语序。
+  // 品牌名固定为「女娲伙伴」，只翻译前后的提示，保留各语言的语序。
   const [hintBeforeApp, hintAfterApp] = dict(
     'PC.Pages.Login.qrHintWithAppName',
   ).split('{0}');
@@ -181,7 +181,7 @@ const QrCodeLogin: React.FC<Props> = ({
           target="_blank"
           rel="noopener noreferrer"
         >
-          {dict('PC.Pages.Login.qrClientName', '女娲Nuwax')}
+          {dict('PC.Pages.Login.qrClientName', '女娲伙伴')}
         </Typography.Link>
         {hintAfterApp}
         <br />
