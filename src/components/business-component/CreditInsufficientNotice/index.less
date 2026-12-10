@@ -36,6 +36,13 @@
   font-size: @fontSize;
 }
 
+.banner-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: @marginXs;
+}
+
 .upgrade-button {
   flex-shrink: 0;
   height: 28px;
@@ -45,4 +52,22 @@
   background: @colorPrimary;
   color: #fff;
   box-shadow: none;
+}
+
+.dismiss-button {
+  flex-shrink: 0;
+  width: 20px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+
+  &:hover {
+    background: transparent;
+    color: inherit;
+    opacity: 1;
+  }
 }

@@ -10,12 +10,14 @@ import React, {
 interface CreditInsufficientSnapshot {
   visible: boolean;
   pageBannerClaimed: boolean;
+  dismissed: boolean;
 }
 
 interface CreditInsufficientScopeApi {
   snapshot: CreditInsufficientSnapshot;
   retainSession: () => () => void;
   retainPageBanner: () => () => void;
+  dismiss: () => void;
 }
 
 const CreditInsufficientContext =
@@ -30,20 +32,26 @@ export const CreditInsufficientProvider: React.FC<{
 }> = ({ children }) => {
   const sessionHits = useRef(0);
   const pageBannerClaims = useRef(0);
+  // 关闭只作用于当前这一轮提示：条件消失（余额恢复/会话卸载）即重置，
+  // 下次再出现积分不足时重新提示，不会因为一次关闭永久失声。
+  const dismissed = useRef(false);
   const [snapshot, setSnapshot] = useState<CreditInsufficientSnapshot>({
     visible: false,
     pageBannerClaimed: false,
+    dismissed: false,
   });
 
   const api = useMemo<CreditInsufficientScopeApi>(() => {
     const publish = () => {
       const next = {
-        visible: sessionHits.current > 0,
+        visible: sessionHits.current > 0 && !dismissed.current,
         pageBannerClaimed: pageBannerClaims.current > 0,
+        dismissed: dismissed.current,
       };
       setSnapshot((prev) =>
         prev.visible === next.visible &&
-        prev.pageBannerClaimed === next.pageBannerClaimed
+        prev.pageBannerClaimed === next.pageBannerClaimed &&
+        prev.dismissed === next.dismissed
           ? prev
           : next,
       );
@@ -52,9 +60,18 @@ export const CreditInsufficientProvider: React.FC<{
       snapshot,
       retainSession: () => {
         sessionHits.current += 1;
+        if (sessionHits.current === 1) {
+          // 新一轮提示开始，清掉上一轮留下的关闭状态
+          dismissed.current = false;
+        }
         publish();
         return () => {
-          sessionHits.current -= 1;
+          if (sessionHits.current > 0) {
+            sessionHits.current -= 1;
+          }
+          if (sessionHits.current === 0) {
+            dismissed.current = false;
+          }
           publish();
         };
       },
@@ -65,6 +82,10 @@ export const CreditInsufficientProvider: React.FC<{
           pageBannerClaims.current -= 1;
           publish();
         };
+      },
+      dismiss: () => {
+        dismissed.current = true;
+        publish();
       },
     };
     // snapshot 只给读取方用，登记方法必须稳定
@@ -96,8 +117,14 @@ export function useCreditInsufficientSnapshot() {
     useContext(CreditInsufficientContext)?.snapshot ?? {
       visible: false,
       pageBannerClaimed: false,
+      dismissed: false,
     }
   );
+}
+
+/** 用户点击关闭图标：当前这一轮提示统一收起（顶部条与输入框上方两条同时关闭） */
+export function useDismissCreditInsufficient() {
+  return useContext(CreditInsufficientContext)?.dismiss;
 }
 
 /** 当前会话消息里出现积分扣减失败时登记；卸载或条件消失时撤销 */

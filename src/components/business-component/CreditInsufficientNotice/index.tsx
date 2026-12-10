@@ -1,11 +1,12 @@
 import { dict } from '@/services/i18nRuntime';
-import { InfoCircleOutlined } from '@ant-design/icons';
+import { CloseOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { Button } from 'antd';
 import classNames from 'classnames';
 import React, { useState } from 'react';
 import {
   useClaimCreditInsufficientPageBanner,
   useCreditInsufficientSnapshot,
+  useDismissCreditInsufficient,
 } from './creditInsufficientStore';
 import styles from './index.less';
 
@@ -27,6 +28,7 @@ const CreditInsufficientBanner: React.FC<CreditInsufficientBannerProps> = ({
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   const [PurchaseModal, setPurchaseModal] =
     useState<PurchaseModalComponent | null>(null);
+  const dismiss = useDismissCreditInsufficient();
 
   const openPurchase = () => {
     setPurchaseOpen(true);
@@ -55,9 +57,24 @@ const CreditInsufficientBanner: React.FC<CreditInsufficientBannerProps> = ({
           <InfoCircleOutlined className={cx(styles['banner-icon'])} />
           {dict('PC.Components.CreditInsufficientNotice.banner')}
         </span>
-        <Button className={cx(styles['upgrade-button'])} onClick={openPurchase}>
-          {dict('PC.Components.CreditInsufficientNotice.upgrade')}
-        </Button>
+        <span className={cx(styles['banner-actions'])}>
+          <Button
+            className={cx(styles['upgrade-button'])}
+            onClick={openPurchase}
+          >
+            {dict('PC.Components.CreditInsufficientNotice.upgrade')}
+          </Button>
+          <Button
+            type="text"
+            size="small"
+            className={cx(styles['dismiss-button'])}
+            aria-label={dict('PC.Components.CreditInsufficientNotice.close')}
+            title={dict('PC.Components.CreditInsufficientNotice.close')}
+            onClick={() => dismiss?.()}
+          >
+            <CloseOutlined />
+          </Button>
+        </span>
       </div>
       {PurchaseModal ? (
         <PurchaseModal
@@ -83,8 +100,8 @@ export const CreditInsufficientPageBanner: React.FC = () => {
 export const CreditInsufficientSessionPageBanner: React.FC<{
   active: boolean;
 }> = ({ active }) => {
-  const { pageBannerClaimed } = useCreditInsufficientSnapshot();
-  if (!active || pageBannerClaimed) {
+  const { pageBannerClaimed, dismissed } = useCreditInsufficientSnapshot();
+  if (!active || dismissed || pageBannerClaimed) {
     return null;
   }
   return <CreditInsufficientBanner placement="page" />;
@@ -94,7 +111,8 @@ export const CreditInsufficientSessionPageBanner: React.FC<{
 export const CreditInsufficientInputBanner: React.FC<{
   active: boolean;
 }> = ({ active }) => {
-  if (!active) {
+  const { dismissed } = useCreditInsufficientSnapshot();
+  if (!active || dismissed) {
     return null;
   }
   return <CreditInsufficientBanner placement="input" />;
