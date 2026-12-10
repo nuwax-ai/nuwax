@@ -126,6 +126,8 @@ const inputOnlyResult = () => ({
 const PREFS: ConversationRenderPreferencesV2 = {
   preset: 'balanced',
   nodeOverrides: {},
+  // 本文件聚焦 OpenUI 常显与挂载稳定性，沿用 standard 的默认展开前提
+  disclosure: 'standard',
 };
 
 const buildTurn = (
