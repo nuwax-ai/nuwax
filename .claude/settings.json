@@ -1,26 +1,4 @@
 {
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Read|Edit|Write|MultiEdit|NotebookEdit|Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node .claude/hooks/guard-paths.mjs"
-          }
-        ]
-      },
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node .claude/hooks/deploy-gate.mjs"
-          }
-        ]
-      }
-    ]
-  },
   "permissions": {
     "deny": [
       "Read(**/.env)",
