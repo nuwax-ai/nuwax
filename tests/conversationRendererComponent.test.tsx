@@ -598,9 +598,11 @@ describe('ConversationRendererV2 · 三层折叠与手动状态保持', () => {
     expect(group?.getAttribute('data-tool-group-active')).toBe('true');
     const toggle = group?.querySelector('button');
     expect(toggle?.getAttribute('aria-expanded')).toBe('true');
-    // 终态动作类按组内节点数计数（2026-09-19 组头计数定调）
-    expect(toggle?.textContent).toContain('toolGroupCountFileRead');
-    expect(toggle?.textContent).toContain('toolGroupCountTerminal');
+    // 活动组（整轮仍 live）保持动词词条：工具执行完到下一条命令到来之间
+    // 组内会短暂全部 finished，此时若回落计数词条，组头会随每条命令在
+    // 「正在运行命令」/「运行了 N 条命令」之间来回跳变（2026-12-10 抖动修复）
+    expect(toggle?.textContent).toContain('toolActionFileReadRunning');
+    expect(toggle?.textContent).toContain('toolActionTerminalRunning');
     expect(
       Array.from(group?.querySelectorAll('[data-node-id]') ?? []).map((item) =>
         item.getAttribute('data-node-id'),
@@ -873,16 +875,17 @@ describe('ConversationRendererV2 · 三层折叠与手动状态保持', () => {
       ),
     ).not.toBeNull();
     rerender(4, true);
-    // 工具已结束但整轮仍在 live，外层不因此收起。
+    // 工具已结束但整轮仍在 live，外层不因此收起；组头继续用动词词条和扫光，
+    // 等下一条命令接入时不至于在「正在运行命令」/「运行了 N 条命令」间跳变。
     expectLiveOuterExpanded();
     expect(
       document.querySelector('[data-tool-group-id] > button'),
-    ).toHaveTextContent('toolGroupCountTerminal:2');
+    ).toHaveTextContent('toolActionTerminalRunning');
     expect(
       document.querySelector(
         '[data-tool-group-id] > button [class*="shimmer"]',
       ),
-    ).toBeNull();
+    ).not.toBeNull();
     expect(
       document.querySelector('[data-tool-group-id] > button'),
     ).toHaveAttribute('aria-expanded', 'true');
@@ -894,6 +897,38 @@ describe('ConversationRendererV2 · 三层折叠与手动状态保持', () => {
     expect(
       document.querySelector('[data-tool-group-id] > button'),
     ).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('活动组整轮 live 保持动词词条，收尾后才落成计数并停扫光', () => {
+    const view = renderV2(buildGroupedTurn(false));
+    const groupToggle = () =>
+      document.querySelector('[data-tool-group-id] > button');
+    // live：组内工具已全部 finished，但只要整轮还在跑就保持动词词条，
+    // 避免下一条命令到来时组头文案/灰阶/扫光来回跳变（视觉抖动）。
+    expect(groupToggle()).toHaveTextContent('toolActionTerminalRunning');
+    expect(
+      document.querySelector(
+        '[data-tool-group-id] > button [class*="shimmer"]',
+      ),
+    ).not.toBeNull();
+
+    view.rerender(
+      <ConversationRendererV2
+        messageList={buildGroupedTurn(false, MessageStatusEnum.Complete)}
+        conversationId={1}
+        roleInfo={ROLE_INFO}
+        messageBottomMode="chat"
+        preferences={PREFS('balanced')}
+      />,
+    );
+    // 整轮收尾：终态计数定调（2026-09-19）不变，扫光同时停止。
+    expect(groupToggle()).toHaveTextContent('toolGroupCountFileRead:1');
+    expect(groupToggle()).toHaveTextContent('toolGroupCountTerminal:1');
+    expect(
+      document.querySelector(
+        '[data-tool-group-id] > button [class*="shimmer"]',
+      ),
+    ).toBeNull();
   });
 
   it.each([
