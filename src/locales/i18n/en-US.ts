@@ -7022,7 +7022,6 @@ export const EN_US: SystemLangMap = {
   'PC.Pages.SpaceConnector.statUpdate': 'Update {0}',
   'PC.Pages.SpaceConnector.statUnchanged': 'Unchanged {0}',
   'PC.Pages.SpaceConnector.statSkip': 'Skip {0}',
-  'PC.Pages.SpaceConnector.drawerConnectTitle': 'Connection Settings',
   'PC.Pages.SpaceConnector.formConnectionNameLabel': 'Connection Name (optional)',
   'PC.Pages.SpaceConnector.placeholderDefaultConnectorName':
     'Defaults to the connector name',

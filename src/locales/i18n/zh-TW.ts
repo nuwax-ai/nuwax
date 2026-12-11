@@ -6828,7 +6828,6 @@ export const ZH_TW: SystemLangMap = {
   'PC.Pages.SpaceConnector.statUpdate': '更新{0}',
   'PC.Pages.SpaceConnector.statUnchanged': '不變{0}',
   'PC.Pages.SpaceConnector.statSkip': '跳過{0}',
-  'PC.Pages.SpaceConnector.drawerConnectTitle': '連線設定',
   'PC.Pages.SpaceConnector.formConnectionNameLabel': '連線名稱（可選）',
   'PC.Pages.SpaceConnector.placeholderDefaultConnectorName': '預設使用連接器名稱',
   'PC.Pages.SpaceConnector.fieldFallbackLabel': '欄位{0}',

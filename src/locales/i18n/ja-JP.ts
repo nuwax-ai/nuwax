@@ -6865,7 +6865,6 @@ export const JA_JP: SystemLangMap = {
   'PC.Pages.SpaceConnector.statUpdate': '更新{0}',
   'PC.Pages.SpaceConnector.statUnchanged': '変更なし{0}',
   'PC.Pages.SpaceConnector.statSkip': 'スキップ{0}',
-  'PC.Pages.SpaceConnector.drawerConnectTitle': '接続設定',
   'PC.Pages.SpaceConnector.formConnectionNameLabel': '接続名（任意）',
   'PC.Pages.SpaceConnector.placeholderDefaultConnectorName':
     'デフォルトでコネクタ名を使用',
