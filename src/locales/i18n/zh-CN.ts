@@ -5036,6 +5036,7 @@ export const ZH_CN: SystemLangMap = {
   "PC.Pages.SystemConfigCategoryManage.deleteFailed": "删除分类失败:",
   "PC.Pages.SystemConfigCategoryManage.deletedSuccessfully": "分类已删除",
   "PC.Pages.SystemConfigCategoryManage.editSuccessWithType": "{0}分类修改成功",
+  "PC.Pages.SystemConfigCategoryManage.guideAssistantScene": "助理场景",
   "PC.Pages.SystemConfigCategoryManage.itemCount": "{0} 项",
   "PC.Pages.SystemConfigCategoryManage.pageTitle": "分类管理",
   "PC.Pages.SystemConfigCategoryManage.saveFailed": "保存分类失败:",

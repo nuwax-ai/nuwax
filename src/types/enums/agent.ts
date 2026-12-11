@@ -12,6 +12,8 @@ export enum CategoryTypeEnum {
   Connector = 'Connector',
   // 技能
   Skill = 'Skill',
+  // 助理场景（引导配置的分类池）
+  GuideAssistantScene = 'GuideAssistantScene',
 }
 
 // 组件类型,可用值:Plugin,Workflow,Trigger,Knowledge,Variable,Database,Model,Agent,Table,Mcp,Page,Event,Skill,SubAgent,Hook
