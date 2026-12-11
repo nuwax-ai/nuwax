@@ -23,7 +23,7 @@ const cx = classNames.bind(styles);
  * 标准底部「取消 / 加密保存并连接」按钮（主按钮 loading 防重复提交）+
  * body 内 plain vertical 表单；表单结构与提交链路与空间侧/管理侧的
  * ConnectorConnectDrawer 凭据抽屉同口径（原抽屉保持不变，本页改用弹窗交互）：
- *   1. 连接器名称静态展示（不做选择功能）
+ *   1. 弹窗标题展示连接器名称（正文不再重复展示）
  *   2. 连接名称（可选，缺省使用连接器名称）
  *   3. 凭证字段：按详情接口 authConfig.fields 动态渲染——
  *      label 取字段 label（凭证字段 · XXX），placeholder 取字段
@@ -38,7 +38,7 @@ const cx = classNames.bind(styles);
 export interface ConnectorConnectModalProps {
   /** 是否打开 */
   open: boolean;
-  /** 当前连接器（名称静态展示在表单顶部） */
+  /** 当前连接器（名称作为弹窗标题） */
   record: ConnectorProviderInfo | null;
   /** 凭证字段定义（详情接口 authConfig.fields，驱动表单动态渲染） */
   fields: ConnectorAuthConfigField[];
@@ -120,7 +120,7 @@ const ConnectorConnectModal: React.FC<ConnectorConnectModalProps> = ({
 
   return (
     <Modal
-      title="连接设置"
+      title={displayName}
       open={open}
       onCancel={onClose}
       footer={[
@@ -139,8 +139,6 @@ const ConnectorConnectModal: React.FC<ConnectorConnectModalProps> = ({
       destroyOnHidden
     >
       <Form form={form} layout="vertical">
-        {/* 连接器名称：静态展示当前连接器（设计稿是选择框，按需求不做选择） */}
-        <Form.Item label="连接器">{displayName}</Form.Item>
         {/* 连接名称：可选，缺省使用连接器名称 */}
         <Form.Item name="connectionName" label="连接名称（可选）">
           <Input placeholder="默认使用连接器名称" allowClear maxLength={100} />
