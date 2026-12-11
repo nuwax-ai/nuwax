@@ -1,0 +1,463 @@
+import { DragHandle, Row } from '@/components/base/DraggableTableRow';
+import { XProTable } from '@/components/ProComponents';
+import WorkspaceLayout from '@/components/WorkspaceLayout';
+import { SUCCESS_CODE } from '@/constants/codes.constants';
+import {
+  apiGuideConfigCategoryList,
+  apiGuideConfigCount,
+  apiGuideConfigCreate,
+  apiGuideConfigDelete,
+  apiGuideConfigPage,
+  apiGuideConfigUpdate,
+  apiGuideConfigUpdateStatus,
+} from '@/services/guideConfig';
+import { dict } from '@/services/i18nRuntime';
+import {
+  GuideBizTypeEnum,
+  GuideConfigStatusEnum,
+  type GuideConfigCategory,
+  type GuideConfigCount,
+  type GuideConfigFormValues,
+  type GuideConfigItem,
+} from '@/types/interfaces/guideConfig';
+import {
+  DeleteOutlined,
+  EditOutlined,
+  InfoCircleOutlined,
+  PlusOutlined,
+} from '@ant-design/icons';
+import type { ActionType, ProColumns } from '@ant-design/pro-components';
+import type { DragEndEvent } from '@dnd-kit/core';
+import { closestCenter, DndContext } from '@dnd-kit/core';
+import { restrictToVerticalAxis } from '@dnd-kit/modifiers';
+import {
+  arrayMove,
+  SortableContext,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import {
+  Button,
+  Empty,
+  message,
+  Popconfirm,
+  Space,
+  Switch,
+  Tabs,
+  Tooltip,
+} from 'antd';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import ExampleFormModal from './ExampleFormModal';
+import styles from './index.less';
+
+/**
+ * 引导配置（系统管理 › 系统配置）
+ *
+ * 维护 App 端各业务类型的「示例」池；App 端按批展示、点「换一换」取下一批。
+ * 当前只落地「助理场景」，轻应用 / 任务 / 灵感先占位。
+ * 排序复用列表拖拽（DragHandle + Row），保存走更新接口的 sort 字段。
+ */
+
+/** Tab 顺序：助理场景（当前落地）在前，其余业务类型占位 */
+const TAB_LIST: { value: GuideBizTypeEnum; labelKey: string }[] = [
+  {
+    value: GuideBizTypeEnum.AssistantScene,
+    labelKey: 'PC.Pages.SystemConfigGuideConfig.tabAssistantScene',
+  },
+  {
+    value: GuideBizTypeEnum.LightApp,
+    labelKey: 'PC.Pages.SystemConfigGuideConfig.tabLightApp',
+  },
+  {
+    value: GuideBizTypeEnum.Task,
+    labelKey: 'PC.Pages.SystemConfigGuideConfig.tabTask',
+  },
+  {
+    value: GuideBizTypeEnum.Inspiration,
+    labelKey: 'PC.Pages.SystemConfigGuideConfig.tabInspiration',
+  },
+];
+
+const IMPLEMENTED_BIZ_TYPE = GuideBizTypeEnum.AssistantScene;
+
+const GuideConfig: React.FC = () => {
+  const [activeBizType, setActiveBizType] =
+    useState<GuideBizTypeEnum>(IMPLEMENTED_BIZ_TYPE);
+  const [records, setRecords] = useState<GuideConfigItem[]>([]);
+  const [categories, setCategories] = useState<GuideConfigCategory[]>([]);
+  const [countMap, setCountMap] = useState<Record<string, number>>({});
+  const [formOpen, setFormOpen] = useState<boolean>(false);
+  const [editing, setEditing] = useState<GuideConfigItem | null>(null);
+  const [statusLoadingId, setStatusLoadingId] = useState<number | null>(null);
+  const actionRef = useRef<ActionType>();
+
+  const isImplemented = activeBizType === IMPLEMENTED_BIZ_TYPE;
+
+  /** 各业务类型的条数（Tab 角标） */
+  const loadCounts = useCallback(async () => {
+    try {
+      const res = await apiGuideConfigCount();
+      if (res.code !== SUCCESS_CODE) return;
+      const nextCountMap: Record<string, number> = {};
+      (res.data || []).forEach((item: GuideConfigCount) => {
+        nextCountMap[item.bizType] = item.total;
+      });
+      setCountMap(nextCountMap);
+    } catch (error) {
+      console.error('[GuideConfig] query count failed', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadCounts();
+  }, [loadCounts]);
+
+  /** 当前业务类型的分类（目前只有助理场景会用到） */
+  useEffect(() => {
+    if (activeBizType !== IMPLEMENTED_BIZ_TYPE) return;
+    let cancelled = false;
+    apiGuideConfigCategoryList(activeBizType)
+      .then((res) => {
+        if (cancelled || res.code !== SUCCESS_CODE) return;
+        setCategories(res.data || []);
+      })
+      .catch((error) => {
+        console.error('[GuideConfig] query category list failed', error);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeBizType]);
+
+  const tabItems = useMemo(
+    () =>
+      TAB_LIST.map((tab) => ({
+        key: tab.value,
+        label: (
+          <span className={styles['tab-label']}>
+            {dict(tab.labelKey)}
+            <span className={styles['tab-count']}>
+              {countMap[tab.value] ?? 0}
+            </span>
+          </span>
+        ),
+      })),
+    [countMap],
+  );
+
+  /** 分页查询 */
+  const tableRequest = useCallback(
+    async (params: { current?: number; pageSize?: number }) => {
+      try {
+        const res = await apiGuideConfigPage({
+          current: params.current ?? 1,
+          pageSize: params.pageSize ?? 15,
+          queryFilter: {
+            bizType: activeBizType,
+          },
+        });
+        if (res.code !== SUCCESS_CODE) {
+          return { data: [], total: 0, success: false };
+        }
+        return {
+          data: res.data?.records ?? [],
+          total: res.data?.total ?? 0,
+          success: true,
+        };
+      } catch (error) {
+        console.error('[GuideConfig] query page failed', error);
+        return { data: [], total: 0, success: false };
+      }
+    },
+    [activeBizType],
+  );
+
+  /**
+   * 拖拽排序
+   *
+   * TODO(引导配置): 排序由后端接口负责，等批量排序接口就绪后在这里调用，
+   * 前端不自行计算/写回 sort。接口未就绪前只做本地重排展示。
+   */
+  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const oldIndex = records.findIndex(
+      (item) => String(item.id) === String(active.id),
+    );
+    const newIndex = records.findIndex(
+      (item) => String(item.id) === String(over.id),
+    );
+    if (oldIndex < 0 || newIndex < 0) return;
+
+    setRecords(arrayMove(records, oldIndex, newIndex));
+  };
+
+  const handleToggle = async (record: GuideConfigItem, checked: boolean) => {
+    setStatusLoadingId(record.id);
+    try {
+      const res = await apiGuideConfigUpdateStatus({
+        id: record.id,
+        status: checked
+          ? GuideConfigStatusEnum.Enabled
+          : GuideConfigStatusEnum.Disabled,
+      });
+      if (res.code !== SUCCESS_CODE) return;
+      message.success(
+        dict(
+          checked
+            ? 'PC.Common.Global.enableSuccess'
+            : 'PC.Common.Global.disableSuccess',
+        ),
+      );
+      actionRef.current?.reload();
+    } catch {
+      // 请求层已提示失败；开关仍按后端状态展示，供用户重试
+    } finally {
+      setStatusLoadingId(null);
+    }
+  };
+
+  const handleDelete = async (record: GuideConfigItem) => {
+    try {
+      const res = await apiGuideConfigDelete(record.id);
+      if (res.code !== SUCCESS_CODE) return;
+      message.success(dict('PC.Common.Global.deleteSuccess'));
+      actionRef.current?.reload();
+      loadCounts();
+    } catch {
+      // 请求层已提示失败
+    }
+  };
+
+  const handleFormFinish = async (
+    values: GuideConfigFormValues,
+  ): Promise<boolean> => {
+    try {
+      const res = editing
+        ? await apiGuideConfigUpdate({
+            id: editing.id,
+            name: values.name,
+            prompt: values.prompt,
+            categoryId: values.categoryId ?? 0,
+            status: values.status,
+          })
+        : await apiGuideConfigCreate({
+            bizType: activeBizType,
+            name: values.name,
+            prompt: values.prompt,
+            categoryId: values.categoryId ?? 0,
+            status: values.status,
+          });
+      if (res.code !== SUCCESS_CODE) return false;
+      message.success(
+        dict(
+          editing
+            ? 'PC.Common.Global.saveSuccess'
+            : 'PC.Common.Global.createSuccess',
+        ),
+      );
+      setFormOpen(false);
+      setEditing(null);
+      actionRef.current?.reload();
+      loadCounts();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const openAdd = () => {
+    setEditing(null);
+    setFormOpen(true);
+  };
+
+  const openEdit = (record: GuideConfigItem) => {
+    setEditing(record);
+    setFormOpen(true);
+  };
+
+  const columns: ProColumns<GuideConfigItem>[] = [
+    {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnSort'),
+      key: 'dragHandle',
+      width: 72,
+      align: 'center',
+      search: false,
+      fixed: 'left',
+      render: () => <DragHandle />,
+    },
+    {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnPrompt'),
+      dataIndex: 'prompt',
+      ellipsis: true,
+      search: false,
+      render: (_, record) => (
+        <span className={styles.prompt}>{record.prompt}</span>
+      ),
+    },
+    {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnCategory'),
+      dataIndex: 'categoryName',
+      search: false,
+      render: (_, record) =>
+        record.categoryName ? (
+          <span className={styles['category-tag']}>{record.categoryName}</span>
+        ) : (
+          <span className={styles['category-empty']}>--</span>
+        ),
+    },
+    {
+      title: (
+        <span className={styles['status-title']}>
+          {dict('PC.Pages.SystemConfigGuideConfig.columnStatus')}
+          <Tooltip title={dict('PC.Pages.SystemConfigGuideConfig.statusTip')}>
+            <InfoCircleOutlined />
+          </Tooltip>
+        </span>
+      ),
+      dataIndex: 'status',
+      align: 'center',
+      render: (_, record) => (
+        <Switch
+          checked={record.status === 1}
+          checkedChildren={dict('PC.Common.Global.enable')}
+          unCheckedChildren={dict('PC.Common.Global.disable')}
+          loading={statusLoadingId === record.id}
+          onChange={(checked) => handleToggle(record, checked)}
+        />
+      ),
+    },
+    {
+      title: dict('PC.Common.Global.action'),
+      key: 'action',
+      width: 120,
+      align: 'center',
+      fixed: 'right',
+      render: (_, record) => (
+        <Space size={4}>
+          <Tooltip title={dict('PC.Common.Global.edit')}>
+            <Button
+              type="text"
+              size="small"
+              icon={<EditOutlined />}
+              onClick={() => openEdit(record)}
+            />
+          </Tooltip>
+          <Tooltip title={dict('PC.Common.Global.delete')}>
+            <Popconfirm
+              title={dict('PC.Pages.SystemConfigGuideConfig.deleteTitle')}
+              description={dict(
+                'PC.Pages.SystemConfigGuideConfig.deleteConfirm',
+              )}
+              okText={dict('PC.Common.Global.ok')}
+              cancelText={dict('PC.Common.Global.cancel')}
+              onConfirm={() => handleDelete(record)}
+            >
+              <Button
+                type="text"
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+              />
+            </Popconfirm>
+          </Tooltip>
+        </Space>
+      ),
+    },
+  ];
+
+  return (
+    <WorkspaceLayout title={dict('PC.Routes.guideConfig')} hideScroll>
+      <div className={styles['guide-config-container']}>
+        <Tabs
+          className={styles.tabs}
+          activeKey={activeBizType}
+          items={tabItems}
+          onChange={(key) => setActiveBizType(key as GuideBizTypeEnum)}
+          tabBarExtraContent={
+            isImplemented ? (
+              <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
+                {dict('PC.Pages.SystemConfigGuideConfig.addConfig')}
+              </Button>
+            ) : undefined
+          }
+        />
+
+        {isImplemented ? (
+          <>
+            <div className={styles['table-card']}>
+              <DndContext
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+                modifiers={[restrictToVerticalAxis]}
+              >
+                <SortableContext
+                  items={records.map((item) => String(item.id))}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <XProTable<GuideConfigItem>
+                    key={activeBizType}
+                    actionRef={actionRef}
+                    rowKey="id"
+                    columns={columns}
+                    request={tableRequest}
+                    dataSource={records}
+                    pagination={{ defaultPageSize: 15 }}
+                    scroll={{ x: 860 }}
+                    search={false}
+                    showQueryButtons={false}
+                    hideToolbar
+                    options={false}
+                    components={{
+                      body: {
+                        row: Row,
+                      },
+                    }}
+                    postData={(data: GuideConfigItem[]) => {
+                      setRecords(data || []);
+                      return data;
+                    }}
+                    locale={{
+                      emptyText: (
+                        <Empty
+                          description={dict(
+                            'PC.Pages.SystemConfigGuideConfig.empty',
+                          )}
+                          image={Empty.PRESENTED_IMAGE_SIMPLE}
+                        />
+                      ),
+                    }}
+                  />
+                </SortableContext>
+              </DndContext>
+            </div>
+          </>
+        ) : (
+          <div className={styles.placeholder}>
+            <Empty
+              description={dict('PC.Pages.SystemConfigGuideConfig.comingSoon')}
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+            />
+          </div>
+        )}
+      </div>
+
+      <ExampleFormModal
+        open={formOpen}
+        record={editing}
+        categories={categories}
+        onCancel={() => {
+          setFormOpen(false);
+          setEditing(null);
+        }}
+        onFinish={handleFormFinish}
+      />
+    </WorkspaceLayout>
+  );
+};
+
+export default GuideConfig;
