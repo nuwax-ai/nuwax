@@ -4719,6 +4719,7 @@ export const JA_JP: SystemLangMap = {
   "PC.Pages.SystemConfigCategoryManage.deletedSuccessfully": "カテゴリが正常に削除されました",
   "PC.Pages.SystemConfigCategoryManage.deleteFailed": "カテゴリを削除できませんでした:",
   "PC.Pages.SystemConfigCategoryManage.editSuccessWithType": "{0} カテゴリが正常に更新されました",
+  "PC.Pages.SystemConfigCategoryManage.guideAssistantScene": "アシスタントシーン",
   "PC.Pages.SystemConfigCategoryManage.itemCount": "{0} アイテム",
   "PC.Pages.SystemConfigCategoryManage.pageTitle": "カテゴリ管理",
   "PC.Pages.SystemConfigCategoryManage.saveFailed": "カテゴリを保存できませんでした:",

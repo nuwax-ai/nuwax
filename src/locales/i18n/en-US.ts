@@ -5038,6 +5038,7 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.SystemConfigCategoryManage.deleteFailed": "Failed to delete category:",
   "PC.Pages.SystemConfigCategoryManage.deletedSuccessfully": "Category deleted successfully",
   "PC.Pages.SystemConfigCategoryManage.editSuccessWithType": "{0} category updated successfully",
+  "PC.Pages.SystemConfigCategoryManage.guideAssistantScene": "Assistant Scene",
   "PC.Pages.SystemConfigCategoryManage.itemCount": "{0} items",
   "PC.Pages.SystemConfigCategoryManage.pageTitle": "Category Mgmt",
   "PC.Pages.SystemConfigCategoryManage.saveFailed": "Failed to save category:",

@@ -79,6 +79,10 @@ const CategoryManage: React.FC = () => {
       label: t('PC.Pages.SystemConfigCategoryManage.skill'),
       value: CategoryTypeEnum.Skill,
     },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideAssistantScene'),
+      value: CategoryTypeEnum.GuideAssistantScene,
+    },
   ];
 
   // 获取当前分类标签

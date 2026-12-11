@@ -4735,6 +4735,7 @@ export const ZH_TW: SystemLangMap = {
   "PC.Pages.SystemConfigCategoryManage.deletedSuccessfully": "分類已刪除",
   "PC.Pages.SystemConfigCategoryManage.deleteFailed": "刪除分類失敗:",
   "PC.Pages.SystemConfigCategoryManage.editSuccessWithType": "{0}分類修改成功",
+  "PC.Pages.SystemConfigCategoryManage.guideAssistantScene": "助理場景",
   "PC.Pages.SystemConfigCategoryManage.itemCount": "{0} 項",
   "PC.Pages.SystemConfigCategoryManage.pageTitle": "分類管理",
   "PC.Pages.SystemConfigCategoryManage.saveFailed": "儲存分類失敗:",
