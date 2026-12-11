@@ -5168,6 +5168,8 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.SystemConfigGuideConfig.promptLabel": "Prompt",
   "PC.Pages.SystemConfigGuideConfig.promptPlaceholder": "Enter a prompt, e.g. Make this paragraph more concise",
   "PC.Pages.SystemConfigGuideConfig.promptRequired": "Enter a prompt",
+  "PC.Pages.SystemConfigGuideConfig.sortUpdated": "Sort order updated",
+  "PC.Pages.SystemConfigGuideConfig.sortUpdateFailed": "Failed to update sort order",
   "PC.Pages.SystemConfigGuideConfig.statusLabel": "Status",
   "PC.Pages.SystemConfigGuideConfig.statusTip": "Enabled configs are displayed in the App",
   "PC.Pages.SystemConfigGuideConfig.tabAssistantScene": "Assistant scenarios",

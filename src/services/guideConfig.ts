@@ -5,6 +5,7 @@ import type {
   GuideConfigCreateParams,
   GuideConfigItem,
   GuideConfigQueryFilter,
+  GuideConfigSortUpdateParams,
   GuideConfigUpdateParams,
 } from '@/types/interfaces/guideConfig';
 import type { Page, RequestResponse } from '@/types/interfaces/request';
@@ -37,6 +38,16 @@ export async function apiGuideConfigUpdate(
   data: GuideConfigUpdateParams,
 ): Promise<RequestResponse<GuideConfigItem>> {
   return request('/api/system/guide/config/update', {
+    method: 'POST',
+    data,
+  });
+}
+
+/** 批量调整引导配置顺序 */
+export async function apiGuideConfigUpdateSort(
+  data: GuideConfigSortUpdateParams,
+): Promise<RequestResponse<null>> {
+  return request('/api/system/guide/config/update-sort', {
     method: 'POST',
     data,
   });

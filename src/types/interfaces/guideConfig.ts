@@ -80,6 +80,18 @@ export interface GuideConfigUpdateParams {
   sort?: number;
 }
 
+/** 批量调整顺序的单项 */
+export interface GuideConfigSortItem {
+  id: number;
+  /** 排序值，越小越靠前；不传则不修改 */
+  sort?: number;
+}
+
+/** 批量调整顺序请求 */
+export interface GuideConfigSortUpdateParams {
+  items: GuideConfigSortItem[];
+}
+
 /** 引导配置分类 */
 export interface GuideConfigCategory {
   id: number;
