@@ -16,7 +16,7 @@ import styles from './index.less';
  * （认证方式 custom / api_key / bearer，由工作空间连接器页打开）
  *
  * 表单结构（与设计稿一致）：
- *   1. 顶部「连接器」名称静态展示（不做选择功能）
+ *   1. 抽屉标题展示连接器名称（正文不再重复展示）
  *   2. 连接名称（可选，缺省使用连接器名称）
  *   3. 凭证字段：按详情接口 authConfig.fields 动态渲染——
  *      label 取字段 label（凭证字段 · XXX），placeholder 取字段
@@ -32,7 +32,7 @@ import styles from './index.less';
 export interface ConnectorConnectDrawerProps {
   /** 是否打开 */
   open: boolean;
-  /** 当前连接器行（名称静态展示在抽屉顶部） */
+  /** 当前连接器行（名称作为抽屉标题） */
   record: ConnectorProviderInfo | null;
   /** 凭证字段定义（详情接口 authConfig.fields，驱动表单动态渲染） */
   fields: ConnectorAuthConfigField[];
@@ -135,7 +135,7 @@ const ConnectorConnectDrawer: React.FC<ConnectorConnectDrawerProps> = ({
   return (
     <Drawer
       className={styles.drawer}
-      title={dict('PC.Pages.SpaceConnector.drawerConnectTitle')}
+      title={displayName}
       placement="right"
       open={open}
       onClose={onClose}
@@ -146,14 +146,6 @@ const ConnectorConnectDrawer: React.FC<ConnectorConnectDrawerProps> = ({
       zIndex={zIndex}
     >
       <div className={styles.content}>
-        {/* 连接器名称：静态展示当前连接器（设计稿是选择框，按需求不做选择） */}
-        <div className={styles.connectorSection}>
-          <span className={styles.connectorLabel}>
-            {dict('PC.Pages.SpaceConnector.labelConnector')}
-          </span>
-          <div className={styles.connectorNameBox}>{displayName}</div>
-        </div>
-
         <Form form={form} layout="vertical" className={styles.form}>
           {/* 连接名称：可选，缺省使用连接器名称 */}
           <Form.Item
