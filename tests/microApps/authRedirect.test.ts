@@ -20,7 +20,10 @@ vi.mock('@/services/userService', () => ({
   clearLoginStatusCache: mocks.clearLogin,
 }));
 vi.mock('@/utils/hostBridge', () => ({
-  hostBridge: { auth: { clear: mocks.clearHost } },
+  hostBridge: {
+    auth: { clear: mocks.clearHost },
+    host: { getProduct: () => null },
+  },
 }));
 
 beforeEach(() => {

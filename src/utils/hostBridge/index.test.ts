@@ -1,4 +1,5 @@
 import { resetDesktopShellPreviewRuntimeForTest } from '@/utils/desktopShellPreview';
+import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   auth,
@@ -520,6 +521,19 @@ describe('hostBridge（统一对外接入层）', () => {
       await expect(auth.beginLogin()).resolves.toBe(true);
       expect(syncSession).toHaveBeenCalledWith();
       expect(beginLogin).toHaveBeenCalledWith();
+    });
+    it('开始登录时通知失效中的旧会话复核', async () => {
+      const onStarting = vi.fn();
+      eventBus.on(EVENT_NAMES.AUTH_SESSION_STARTING, onStarting);
+      try {
+        (window as any).NuwaClawBridge = {
+          auth: { beginLogin: async () => true },
+        };
+        await expect(auth.beginLogin()).resolves.toBe(true);
+        expect(onStarting).toHaveBeenCalledOnce();
+      } finally {
+        eventBus.off(EVENT_NAMES.AUTH_SESSION_STARTING, onStarting);
+      }
     });
     it('returns false for a browser or an old host bridge', async () => {
       delete (window as any).NuwaClawBridge;
