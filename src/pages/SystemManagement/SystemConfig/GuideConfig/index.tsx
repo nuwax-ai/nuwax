@@ -9,6 +9,7 @@ import {
   apiGuideConfigDelete,
   apiGuideConfigPage,
   apiGuideConfigUpdate,
+  apiGuideConfigUpdateSort,
   apiGuideConfigUpdateStatus,
 } from '@/services/guideConfig';
 import { dict } from '@/services/i18nRuntime';
@@ -178,12 +179,12 @@ const GuideConfig: React.FC = () => {
   );
 
   /**
-   * 拖拽排序
+   * 拖拽排序：本地先重排，再调用批量排序接口落库。
    *
-   * TODO(引导配置): 排序由后端接口负责，等批量排序接口就绪后在这里调用，
-   * 前端不自行计算/写回 sort。接口未就绪前只做本地重排展示。
+   * sort 值沿用当前页已有的一组值按新顺序重新分配，避免与其他页数据冲突；
+   * 失败时回滚展示并重新拉取列表。
    */
-  const handleDragEnd = ({ active, over }: DragEndEvent) => {
+  const handleDragEnd = async ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
     const oldIndex = records.findIndex(
       (item) => String(item.id) === String(active.id),
@@ -193,7 +194,31 @@ const GuideConfig: React.FC = () => {
     );
     if (oldIndex < 0 || newIndex < 0) return;
 
-    setRecords(arrayMove(records, oldIndex, newIndex));
+    const sortPool = records
+      .map((item) => item.sort)
+      .filter((sort): sort is number => typeof sort === 'number')
+      .sort((a, b) => a - b);
+    const nextRecords = arrayMove(records, oldIndex, newIndex).map(
+      (item, index) => ({
+        ...item,
+        sort: sortPool[index] ?? item.sort,
+      }),
+    );
+
+    setRecords(nextRecords);
+    try {
+      const res = await apiGuideConfigUpdateSort({
+        items: nextRecords.map((item) => ({ id: item.id, sort: item.sort })),
+      });
+      if (res.code !== SUCCESS_CODE) {
+        throw new Error('update sort failed');
+      }
+      message.success(dict('PC.Pages.SystemConfigGuideConfig.sortUpdated'));
+    } catch (error) {
+      console.error('[GuideConfig] update sort failed', error);
+      message.error(dict('PC.Pages.SystemConfigGuideConfig.sortUpdateFailed'));
+      actionRef.current?.reload();
+    }
   };
 
   const handleToggle = async (record: GuideConfigItem, checked: boolean) => {

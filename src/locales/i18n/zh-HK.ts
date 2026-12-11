@@ -4839,6 +4839,8 @@ export const ZH_HK: SystemLangMap = {
   "PC.Pages.SystemConfigGuideConfig.promptLabel": "提示詞",
   "PC.Pages.SystemConfigGuideConfig.promptPlaceholder": "請輸入提示詞，如：幫我把這段話改得更簡潔",
   "PC.Pages.SystemConfigGuideConfig.promptRequired": "請輸入提示詞",
+  "PC.Pages.SystemConfigGuideConfig.sortUpdated": "排序已更新",
+  "PC.Pages.SystemConfigGuideConfig.sortUpdateFailed": "排序更新失敗",
   "PC.Pages.SystemConfigGuideConfig.statusLabel": "狀態",
   "PC.Pages.SystemConfigGuideConfig.statusTip": "啟用後該配置將在 App 端展示",
   "PC.Pages.SystemConfigGuideConfig.tabAssistantScene": "助理場景",
