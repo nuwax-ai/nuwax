@@ -2,7 +2,6 @@
  * 引导配置（系统管理 › 系统配置）
  *
  * App 端各业务类型各自维护一个互不影响的「示例」池，按批展示、点「换一换」取下一批。
- * 当前页面只落地「助理场景」，其余 Tab 先占位。
  */
 export enum GuideConfigStatusEnum {
   // 禁用
@@ -20,6 +19,8 @@ export enum GuideBizTypeEnum {
   Inspiration = 'Inspiration',
   // 助理场景
   AssistantScene = 'AssistantScene',
+  // Bot 场景
+  BotScene = 'BotScene',
 }
 
 /** 引导配置条目 */
@@ -58,7 +59,8 @@ export interface GuideConfigQueryFilter {
 /** 创建引导配置参数 */
 export interface GuideConfigCreateParams {
   bizType: GuideBizTypeEnum;
-  name: string;
+  /** 名称：任务 / 轻应用必填；灵感 / 助理场景不传（后端将改为非必传） */
+  name?: string;
   prompt: string;
   description?: string;
   categoryId?: number;
@@ -110,8 +112,13 @@ export interface GuideConfigCount {
 
 /** 新增 / 编辑表单值 */
 export interface GuideConfigFormValues {
-  name: string;
+  /** 名称：仅任务 / 轻应用填写 */
+  name?: string;
   prompt: string;
+  /** 一句话描述（轻应用） */
+  description?: string;
+  /** 图标地址（轻应用，选填） */
+  icon?: string;
   categoryId?: number;
   status: GuideConfigStatusEnum;
 }

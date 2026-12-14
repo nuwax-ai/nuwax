@@ -4724,6 +4724,7 @@ export const ZH_TW: SystemLangMap = {
   "PC.Pages.SystemConfig.saveSuccess": "儲存成功",
   "PC.Pages.SystemConfigBaseFormItem.enterDomain": "請輸入域名",
   "PC.Pages.SystemConfigCategoryManage.add": "新增",
+  "PC.Pages.SystemConfigCategoryManage.guideBotScene": "Bot場景",
   "PC.Pages.SystemConfigCategoryManage.addSuccessWithType": "{0}分類新增成功",
   "PC.Pages.SystemConfigCategoryManage.agent": "智慧體",
   "PC.Pages.SystemConfigCategoryManage.categoryType": "{0}分類",

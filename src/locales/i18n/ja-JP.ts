@@ -4708,6 +4708,7 @@ export const JA_JP: SystemLangMap = {
   "PC.Pages.SystemConfig.saveSuccess": "正常に保存されました",
   "PC.Pages.SystemConfigBaseFormItem.enterDomain": "ドメインを入力してください",
   "PC.Pages.SystemConfigCategoryManage.add": "追加",
+  "PC.Pages.SystemConfigCategoryManage.guideBotScene": "Botシーン",
   "PC.Pages.SystemConfigCategoryManage.addSuccessWithType": "{0} カテゴリが正常に追加されました",
   "PC.Pages.SystemConfigCategoryManage.agent": "エージェント",
   "PC.Pages.SystemConfigCategoryManage.categoryType": "{0} カテゴリ",
