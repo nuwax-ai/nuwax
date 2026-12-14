@@ -53,18 +53,22 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import ExampleFormModal from './ExampleFormModal';
+import GuideAppIcon from './GuideAppIcon';
+import GuideConfigFormModal from './GuideConfigFormModal';
 import styles from './index.less';
 
 /**
  * 引导配置（系统管理 › 系统配置）
  *
  * 维护 App 端各业务类型的「示例」池；App 端按批展示、点「换一换」取下一批。
- * 当前只落地「助理场景」，轻应用 / 任务 / 灵感先占位。
- * 排序复用列表拖拽（DragHandle + Row），保存走更新接口的 sort 字段。
+ * 四个 Tab 对应四个互不影响的 bizType 池，列表列按业务类型裁剪：
+ * - 助理场景 / 灵感：提示词
+ * - 任务：任务名、指令模板
+ * - 轻应用：应用名称（含图标）、一句话描述、提示词
+ * 排序复用列表拖拽（DragHandle + Row），保存走批量排序接口。
  */
 
-/** Tab 顺序：助理场景（当前落地）在前，其余业务类型占位 */
+/** Tab 顺序与 App 端展示顺序一致 */
 const TAB_LIST: { value: GuideBizTypeEnum; labelKey: string }[] = [
   {
     value: GuideBizTypeEnum.AssistantScene,
@@ -82,13 +86,16 @@ const TAB_LIST: { value: GuideBizTypeEnum; labelKey: string }[] = [
     value: GuideBizTypeEnum.Inspiration,
     labelKey: 'PC.Pages.SystemConfigGuideConfig.tabInspiration',
   },
+  {
+    value: GuideBizTypeEnum.BotScene,
+    labelKey: 'PC.Pages.SystemConfigGuideConfig.tabBotScene',
+  },
 ];
 
-const IMPLEMENTED_BIZ_TYPE = GuideBizTypeEnum.AssistantScene;
-
 const GuideConfig: React.FC = () => {
-  const [activeBizType, setActiveBizType] =
-    useState<GuideBizTypeEnum>(IMPLEMENTED_BIZ_TYPE);
+  const [activeBizType, setActiveBizType] = useState<GuideBizTypeEnum>(
+    GuideBizTypeEnum.AssistantScene,
+  );
   const [records, setRecords] = useState<GuideConfigItem[]>([]);
   const [categories, setCategories] = useState<GuideConfigCategory[]>([]);
   const [countMap, setCountMap] = useState<Record<string, number>>({});
@@ -97,7 +104,8 @@ const GuideConfig: React.FC = () => {
   const [statusLoadingId, setStatusLoadingId] = useState<number | null>(null);
   const actionRef = useRef<ActionType>();
 
-  const isImplemented = activeBizType === IMPLEMENTED_BIZ_TYPE;
+  const isTask = activeBizType === GuideBizTypeEnum.Task;
+  const isLightApp = activeBizType === GuideBizTypeEnum.LightApp;
 
   /** 各业务类型的条数（Tab 角标） */
   const loadCounts = useCallback(async () => {
@@ -118,9 +126,9 @@ const GuideConfig: React.FC = () => {
     loadCounts();
   }, [loadCounts]);
 
-  /** 当前业务类型的分类（目前只有助理场景会用到） */
+  /** 当前业务类型的可用分类（分类管理里对应 Guide* 分类） */
   useEffect(() => {
-    if (activeBizType !== IMPLEMENTED_BIZ_TYPE) return;
+    setCategories([]);
     let cancelled = false;
     apiGuideConfigCategoryList(activeBizType)
       .then((res) => {
@@ -267,6 +275,8 @@ const GuideConfig: React.FC = () => {
             id: editing.id,
             name: values.name,
             prompt: values.prompt,
+            description: values.description,
+            icon: values.icon,
             categoryId: values.categoryId ?? 0,
             status: values.status,
           })
@@ -274,6 +284,8 @@ const GuideConfig: React.FC = () => {
             bizType: activeBizType,
             name: values.name,
             prompt: values.prompt,
+            description: values.description,
+            icon: values.icon,
             categoryId: values.categoryId ?? 0,
             status: values.status,
           });
@@ -305,8 +317,9 @@ const GuideConfig: React.FC = () => {
     setFormOpen(true);
   };
 
-  const columns: ProColumns<GuideConfigItem>[] = [
-    {
+  const columns = useMemo<ProColumns<GuideConfigItem>[]>(() => {
+    /** 排序（拖拽手柄） */
+    const sortColumn: ProColumns<GuideConfigItem> = {
       title: dict('PC.Pages.SystemConfigGuideConfig.columnSort'),
       key: 'dragHandle',
       width: 72,
@@ -314,17 +327,52 @@ const GuideConfig: React.FC = () => {
       search: false,
       fixed: 'left',
       render: () => <DragHandle />,
-    },
-    {
-      title: dict('PC.Pages.SystemConfigGuideConfig.columnPrompt'),
+    };
+    /** 提示词 / 指令模板 */
+    const promptColumn: ProColumns<GuideConfigItem> = {
+      title: dict(
+        isTask
+          ? 'PC.Pages.SystemConfigGuideConfig.columnInstruction'
+          : 'PC.Pages.SystemConfigGuideConfig.columnPrompt',
+      ),
       dataIndex: 'prompt',
       ellipsis: true,
       search: false,
       render: (_, record) => (
         <span className={styles.prompt}>{record.prompt}</span>
       ),
-    },
-    {
+    };
+    /** 名称列文字（任务名 / 应用名称） */
+    const nameTextColumn: ProColumns<GuideConfigItem> = {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnTaskName'),
+      dataIndex: 'name',
+      ellipsis: true,
+      search: false,
+      render: (_, record) => (
+        <span className={styles.prompt}>{record.name}</span>
+      ),
+    };
+    /** 轻应用：应用名称（图标 + 名称） */
+    const appNameColumn: ProColumns<GuideConfigItem> = {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnAppName'),
+      dataIndex: 'name',
+      ellipsis: true,
+      search: false,
+      render: (_, record) => (
+        <GuideAppIcon icon={record.icon} name={record.name} />
+      ),
+    };
+    /** 轻应用：一句话描述 */
+    const descriptionColumn: ProColumns<GuideConfigItem> = {
+      title: dict('PC.Pages.SystemConfigGuideConfig.columnDescription'),
+      dataIndex: 'description',
+      ellipsis: true,
+      search: false,
+      render: (_, record) => (
+        <span className={styles.description}>{record.description || '--'}</span>
+      ),
+    };
+    const categoryColumn: ProColumns<GuideConfigItem> = {
       title: dict('PC.Pages.SystemConfigGuideConfig.columnCategory'),
       dataIndex: 'categoryName',
       search: false,
@@ -334,8 +382,8 @@ const GuideConfig: React.FC = () => {
         ) : (
           <span className={styles['category-empty']}>--</span>
         ),
-    },
-    {
+    };
+    const statusColumn: ProColumns<GuideConfigItem> = {
       title: (
         <span className={styles['status-title']}>
           {dict('PC.Pages.SystemConfigGuideConfig.columnStatus')}
@@ -355,8 +403,8 @@ const GuideConfig: React.FC = () => {
           onChange={(checked) => handleToggle(record, checked)}
         />
       ),
-    },
-    {
+    };
+    const actionColumn: ProColumns<GuideConfigItem> = {
       title: dict('PC.Common.Global.action'),
       key: 'action',
       width: 120,
@@ -392,8 +440,38 @@ const GuideConfig: React.FC = () => {
           </Tooltip>
         </Space>
       ),
-    },
-  ];
+    };
+
+    if (isLightApp) {
+      return [
+        sortColumn,
+        appNameColumn,
+        descriptionColumn,
+        promptColumn,
+        categoryColumn,
+        statusColumn,
+        actionColumn,
+      ];
+    }
+    if (isTask) {
+      return [
+        sortColumn,
+        nameTextColumn,
+        promptColumn,
+        categoryColumn,
+        statusColumn,
+        actionColumn,
+      ];
+    }
+    // 助理场景 / 灵感 / Bot 场景：表单无名称，列表只展示提示词
+    return [
+      sortColumn,
+      promptColumn,
+      categoryColumn,
+      statusColumn,
+      actionColumn,
+    ];
+  }, [isLightApp, isTask, statusLoadingId]);
 
   return (
     <WorkspaceLayout title={dict('PC.Routes.guideConfig')} hideScroll>
@@ -404,75 +482,63 @@ const GuideConfig: React.FC = () => {
           items={tabItems}
           onChange={(key) => setActiveBizType(key as GuideBizTypeEnum)}
           tabBarExtraContent={
-            isImplemented ? (
-              <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
-                {dict('PC.Pages.SystemConfigGuideConfig.addConfig')}
-              </Button>
-            ) : undefined
+            <Button type="primary" icon={<PlusOutlined />} onClick={openAdd}>
+              {dict('PC.Pages.SystemConfigGuideConfig.addConfig')}
+            </Button>
           }
         />
 
-        {isImplemented ? (
-          <>
-            <div className={styles['table-card']}>
-              <DndContext
-                collisionDetection={closestCenter}
-                onDragEnd={handleDragEnd}
-                modifiers={[restrictToVerticalAxis]}
-              >
-                <SortableContext
-                  items={records.map((item) => String(item.id))}
-                  strategy={verticalListSortingStrategy}
-                >
-                  <XProTable<GuideConfigItem>
-                    key={activeBizType}
-                    actionRef={actionRef}
-                    rowKey="id"
-                    columns={columns}
-                    request={tableRequest}
-                    dataSource={records}
-                    pagination={{ defaultPageSize: 15 }}
-                    scroll={{ x: 860 }}
-                    search={false}
-                    showQueryButtons={false}
-                    hideToolbar
-                    options={false}
-                    components={{
-                      body: {
-                        row: Row,
-                      },
-                    }}
-                    postData={(data: GuideConfigItem[]) => {
-                      setRecords(data || []);
-                      return data;
-                    }}
-                    locale={{
-                      emptyText: (
-                        <Empty
-                          description={dict(
-                            'PC.Pages.SystemConfigGuideConfig.empty',
-                          )}
-                          image={Empty.PRESENTED_IMAGE_SIMPLE}
-                        />
-                      ),
-                    }}
-                  />
-                </SortableContext>
-              </DndContext>
-            </div>
-          </>
-        ) : (
-          <div className={styles.placeholder}>
-            <Empty
-              description={dict('PC.Pages.SystemConfigGuideConfig.comingSoon')}
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          </div>
-        )}
+        <div className={styles['table-card']}>
+          <DndContext
+            collisionDetection={closestCenter}
+            onDragEnd={handleDragEnd}
+            modifiers={[restrictToVerticalAxis]}
+          >
+            <SortableContext
+              items={records.map((item) => String(item.id))}
+              strategy={verticalListSortingStrategy}
+            >
+              <XProTable<GuideConfigItem>
+                key={activeBizType}
+                actionRef={actionRef}
+                rowKey="id"
+                columns={columns}
+                request={tableRequest}
+                dataSource={records}
+                pagination={{ defaultPageSize: 15 }}
+                scroll={{ x: isLightApp ? 960 : 860 }}
+                search={false}
+                showQueryButtons={false}
+                hideToolbar
+                options={false}
+                components={{
+                  body: {
+                    row: Row,
+                  },
+                }}
+                postData={(data: GuideConfigItem[]) => {
+                  setRecords(data || []);
+                  return data;
+                }}
+                locale={{
+                  emptyText: (
+                    <Empty
+                      description={dict(
+                        'PC.Pages.SystemConfigGuideConfig.empty',
+                      )}
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    />
+                  ),
+                }}
+              />
+            </SortableContext>
+          </DndContext>
+        </div>
       </div>
 
-      <ExampleFormModal
+      <GuideConfigFormModal
         open={formOpen}
+        bizType={activeBizType}
         record={editing}
         categories={categories}
         onCancel={() => {

@@ -96,6 +96,10 @@ const CategoryManage: React.FC = () => {
       label: t('PC.Pages.SystemConfigCategoryManage.guideInspiration'),
       value: CategoryTypeEnum.GuideInspiration,
     },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideBotScene'),
+      value: CategoryTypeEnum.GuideBotScene,
+    },
   ];
 
   // 获取当前分类标签
