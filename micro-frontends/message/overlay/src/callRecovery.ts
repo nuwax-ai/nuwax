@@ -120,10 +120,11 @@ export function startCallRecovery(calls: Calls) {
     | { callId: string; time: number; pending: boolean; reconnected: boolean }
     | undefined;
   const check = async (
-    trigger: 'page' | 'connected' | 'retry' = 'page',
+    trigger: 'page' | 'connected' | 'host' | 'retry' = 'page',
   ): Promise<void> => {
     const { call, phase } = calls.getState();
     if (
+      disposed ||
       !call ||
       call.mode !== 'call' ||
       !call.msgId ||
@@ -134,7 +135,8 @@ export function startCallRecovery(calls: Calls) {
     const { callId, roomName } = call;
     const now = performance.now();
     if (last?.callId === callId && now - last.time < 1500) {
-      if (trigger === 'connected' && last.pending) last.reconnected = true;
+      if ((trigger === 'connected' || trigger === 'host') && last.pending)
+        last.reconnected = true;
       return;
     }
     const current = sessionGuard();
@@ -164,7 +166,7 @@ export function startCallRecovery(calls: Calls) {
       last = undefined;
       if (!stillRinging()) return;
       traceCall(callId, 'room', 'unavailable');
-      // 首查未返回时合并掉的重连事件，在首查失败后只补一次。
+      // 首查未返回时合并掉的重连或宿主切回事件，在首查失败后只补一次。
       if (request.reconnected && trigger !== 'retry') void check('retry');
     }
   };
@@ -189,14 +191,17 @@ export function startCallRecovery(calls: Calls) {
   window.addEventListener('pageshow', visible);
   window.addEventListener('online', connected);
   window.addEventListener('focus', visible);
-  return () => {
-    disposed = true;
-    offCalls();
-    offChat();
-    document.removeEventListener('visibilitychange', visible);
-    document.removeEventListener('resume', visible);
-    window.removeEventListener('pageshow', visible);
-    window.removeEventListener('online', connected);
-    window.removeEventListener('focus', visible);
+  return {
+    onHostActive: () => void check('host'),
+    dispose: () => {
+      disposed = true;
+      offCalls();
+      offChat();
+      document.removeEventListener('visibilitychange', visible);
+      document.removeEventListener('resume', visible);
+      window.removeEventListener('pageshow', visible);
+      window.removeEventListener('online', connected);
+      window.removeEventListener('focus', visible);
+    },
   };
 }

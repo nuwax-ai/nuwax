@@ -556,6 +556,7 @@ describe('嵌入通话的状态订阅', () => {
   let events: any;
   let emitIncomingCallMessage: any;
   let callRecovery: any;
+  let recoveryInstance: any;
   let stop: () => void;
   beforeEach(async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
@@ -578,7 +579,8 @@ describe('嵌入通话的状态订阅', () => {
     );
     chat.useChatStore.setState({ userId: '101' });
     useCallStore.getState().init();
-    stop = callRecovery.startCallRecovery(useCallStore);
+    recoveryInstance = callRecovery.startCallRecovery(useCallStore);
+    stop = recoveryInstance.dispose;
     roomInfoSafe.mockReset();
     Object.values(reports).forEach((fn) =>
       fn.mockReset().mockResolvedValue({}),
@@ -628,6 +630,67 @@ describe('嵌入通话的状态订阅', () => {
     expect(useCallStore.getState().phase).toBe('ended');
     expect(reports.declined).not.toHaveBeenCalled();
     expect(reports.ended).not.toHaveBeenCalled();
+  });
+  it('宿主隐藏后切回时补查同房终态，不依赖文档可见性事件', async () => {
+    invite('host-return');
+    roomInfoSafe.mockResolvedValue({ room: 'room', status: 2 });
+    runtime.updateMessageRuntime({ active: false });
+    runtime.updateMessageRuntime({ active: true });
+    recoveryInstance.onHostActive();
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
+  });
+  it('宿主切回时仍在查询，失败后只补查一次', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ room: 'room', status: 3 });
+    invite('host-race');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    recoveryInstance.onHostActive();
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    first.reject(new Error('offline'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+  });
+  it('宿主切回被合并后如果已经接通，失败请求不能再补查', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe.mockReturnValueOnce(first.promise);
+    invite('host-answered');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    useCallStore.setState({ phase: 'active' });
+    first.reject(new Error('offline'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    expect(useCallStore.getState().phase).toBe('active');
+  });
+  it('卸载后宿主切回不会查询；已接通或无通话也不会查询', async () => {
+    recoveryInstance.onHostActive();
+    invite('active-host');
+    useCallStore.setState({ phase: 'active' });
+    recoveryInstance.onHostActive();
+    stop();
+    useCallStore.setState({ phase: 'incoming' });
+    recoveryInstance.onHostActive();
+    await settle();
+    expect(roomInfoSafe).not.toHaveBeenCalled();
+  });
+  it('已接通通话本地挂断后切回，不重启通话或误报取消', async () => {
+    invite('host-hangup');
+    useCallStore.setState({ phase: 'active' });
+    await useCallStore.getState().hangup();
+    expect(useCallStore.getState().phase).toBe('ended');
+    recoveryInstance.onHostActive();
+    await settle();
+    expect(roomInfoSafe).not.toHaveBeenCalled();
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
   });
   it.each([
     { room: 'room', active: false, status: null },
