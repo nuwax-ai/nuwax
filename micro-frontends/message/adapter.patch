@@ -2172,21 +2172,50 @@ index 0000000..8b1cf77
 +  }
 +}
 diff --git a/nuwax-im-web/src/lib/customEvents.ts b/nuwax-im-web/src/lib/customEvents.ts
-index 8ee5552..ccd9ff5 100644
+index 8ee5552..3295ccf 100644
 --- a/nuwax-im-web/src/lib/customEvents.ts
 +++ b/nuwax-im-web/src/lib/customEvents.ts
-@@ -159,6 +159,11 @@ export function customEventSubscriberCount(): number {
+@@ -159,6 +159,29 @@ export function customEventSubscriberCount(): number {
    return subscribers.size;
  }
  
-+/** 宿主显式卸载时释放本会话的订阅者；保活隐藏不调用。 */
-+export function clearCustomEventSubscribers(): void {
-+  subscribers.clear();
++// 宿主监听随挂载释放。通话、会议等模块只订阅一次，复用模块时必须保留。
++const hostListeners = new Map<CustomEventSubscriber, CustomEventSubscriber>();
++
++function onHostEvent(cb: CustomEventSubscriber): () => void {
++  const listener = hostListeners.get(cb) ?? ((event: CustomEventBody) => cb(event));
++  hostListeners.set(cb, listener);
++  subscribers.add(listener);
++  return () => {
++    if (hostListeners.get(cb) === listener) offHostEvent(cb);
++  };
++}
++
++function offHostEvent(cb: CustomEventSubscriber): void {
++  const listener = hostListeners.get(cb);
++  if (listener) subscribers.delete(listener);
++  hostListeners.delete(cb);
++}
++
++export function clearHostEventSubscribers(): void {
++  for (const listener of hostListeners.values()) subscribers.delete(listener);
++  hostListeners.clear();
 +}
 +
  /**
   * ★安装 {@code window.__im} 桥（业务方从浏览器控制台接入的那扇门）。
   *
+@@ -179,8 +202,8 @@ export function installGlobalBridge(): void {
+ 
+   const existing = w.__im;
+   const bridge: Record<string, unknown> = isObject(existing) ? existing : {};
+-  if (typeof bridge.onCustomEvent !== 'function') bridge.onCustomEvent = onCustomEvent;
+-  if (typeof bridge.offCustomEvent !== 'function') bridge.offCustomEvent = offCustomEvent;
++  if (typeof bridge.onCustomEvent !== 'function') bridge.onCustomEvent = onHostEvent;
++  if (typeof bridge.offCustomEvent !== 'function') bridge.offCustomEvent = offHostEvent;
+   // ★另一个便宜的抓手：控制台里可以直接看"现在有几个订阅者"，不用打断点。
+   if (typeof bridge.customEventSubscriberCount !== 'function') {
+     bridge.customEventSubscriberCount = customEventSubscriberCount;
 diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
 index 1395c03..7c7b7bf 100644
 --- a/nuwax-im-web/src/lib/leaveGuard.ts
