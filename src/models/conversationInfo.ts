@@ -151,6 +151,10 @@ const FINAL_EVENT_PROCESS_TAG_RE =
   /<markdown-custom-process\b[^>]*\btype=["']Event["']/i;
 
 export default () => {
+  const conversationQueryGenerationRef = useRef(0);
+  const invalidateConversationQuery = useCallback(() => {
+    conversationQueryGenerationRef.current += 1;
+  }, []);
   // 历史记录
   const { runHistory, runHistoryItem } = useModel('conversationHistory');
   const { showPagePreview, handleChatProcessingList } = usePageModel('chat');
@@ -1031,113 +1035,129 @@ export default () => {
 
   // 查询会话
   const {
-    run: runQueryConversation,
-    runAsync,
+    run: runQueryWithGeneration,
+    runAsync: runAsyncWithGeneration,
     loading: loadingConversation,
-  } = useRequest(apiAgentConversation, {
-    manual: true,
-    debounceWait: 300,
-    loadingDelay: 300, // 300ms内不显示loading
-    onSuccess: (result: RequestResponse<ConversationInfo>) => {
-      setIsLoadingConversation(true);
-      const { data } = result;
-      // 设置所有的详细信息
-      setChatProcessingList(data?.messageList || []);
-      // 设置会话信息（合并 taskStatus，避免 reload 把 FINAL_RESULT 已落的终态盖回 EXECUTING）
-      setConversationInfo((prev) =>
-        mergeConversationInfoTaskStatus(prev, data),
-      );
-      // 缓存当前会话ID
-      if (data?.id) {
-        setCurrentConversationId(data.id);
-      }
-      // // 如果任务状态为执行中，则设置会话状态为进行中
-      // if (data?.taskStatus === TaskStatus.EXECUTING) {
-      //   setIsConversationActive(true);
-      // }
-      // 是否开启用户问题建议
-      setIsSuggest(data?.agent?.openSuggest === OpenCloseEnum.Open);
-      // 可手动选择的组件列表
-      setManualComponents(data?.agent?.manualComponents || []);
-      // 变量参数
-      const _variables = data?.agent?.variables || [];
-      // 处理变量参数
-      handleVariables(_variables);
-      // 用户填写的变量参数
-      setUserFillVariables(data?.variables || null);
-      // 消息列表
-      const _messageList = hydrateMcpAskInteractionsInMessageList(
-        data?.messageList || [],
-      );
-      const len = _messageList?.length || 0;
-      if (len) {
-        // 保留本地末尾尚未落库的乐观消息（sub 续会话 / 切会话 reload 不再冲掉刚发送的用户消息）
-        setMessageList((prev) => {
-          const merged = preserveOptimisticMessageTail(prev, _messageList);
-          messageListRef.current = merged;
-          return merged;
-        });
-        // 最后一条消息为"问答"时，获取问题建议
-        const lastMessage = _messageList[len - 1];
-        if (
-          lastMessage.type === MessageModeEnum.QUESTION &&
-          lastMessage.ext?.length
-        ) {
-          // 问题建议列表
-          const suggestList = lastMessage.ext.map((item) => item.content) || [];
-          setChatSuggestList(suggestList);
+  } = useRequest(
+    (_generation: number, ...args: Parameters<typeof apiAgentConversation>) =>
+      apiAgentConversation(...args),
+    {
+      manual: true,
+      debounceWait: 300,
+      loadingDelay: 300, // 300ms内不显示loading
+      onSuccess: (result: RequestResponse<ConversationInfo>, [generation]) => {
+        if (generation !== conversationQueryGenerationRef.current) return;
+        setIsLoadingConversation(true);
+        const { data } = result;
+        // 设置所有的详细信息
+        setChatProcessingList(data?.messageList || []);
+        // 设置会话信息（合并 taskStatus，避免 reload 把 FINAL_RESULT 已落的终态盖回 EXECUTING）
+        setConversationInfo((prev) =>
+          mergeConversationInfoTaskStatus(prev, data),
+        );
+        // 缓存当前会话ID
+        if (data?.id) {
+          setCurrentConversationId(data.id);
         }
-        // 如果消息列表大于1时，说明已开始会话，就不显示预置问题，反之显示
-        else if (len === 1) {
+        // // 如果任务状态为执行中，则设置会话状态为进行中
+        // if (data?.taskStatus === TaskStatus.EXECUTING) {
+        //   setIsConversationActive(true);
+        // }
+        // 是否开启用户问题建议
+        setIsSuggest(data?.agent?.openSuggest === OpenCloseEnum.Open);
+        // 可手动选择的组件列表
+        setManualComponents(data?.agent?.manualComponents || []);
+        // 变量参数
+        const _variables = data?.agent?.variables || [];
+        // 处理变量参数
+        handleVariables(_variables);
+        // 用户填写的变量参数
+        setUserFillVariables(data?.variables || null);
+        // 消息列表
+        const _messageList = hydrateMcpAskInteractionsInMessageList(
+          data?.messageList || [],
+        );
+        const len = _messageList?.length || 0;
+        if (len) {
+          // 保留本地末尾尚未落库的乐观消息（sub 续会话 / 切会话 reload 不再冲掉刚发送的用户消息）
+          setMessageList((prev) => {
+            const merged = preserveOptimisticMessageTail(prev, _messageList);
+            messageListRef.current = merged;
+            return merged;
+          });
+          // 最后一条消息为"问答"时，获取问题建议
+          const lastMessage = _messageList[len - 1];
+          if (
+            lastMessage.type === MessageModeEnum.QUESTION &&
+            lastMessage.ext?.length
+          ) {
+            // 问题建议列表
+            const suggestList =
+              lastMessage.ext.map((item) => item.content) || [];
+            setChatSuggestList(suggestList);
+          }
+          // 如果消息列表大于1时，说明已开始会话，就不显示预置问题，反之显示
+          else if (len === 1) {
+            const guidQuestionDtos = data?.agent?.guidQuestionDtos || [];
+            // 如果存在预置问题，显示预置问题
+            setChatSuggestList(guidQuestionDtos);
+          }
+
+          // 无论初始返回的 messageList 长度多少，都认为可能有历史消息，
+          // 保证第一次上滑到顶部时始终调用一次列表接口进行确认。
+          if (len > 0) {
+            setIsMoreMessage(true);
+          }
+        }
+        // 不存在会话消息时，才显示开场白预置问题
+        else {
+          // 后端暂返回空时仍保留本地乐观尾巴（避免冲掉刚发送的消息）
+          setMessageList((prev) => {
+            const merged = preserveOptimisticMessageTail(prev, []);
+            messageListRef.current = merged;
+            return merged;
+          });
           const guidQuestionDtos = data?.agent?.guidQuestionDtos || [];
           // 如果存在预置问题，显示预置问题
           setChatSuggestList(guidQuestionDtos);
         }
 
-        // 无论初始返回的 messageList 长度多少，都认为可能有历史消息，
-        // 保证第一次上滑到顶部时始终调用一次列表接口进行确认。
-        if (len > 0) {
-          setIsMoreMessage(true);
-        }
-      }
-      // 不存在会话消息时，才显示开场白预置问题
-      else {
-        // 后端暂返回空时仍保留本地乐观尾巴（避免冲掉刚发送的消息）
-        setMessageList((prev) => {
-          const merged = preserveOptimisticMessageTail(prev, []);
-          messageListRef.current = merged;
-          return merged;
-        });
-        const guidQuestionDtos = data?.agent?.guidQuestionDtos || [];
-        // 如果存在预置问题，显示预置问题
-        setChatSuggestList(guidQuestionDtos);
-      }
+        syncMessageListRuntimeState();
 
-      syncMessageListRuntimeState();
-
-      // 通过 requestAnimationFrame 在接下来的 800ms 内持续并在浏览器每次重绘前强制置底
-      // 能够完美解决由于聊天气泡、Markdown、图片等异步渲染撑开高度，导致的跳闪和未置底问题
-      const startTime = Date.now();
-      const forceScrollToBottom = () => {
-        // 滚动到底部
-        const element = messageViewRef?.current;
-        if (element) {
-          element.scrollTo({
-            top: element.scrollHeight,
-            behavior: 'instant',
-          });
-        }
-        if (Date.now() - startTime < 800) {
-          requestAnimationFrame(forceScrollToBottom);
-        }
-      };
-      requestAnimationFrame(forceScrollToBottom);
+        // 通过 requestAnimationFrame 在接下来的 800ms 内持续并在浏览器每次重绘前强制置底
+        // 能够完美解决由于聊天气泡、Markdown、图片等异步渲染撑开高度，导致的跳闪和未置底问题
+        const startTime = Date.now();
+        const forceScrollToBottom = () => {
+          // 滚动到底部
+          const element = messageViewRef?.current;
+          if (element) {
+            element.scrollTo({
+              top: element.scrollHeight,
+              behavior: 'instant',
+            });
+          }
+          if (Date.now() - startTime < 800) {
+            requestAnimationFrame(forceScrollToBottom);
+          }
+        };
+        requestAnimationFrame(forceScrollToBottom);
+      },
+      onError: () => {
+        setIsLoadingConversation(true);
+        disabledConversationActive('query-on-error');
+      },
     },
-    onError: () => {
-      setIsLoadingConversation(true);
-      disabledConversationActive('query-on-error');
-    },
-  });
+  );
+  const runQueryConversation = useCallback(
+    (...args: Parameters<typeof apiAgentConversation>) =>
+      runQueryWithGeneration(conversationQueryGenerationRef.current, ...args),
+    [runQueryWithGeneration],
+  );
+  const runAsync = useCallback(
+    (...args: Parameters<typeof apiAgentConversation>) =>
+      runAsyncWithGeneration(conversationQueryGenerationRef.current, ...args),
+    [runAsyncWithGeneration],
+  );
 
   // 智能体会话问题建议
   const { run: runChatSuggest, loading: loadingSuggest } = useRequest(
@@ -2047,6 +2067,7 @@ export default () => {
 
   // 重置初始化
   const resetInit = () => {
+    invalidateConversationQuery();
     handleClearSideEffect();
     setIsAwaitingChatTerminal(false);
     // 重置是否还有更多消息
@@ -2239,6 +2260,7 @@ export default () => {
     chatSuggestList,
     setChatSuggestList,
     loadingConversation,
+    invalidateConversationQuery,
     runQueryConversation,
     isLoadingConversation,
     setIsLoadingConversation,

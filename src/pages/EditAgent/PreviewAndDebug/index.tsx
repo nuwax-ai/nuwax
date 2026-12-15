@@ -132,6 +132,7 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     allowAutoScrollRef,
     scrollTimeoutRef,
     handleClearSideEffect,
+    invalidateConversationQuery,
     showScrollBtn,
     setShowScrollBtn,
     manualComponents,
@@ -413,6 +414,10 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
 
         const id = data?.id;
         // 重置对话设置和旧会话数据；此时新会话尚在 Loading，不会出现空态闪烁。
+        conversationLoadVersionRef.current += 1;
+        loadedConversationIdRef.current = null;
+        loadingConversationIdRef.current = null;
+        invalidateConversationQuery();
         form.resetFields();
         setFinalResult(null);
         handleClearSideEffect();
@@ -447,6 +452,7 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     conversationInfo?.agent?.sandboxId,
     form,
     handleClearSideEffect,
+    invalidateConversationQuery,
     hidePagePreview,
     onAgentConfigInfo,
     runAsyncConversationCreate,
