@@ -131,3 +131,74 @@ describe('伙伴后台接收', () => {
     await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(2));
   });
 });
+
+describe('后台消息挂载恢复', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('后台加载失败后恢复，释放旧浮层且后续联网不重复挂载', async () => {
+    vi.useFakeTimers();
+    mocks.loadMicroApp.mockImplementationOnce(() => {
+      throw new Error('network');
+    });
+    await act(async () => {
+      render(<MicroAppHost />);
+    });
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1);
+    const old = mocks.loadMicroApp.mock.calls[0][0].props.callRoot;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(old.isConnected).toBe(false);
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(2);
+    expect(mocks.loadMicroApp.mock.calls[1][0].props.callRoot.isConnected).toBe(
+      true,
+    );
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(2);
+  });
+
+  it('持续加载失败只重试三次，网络恢复后立即重试一次', async () => {
+    vi.useFakeTimers();
+    mocks.loadMicroApp.mockImplementation(() => {
+      throw new Error('network');
+    });
+    await act(async () => {
+      render(<MicroAppHost />);
+    });
+    for (const delay of [2000, 5000, 15000, 60000]) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(delay);
+      });
+    }
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(4);
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      window.dispatchEvent(new Event('online'));
+    });
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(5);
+  });
+
+  it('重试期间登出会取消定时器和联网监听', async () => {
+    vi.useFakeTimers();
+    mocks.loadMicroApp.mockImplementationOnce(() => {
+      throw new Error('network');
+    });
+    await act(async () => {
+      render(<MicroAppHost />);
+    });
+    act(() => {
+      mocks.loggedIn = false;
+      mocks.loginListeners.forEach((listener) => listener());
+    });
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1);
+  });
+});

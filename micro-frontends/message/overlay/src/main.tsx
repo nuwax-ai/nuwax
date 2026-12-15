@@ -32,11 +32,13 @@ import {
   disposeImEmbeddedSession,
   useChatStore,
 } from './store/chat';
+import { startSessionRecovery } from './sessionRecovery';
 import './styles.css';
 import { startUnreadReconcile } from './unreadReconcile';
 
 let root: Root | null = null;
 let queryClient: QueryClient | null = null;
+let stopSessionRecovery: (() => void) | null = null;
 let stopUnreadReconcile: (() => void) | null = null;
 
 function render(props: MessageHostProps = {}, embedded = false): void {
@@ -50,6 +52,7 @@ function render(props: MessageHostProps = {}, embedded = false): void {
   beginImEmbeddedSession();
   // 先接通信令，再由 React 启动会话，避免首次挂载期间错过通话事件。
   useCallStore.getState().init();
+  if (embedded) stopSessionRecovery = startSessionRecovery();
   stopUnreadReconcile = startUnreadReconcile();
   resetTitleBase();
   queryClient = new QueryClient({
@@ -107,6 +110,8 @@ exportQiankunLifeCycles({
     if (isMessageActive()) useChatStore.getState().flushPendingRead();
   },
   unmount: async () => {
+    stopSessionRecovery?.();
+    stopSessionRecovery = null;
     stopUnreadReconcile?.();
     stopUnreadReconcile = null;
     invalidateMessageRequests();

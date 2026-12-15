@@ -39,6 +39,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
   currentRef.current = { entry, active };
   const leaseRef = useRef<ReturnType<typeof microAppLifecycleQueue.acquire>>();
   const navigationEnabledRef = useRef(false);
+  const [retry, setRetry] = useState(0);
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>(
     'loading',
   );
@@ -51,6 +52,9 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       entry.name === 'nuwax-im-web' ? 'im' : 'repo',
     );
     let mounted = true;
+    let authExpired = false;
+    let stopRetry: (() => void) | undefined;
+    setStatus('loading');
     let unsubscribeImEvents: (() => void) | undefined;
     const callRoot =
       entry.name === 'nuwax-im-web' ? document.createElement('div') : undefined;
@@ -126,6 +130,8 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
             ...(entry.name === 'nuwax-im-web' ? { host, callRoot } : {}),
             onAuthExpired: (target: string) => {
               if (mounted) {
+                authExpired = true;
+                stopRetry?.();
                 loadLog.authExpired();
                 void expireMicroAppSession(target, entry.name).catch((error) =>
                   console.error('[micro-app] 认证跳转失败', error),
@@ -156,11 +162,36 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
           console.error('[micro-app] 加载失败', error);
           navigationEnabledRef.current = false;
           setStatus('failed');
+          // 后台没有可见的重试按钮。只重试尚未挂载成功的消息实例，
+          // 不因路由更新失败或网络波动重建已在通话的实例。
+          if (entry.name !== 'nuwax-im-web' || authExpired) return;
+          const delay = [2000, 5000, 15000][retry];
+          const retryMount = () => {
+            if (
+              !mounted ||
+              authExpired ||
+              !getCurrentLoginStatus() ||
+              !navigator.onLine
+            )
+              return;
+            stopRetry?.();
+            setRetry(retry + 1);
+          };
+          const timer =
+            delay === undefined
+              ? undefined
+              : window.setTimeout(retryMount, delay);
+          window.addEventListener('online', retryMount);
+          stopRetry = () => {
+            window.clearTimeout(timer);
+            window.removeEventListener('online', retryMount);
+          };
         }
       },
     );
     return () => {
       mounted = false;
+      stopRetry?.();
       loadLog.dispose();
       navigationEnabledRef.current = false;
       unsubscribeImEvents?.();
@@ -168,7 +199,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       callRoot?.remove();
       if (leaseRef.current === lease) leaseRef.current = undefined;
     };
-  }, [entry.name, entry.generation]);
+  }, [entry.name, entry.generation, retry]);
 
   useEffect(() => {
     const lease = leaseRef.current;
@@ -186,7 +217,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
           setStatus('failed');
         }
       });
-  }, [entry.path, entry.navigationRevision, active]);
+  }, [entry.path, entry.navigationRevision, active, retry]);
 
   return (
     <div
