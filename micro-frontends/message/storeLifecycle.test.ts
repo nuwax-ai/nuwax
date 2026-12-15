@@ -673,6 +673,113 @@ describe('嵌入通话的状态订阅', () => {
     expect(reports.ended).not.toHaveBeenCalled();
     expect(reports.declined).not.toHaveBeenCalled();
   });
+  it('首查在途时页面隐藏后重新可见，旧快照后补查明确终态', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ room: 'room', status: 2 });
+    invite('visibility-race');
+    window.dispatchEvent(new Event('focus'));
+    setVisibility('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    setVisibility('visible');
+    document.dispatchEvent(new Event('visibilitychange'));
+    first.resolve({ room: 'room', status: 1 });
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
+  });
+  it.each(['focus', 'resume', 'pageshow'])(
+    '%s 恢复被合并后补查一次，不因补查期间恢复而循环',
+    async (kind) => {
+      const first = deferred<unknown>();
+      const second = deferred<unknown>();
+      roomInfoSafe
+        .mockReturnValueOnce(first.promise)
+        .mockReturnValueOnce(second.promise);
+      invite('page-' + kind);
+      window.dispatchEvent(new Event('focus'));
+      if (kind === 'focus') {
+        window.dispatchEvent(new Event('blur'));
+        window.dispatchEvent(new Event('focus'));
+      } else if (kind === 'resume') document.dispatchEvent(new Event('resume'));
+      else
+        window.dispatchEvent(
+          new PageTransitionEvent('pageshow', { persisted: true }),
+        );
+      first.resolve({ room: 'room', status: 1 });
+      await settle();
+      expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+      document.dispatchEvent(new Event('resume'));
+      second.resolve({ room: 'room', status: 1 });
+      await settle();
+      expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+      expect(useCallStore.getState().phase).toBe('incoming');
+    },
+  );
+  it('重复焦点事件没有失焦时不触发补查', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe.mockReturnValueOnce(first.promise);
+    invite('duplicate-focus');
+    window.dispatchEvent(new Event('focus'));
+    window.dispatchEvent(new Event('focus'));
+    first.resolve({ room: 'room', status: 1 });
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    expect(useCallStore.getState().phase).toBe('incoming');
+  });
+  it.each(['failure', 'timeout'])(
+    '页面恢复合并后首查 %s，只补查一次并忽略迟到响应',
+    async (outcome) => {
+      const first = deferred<unknown>();
+      roomInfoSafe
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce({ room: 'room', status: 3 });
+      invite('page-' + outcome);
+      window.dispatchEvent(new Event('focus'));
+      setVisibility('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      setVisibility('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      if (outcome === 'failure') first.reject(new Error('offline'));
+      else await vi.advanceTimersByTimeAsync(5000);
+      await settle();
+      expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+      expect(useCallStore.getState().phase).toBe('ended');
+      if (outcome === 'timeout') {
+        useCallStore.getState().clearEnded();
+        invite('after-page-timeout');
+        first.resolve({ room: 'room', status: 2 });
+        await settle();
+        expect(useCallStore.getState().phase).toBe('incoming');
+      }
+    },
+  );
+  it.each(['active', 'next'])(
+    '页面恢复合并后状态变为 %s 时旧响应不影响通话',
+    async (state) => {
+      const first = deferred<unknown>();
+      roomInfoSafe.mockReturnValueOnce(first.promise);
+      invite('page-old');
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('blur'));
+      window.dispatchEvent(new Event('focus'));
+      if (state === 'active') useCallStore.setState({ phase: 'active' });
+      else {
+        signal('page-old', 'cancel');
+        useCallStore.getState().clearEnded();
+        invite('page-new');
+      }
+      first.resolve({ room: 'room', status: 2 });
+      await settle();
+      expect(roomInfoSafe).toHaveBeenCalledOnce();
+      expect(useCallStore.getState().phase).toBe(
+        state === 'active' ? 'active' : 'incoming',
+      );
+    },
+  );
   it('合并重连后首查挂起，限时补查并忽略迟到响应', async () => {
     const first = deferred<unknown>();
     roomInfoSafe

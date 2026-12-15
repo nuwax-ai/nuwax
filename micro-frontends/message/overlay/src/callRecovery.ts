@@ -123,7 +123,7 @@ export function startCallRecovery(calls: Calls) {
     | { callId: string; time: number; pending: boolean; reconnected: boolean }
     | undefined;
   const check = async (
-    trigger: 'page' | 'connected' | 'host' | 'retry' = 'page',
+    trigger: 'page' | 'restored' | 'connected' | 'host' | 'retry' = 'page',
   ): Promise<void> => {
     const { call, phase } = calls.getState();
     if (
@@ -138,7 +138,7 @@ export function startCallRecovery(calls: Calls) {
     const { callId, roomName } = call;
     const now = performance.now();
     if (last?.callId === callId && (last.pending || now - last.time < 1500)) {
-      if ((trigger === 'connected' || trigger === 'host') && last.pending)
+      if (trigger !== 'page' && trigger !== 'retry' && last.pending)
         last.reconnected = true;
       return;
     }
@@ -201,13 +201,37 @@ export function startCallRecovery(calls: Calls) {
       last = undefined;
       if (!stillRinging()) return;
       traceCall(callId, 'room', 'unavailable');
-      // 首查未返回时合并掉的重连或宿主切回事件，在首查失败后只补一次。
+      // 被首查合并的恢复事件最多补查一次。
       if (request.reconnected && trigger !== 'retry') void check('retry');
     }
   };
   const connected = () => void check('connected');
-  const visible = () => {
-    if (document.visibilityState === 'visible') void check();
+  let wasHidden = document.visibilityState !== 'visible';
+  let wasBlurred = false;
+  const visibilityChanged = () => {
+    if (document.visibilityState !== 'visible') {
+      wasHidden = true;
+      return;
+    }
+    const restored = wasHidden;
+    wasHidden = false;
+    void check(restored ? 'restored' : 'page');
+  };
+  const blurred = () => {
+    wasBlurred = true;
+  };
+  const focused = () => {
+    const restored = wasBlurred;
+    wasBlurred = false;
+    if (document.visibilityState === 'visible')
+      void check(restored ? 'restored' : 'page');
+  };
+  const resumed = () => {
+    if (document.visibilityState === 'visible') void check('restored');
+  };
+  const pageShown = (event: PageTransitionEvent) => {
+    if (document.visibilityState === 'visible')
+      void check(event.persisted ? 'restored' : 'page');
   };
   const offChat = chat.subscribe((state, prev) => {
     if (state.connState === prev.connState) return;
@@ -221,11 +245,12 @@ export function startCallRecovery(calls: Calls) {
     if (call?.mode === 'call' && state.phase !== prev.phase)
       traceCall(call.callId, 'phase', state.phase);
   });
-  document.addEventListener('visibilitychange', visible);
-  document.addEventListener('resume', visible);
-  window.addEventListener('pageshow', visible);
+  document.addEventListener('visibilitychange', visibilityChanged);
+  document.addEventListener('resume', resumed);
+  window.addEventListener('pageshow', pageShown);
   window.addEventListener('online', connected);
-  window.addEventListener('focus', visible);
+  window.addEventListener('blur', blurred);
+  window.addEventListener('focus', focused);
   return {
     onHostActive: () => void check('host'),
     dispose: () => {
@@ -236,11 +261,12 @@ export function startCallRecovery(calls: Calls) {
       timers.clear();
       offCalls();
       offChat();
-      document.removeEventListener('visibilitychange', visible);
-      document.removeEventListener('resume', visible);
-      window.removeEventListener('pageshow', visible);
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      document.removeEventListener('resume', resumed);
+      window.removeEventListener('pageshow', pageShown);
       window.removeEventListener('online', connected);
-      window.removeEventListener('focus', visible);
+      window.removeEventListener('blur', blurred);
+      window.removeEventListener('focus', focused);
     },
   };
 }
