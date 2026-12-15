@@ -338,6 +338,27 @@ const preserveFinalizedMessagePresentation = (
     return incoming;
   }
 
+  // 空占位上暂存的恢复流终稿不是服务端最终快照。同一消息的协议终稿
+  // 到达后采用服务端正文，随后继续保护它免受旧空快照覆盖。
+  if (
+    local.resumeFinalPendingPersistence &&
+    sameStableId(local.id, incoming.id) &&
+    (!local.requestId ||
+      !incoming.requestId ||
+      local.requestId === incoming.requestId) &&
+    resolveTerminalTaskStatus(
+      incoming.finalResult?.success,
+      incoming.finalResult,
+    ) !== undefined &&
+    Boolean(incoming.text?.trim() || incoming.finalResult?.outputText?.trim())
+  ) {
+    return {
+      ...incoming,
+      clientRenderKey: local.clientRenderKey,
+      resumeFinalPendingPersistence: false,
+    };
+  }
+
   // close / 网络错误只给本地占位收尾，并不证明回答已完整到达。
   // 只有同消息且请求身份不冲突的协议终稿可恢复；complete/缺省状态本身
   // 不能证明快照已完整，否则较短的落库旧版本会截断已显示的正文。
@@ -395,6 +416,7 @@ const preserveFinalizedMessagePresentation = (
   return {
     ...incoming,
     clientRenderKey: local.clientRenderKey,
+    resumeFinalPendingPersistence: local.resumeFinalPendingPersistence,
     text: local.text,
     think: local.think,
     thinkBlocks: local.thinkBlocks,
@@ -744,6 +766,7 @@ export function reconcileConversationSnapshotMessages(
               thinkingFinished: localFinal.thinkingFinished,
               finalResult: localFinal.finalResult,
               processingList: localFinal.processingList,
+              resumeFinalPendingPersistence: true,
               clientRenderKey:
                 localFinal.clientRenderKey || String(localFinal.id),
             }

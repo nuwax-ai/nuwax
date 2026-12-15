@@ -211,4 +211,80 @@ it('NW-081 恢复流终稿在同轮空占位重载后保留，冲突请求不继
       (message) => message.text === '恢复流新终稿',
     ),
   ).toBe(false);
+  act(() =>
+    result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+  );
+  await reload([user, blank, { ...blank, id: 5 }]);
+  expect(
+    result.current.messageList.some(
+      (message) => message.text === '恢复流新终稿',
+    ),
+  ).toBe(false);
+});
+
+it('NW-081 恢复流空占位被正式终稿替代且不串新轮', async () => {
+  const user = { id: 1, role: AssistantRoleEnum.USER, text: '调试问题' };
+  const blank = {
+    id: 2,
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '',
+    status: MessageStatusEnum.Complete,
+  };
+  const resumed = {
+    id: '12345678-1234-4123-8123-123456789abc',
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '恢复流新终稿',
+    status: MessageStatusEnum.Complete,
+    requestId: 'r1',
+    finalResult: { success: true, outputText: '恢复流新终稿' },
+  };
+  const { result } = renderHook(() => useConversationAgent());
+  const reload = async (messageList: any[]) => {
+    vi.mocked(apiAgentConversation).mockResolvedValueOnce({
+      data: { id: 901, taskStatus: TaskStatus.COMPLETE, messageList },
+    } as any);
+    await act(async () => {
+      await result.current.runAsync(901);
+    });
+  };
+  await reload([user, blank]);
+  act(() =>
+    result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+  );
+  await reload([user, blank]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).toBe('恢复流新终稿');
+  const formal = {
+    ...blank,
+    requestId: 'r1',
+    text: '修正后的正式答案',
+    finalResult: { success: true, outputText: '修正后的正式答案' },
+  };
+  await reload([user, { ...formal, requestId: 'other' }]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).toBe('恢复流新终稿');
+  await reload([user, formal]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).toBe('修正后的正式答案');
+  await reload([user, blank]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).toBe('修正后的正式答案');
+  const nextUser = { ...user, id: 3, text: '新问题' };
+  const nextAnswer = {
+    ...formal,
+    id: 4,
+    requestId: 'r2',
+    text: '新回答',
+    finalResult: { success: true, outputText: '新回答' },
+  };
+  await reload([user, formal, nextUser, nextAnswer]);
+  const turns = projectConversation(result.current.messageList).turns;
+  expect(turns.map((turn) => turn.finalAnswer.text)).toEqual([
+    '修正后的正式答案',
+    '新回答',
+  ]);
 });
