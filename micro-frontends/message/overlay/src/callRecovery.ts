@@ -113,10 +113,11 @@ export function createCallReports(get: () => Snapshot) {
 }
 
 // 房间终态只能证明通话不可再加入，不能从人数推断接听、拒绝或忙线。
+let roomRequestsInFlight = 0;
 export function startCallRecovery(calls: Calls) {
   let disposed = false;
-  let inFlight = 0;
   const timers = new Set<number>();
+  const controllers = new Set<AbortController>();
   const chat = useChatStore;
   let last:
     | { callId: string; time: number; pending: boolean; reconnected: boolean }
@@ -143,7 +144,7 @@ export function startCallRecovery(calls: Calls) {
     }
     const current = sessionGuard();
     // fetch 无法取消时，保留其实际占用，避免反复超时产生无限并发。
-    if (!current() || inFlight >= 2) return;
+    if (!current() || roomRequestsInFlight >= 2) return;
     const request = { callId, time: now, pending: true, reconnected: false };
     last = request;
     const stillRinging = () => {
@@ -157,13 +158,21 @@ export function startCallRecovery(calls: Calls) {
       );
     };
     try {
-      inFlight++;
-      const query = meetingPublicApi.roomInfoSafe(roomName).finally(() => {
-        inFlight--;
-      });
+      const controller = new AbortController();
+      controllers.add(controller);
+      roomRequestsInFlight++;
+      const query = meetingPublicApi
+        .roomInfoSafe(roomName, controller.signal)
+        .finally(() => {
+          roomRequestsInFlight--;
+          controllers.delete(controller);
+        });
       let timer: number | undefined;
       const timeout = new Promise<never>((_, reject) => {
-        timer = window.setTimeout(() => reject(new Error('timeout')), 5000);
+        timer = window.setTimeout(() => {
+          controller.abort();
+          reject(new Error('timeout'));
+        }, 5000);
         timers.add(timer);
       });
       let info: Awaited<ReturnType<typeof meetingPublicApi.roomInfoSafe>>;
@@ -221,6 +230,8 @@ export function startCallRecovery(calls: Calls) {
     onHostActive: () => void check('host'),
     dispose: () => {
       disposed = true;
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
       timers.forEach((timer) => window.clearTimeout(timer));
       timers.clear();
       offCalls();
