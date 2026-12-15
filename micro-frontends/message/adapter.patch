@@ -2814,15 +2814,14 @@ index 6cef569..f0843b1 100644
        if (isLooking(document)) {
          // ★判据翻真了：走正常补报入口（它自己会再查一遍判据，这里不抄近路）
          get().flushPendingRead();
-@@ -3725,7 +3760,7 @@ export const useChatStore = create<ChatState>((set, get) => {
-     //   于是变成 1 秒一次的连接乒乓，每次重连还顺带拉一份完整会话列表。
-     //   ★判据用 imSocket.active（connected/connecting/reconnecting），不是 connected：
-     //   两次调用是并发到达的，第一次的 CONNECT_ACK 尚未回来时 state 还是 connecting。
--    if (sameId(get().userId, opts.userId) && imSocket.active) return;
-+    if (disposed || (sameId(get().userId, opts.userId) && imSocket.active)) return;
-     set({
-       sessionGeneration: get().sessionGeneration + 1,
-       userId: opts.userId,
+@@ -3729,6 +3764,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+     revokeWindowSec?: number;
+     token: string | null;
+   }): Promise<void> {
++    if (disposed) return;
+     // ★★幂等（DEV-157）：同一身份、且连接已在推进中 ⇒ 什么都不做，直接返回。
+     //   再走一遍的代价不是"多打一次日志"：底下那串 deviceApi.register + connect +
+     //   loadConversations + refreshUnreadTotal 全是白做，而 connect() 会顶掉刚建立的
 @@ -3761,6 +3796,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      } catch {
        // 注册失败不阻塞登录（设备表是推送用的辅助数据）
