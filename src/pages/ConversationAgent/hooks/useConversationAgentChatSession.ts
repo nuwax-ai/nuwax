@@ -310,6 +310,24 @@ export function useConversationAgentChatSession(
     onReloadConversationHistoryAsync: async (id: number | string) =>
       (await runAsync(Number(id)))?.data?.messageList,
     resumeDebugSource: 'agent-dev:preview-tab-session',
+    onConversationSnapshot: (snapshot: {
+      id?: number;
+      messageList?: MessageInfo[];
+    }) => {
+      if (
+        !devConversationId ||
+        snapshot.id !== devConversationId ||
+        getCurrentConversationId() !== devConversationId ||
+        !Array.isArray(snapshot.messageList)
+      )
+        return;
+      const incoming = snapshot.messageList;
+      setMessageList((prev: MessageInfo[]) => {
+        if (!prev.some((message) => message.resumeFinalPendingPersistence))
+          return prev;
+        return reconcileConversationSnapshotMessages(prev, incoming);
+      });
+    },
     onTerminalTaskStatus: async (status: TaskStatus) => {
       if (!devConversationId) return;
       // 统一终态清算：轮询/sub 关闭路径拿到的终态同样要收敛状态机，
