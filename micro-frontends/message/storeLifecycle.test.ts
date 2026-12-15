@@ -24,6 +24,7 @@ let runtime: any;
 let notifications: any;
 let bridge: any;
 let reconcile: any;
+let recovery: any;
 const sockets: any[] = [];
 const me = vi.fn();
 const unreadTotal = vi.fn();
@@ -82,6 +83,10 @@ beforeAll(async () => {
     path.join(fixture, 'nuwax-im-web/src/unreadReconcile.ts'),
   );
   source = path.join(fixture, 'nuwax-im-web/src');
+  cpSync(
+    path.join(adapterDir, 'overlay/src/sessionRecovery.ts'),
+    path.join(source, 'sessionRecovery.ts'),
+  );
 
   vi.doMock(path.join(source, 'authMode.ts'), () => ({
     isPlatformMode: true,
@@ -139,6 +144,9 @@ beforeAll(async () => {
   );
   notifications = await import(
     /* @vite-ignore */ path.join(source, 'lib/notify.ts')
+  );
+  recovery = await import(
+    /* @vite-ignore */ path.join(source, 'sessionRecovery.ts')
   );
   reconcile = await import(
     /* @vite-ignore */ path.join(source, 'unreadReconcile.ts')
@@ -589,5 +597,53 @@ describe('嵌入通话的状态订阅', () => {
       useCallStore.getState().clearEnded();
     }
     expect(events.customEventSubscriberCount()).toBe(count);
+  });
+});
+
+describe('后台通话建连前的会话恢复', () => {
+  it('首次 503 后定时恢复并建立连接，恢复联网不会重复登录', async () => {
+    const stop = recovery.startSessionRecovery();
+    me.mockRejectedValueOnce({ httpStatus: 503 });
+    try {
+      const store = chat.useChatStore;
+      await store.getState().probePlatformSession();
+      expect(store.getState().authProbe).toBe('unavailable');
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(store.getState().userId).toBe('101');
+      expect(sockets.at(-1).connect).toHaveBeenCalledOnce();
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(me).toHaveBeenCalledTimes(2);
+    } finally {
+      stop();
+    }
+  });
+
+  it('持续异常只定时重试三次，联网可以唤醒，卸载后不再发请求', async () => {
+    const stop = recovery.startSessionRecovery();
+    me.mockRejectedValue({ httpStatus: 503 });
+    await chat.useChatStore.getState().probePlatformSession();
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(me).toHaveBeenCalledTimes(4);
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(me).toHaveBeenCalledTimes(5);
+    stop();
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(60000);
+    expect(me).toHaveBeenCalledTimes(5);
+  });
+
+  it('未认证不自动重试', async () => {
+    const stop = recovery.startSessionRecovery();
+    me.mockRejectedValueOnce({ httpStatus: 401 });
+    try {
+      await chat.useChatStore.getState().probePlatformSession();
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(me).toHaveBeenCalledOnce();
+    } finally {
+      stop();
+    }
   });
 });
