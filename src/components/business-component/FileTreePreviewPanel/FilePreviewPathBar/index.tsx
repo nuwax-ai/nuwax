@@ -24,7 +24,7 @@ import {
   message,
 } from 'antd';
 import classNames from 'classnames';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getFilePreviewPathSegments } from './getFilePreviewPathSegments';
 import styles from './index.less';
 
@@ -89,6 +89,25 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
     () => getFilePreviewPathSegments(fileNode),
     [fileNode],
   );
+  const pathBarRef = useRef<HTMLDivElement>(null);
+  const [verticalToggle, setVerticalToggle] = useState(false);
+  const hasPath = segments.length > 0;
+  useEffect(() => {
+    const bar = pathBarRef.current;
+    if (!bar) return;
+    const update = () => {
+      const width = bar.clientWidth;
+      if (width > 0) setVerticalToggle(width < 150);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [hasPath]);
   const showRefresh = Boolean(onRefresh) && canRefreshFile(fileNode);
   const saveLabel = saveState
     ? dict(`PC.Components.FilePreview.saveState.${saveState}`)
@@ -137,7 +156,7 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
   };
 
   return (
-    <div className={cx(styles.pathBar, className)}>
+    <div ref={pathBarRef} className={cx(styles.pathBar, className)}>
       <span className={cx(styles.pathLabel)} title={label}>
         {label}
       </span>
@@ -230,6 +249,7 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
           >
             <Segmented
               className={cx(styles.viewToggle)}
+              vertical={verticalToggle}
               value={viewFileType}
               onChange={(value) => {
                 if (value === 'preview' || value === 'code') {
