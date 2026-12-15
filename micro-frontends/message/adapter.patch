@@ -2172,21 +2172,50 @@ index 0000000..8b1cf77
 +  }
 +}
 diff --git a/nuwax-im-web/src/lib/customEvents.ts b/nuwax-im-web/src/lib/customEvents.ts
-index 8ee5552..ccd9ff5 100644
+index 8ee5552..3295ccf 100644
 --- a/nuwax-im-web/src/lib/customEvents.ts
 +++ b/nuwax-im-web/src/lib/customEvents.ts
-@@ -159,6 +159,11 @@ export function customEventSubscriberCount(): number {
+@@ -159,6 +159,29 @@ export function customEventSubscriberCount(): number {
    return subscribers.size;
  }
  
-+/** 宿主显式卸载时释放本会话的订阅者；保活隐藏不调用。 */
-+export function clearCustomEventSubscribers(): void {
-+  subscribers.clear();
++// 宿主监听随挂载释放。通话、会议等模块只订阅一次，复用模块时必须保留。
++const hostListeners = new Map<CustomEventSubscriber, CustomEventSubscriber>();
++
++function onHostEvent(cb: CustomEventSubscriber): () => void {
++  const listener = hostListeners.get(cb) ?? ((event: CustomEventBody) => cb(event));
++  hostListeners.set(cb, listener);
++  subscribers.add(listener);
++  return () => {
++    if (hostListeners.get(cb) === listener) offHostEvent(cb);
++  };
++}
++
++function offHostEvent(cb: CustomEventSubscriber): void {
++  const listener = hostListeners.get(cb);
++  if (listener) subscribers.delete(listener);
++  hostListeners.delete(cb);
++}
++
++export function clearHostEventSubscribers(): void {
++  for (const listener of hostListeners.values()) subscribers.delete(listener);
++  hostListeners.clear();
 +}
 +
  /**
   * ★安装 {@code window.__im} 桥（业务方从浏览器控制台接入的那扇门）。
   *
+@@ -179,8 +202,8 @@ export function installGlobalBridge(): void {
+ 
+   const existing = w.__im;
+   const bridge: Record<string, unknown> = isObject(existing) ? existing : {};
+-  if (typeof bridge.onCustomEvent !== 'function') bridge.onCustomEvent = onCustomEvent;
+-  if (typeof bridge.offCustomEvent !== 'function') bridge.offCustomEvent = offCustomEvent;
++  if (typeof bridge.onCustomEvent !== 'function') bridge.onCustomEvent = onHostEvent;
++  if (typeof bridge.offCustomEvent !== 'function') bridge.offCustomEvent = offHostEvent;
+   // ★另一个便宜的抓手：控制台里可以直接看"现在有几个订阅者"，不用打断点。
+   if (typeof bridge.customEventSubscriberCount !== 'function') {
+     bridge.customEventSubscriberCount = customEventSubscriberCount;
 diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
 index 1395c03..7c7b7bf 100644
 --- a/nuwax-im-web/src/lib/leaveGuard.ts
@@ -2510,6 +2539,112 @@ index e9e7938..04251f1 100644
 -  return doc != null && doc.visibilityState === 'visible' && doc.hasFocus() === true;
 +  return isMessageActive() && doc != null && doc.visibilityState === 'visible' && doc.hasFocus() === true;
  }
+diff --git a/nuwax-im-web/src/store/call.ts b/nuwax-im-web/src/store/call.ts
+index 8e540fe..657c5c4 100644
+--- a/nuwax-im-web/src/store/call.ts
++++ b/nuwax-im-web/src/store/call.ts
+@@ -34,7 +34,9 @@
+  */
+ import { create } from 'zustand';
+ 
+-import { callApi, meetingApi, meetingPublicApi, meetingRecordApi } from '../api';
++import { createCallReports, receivedSignal, traceCall } from '../callRecovery';
++import { getMessageRequestGeneration } from '../hostRuntime';
++import { meetingApi, meetingPublicApi, meetingRecordApi } from '../api';
+ import type {
+   ConversationSummaryDto,
+   MeetingGuestRoomView,
+@@ -283,6 +285,7 @@ interface CallState {
+ 
+   /** 订阅 WS 邀请与 3007 事件。幂等，App 级调用一次。 */
+   init: () => void;
++  finishExpiredCall: () => void;
+ 
+   startCall: (conv: ConversationSummaryDto, mediaType: VoipMediaType) => Promise<void>;
+   /**
+@@ -455,8 +458,10 @@ const heardCallIds = new Set<string>();
+ 
+ /** 返回 true 表示第一次见到；重复帧返回 false。 */
+ function firstHeard(callId: string): boolean {
+-  if (heardCallIds.has(callId)) return false;
+-  heardCallIds.add(callId);
++  const chat = useChatStore.getState();
++  const key = JSON.stringify([getMessageRequestGeneration(), chat.sessionGeneration, chat.userId, callId]);
++  if (heardCallIds.has(key)) return false;
++  heardCallIds.add(key);
+   // ★只保留最近一段，避免长期挂着无限增长
+   if (heardCallIds.size > 200) {
+     let drop = heardCallIds.size - 100;
+@@ -575,6 +580,7 @@ const EMPTY_CALL_MEDIA = {
+ };
+ 
+ export const useCallStore = create<CallState>((set, get) => {
++  const callApi = createCallReports(get);
+   /** 把一次通话写进气泡记录；★同一 msgId 只写第一次（避免挂断 + 断线双写）。 */
+   function record(call: CallInfo | null, status: CallRecordStatus, detail?: string): void {
+     if (!call?.msgId) return;
+@@ -1116,7 +1122,7 @@ export const useCallStore = create<CallState>((set, get) => {
+       // ★只有主叫能发 ended（服务端校验 senderId）；失败了也照样本地收场
+       if (st.call.msgId) {
+         void callApi
+-          .ended({ convId: st.call.convId, msgId: st.call.msgId, reason: 'timeout' })
++          .ended(st.call.callId, { convId: st.call.convId, msgId: st.call.msgId, reason: 'timeout' })
+           .catch(() => undefined);
+       }
+       finish('missed', '无人接听');
+@@ -1302,7 +1308,10 @@ export const useCallStore = create<CallState>((set, get) => {
+     const invite = parseVoipInvite(msg.body);
+     if (!invite) return;
+     // ★同一通电话的邀请只处理一次：重连补投/多端同步的重复帧绝不能再响一遍铃
+-    if (!firstHeard(invite.callId)) return;
++    if (!firstHeard(invite.callId)) {
++      traceCall(invite.callId, 'invite', 'duplicate-or-settled');
++      return;
++    }
+ 
+     /**
+      * ★★不能用 {@code senderId === 我} 一刀切掉邀请 —— 那会把自己打给自己的那通电话静默吞掉。
+@@ -1638,10 +1647,21 @@ export const useCallStore = create<CallState>((set, get) => {
+       onIncomingCallMessage(receiveInvite);
+       onCustomEvent((event) => {
+         const ev = parseVoipEvent(event.eventType, event.payload);
+-        if (ev) handleVoipEvent(ev);
++        if (!ev) return;
++        // 3007 可能早于邀请，先占用响铃去重键，但不阻断当前通话的后续状态。
++        firstHeard(ev.callId);
++        receivedSignal(ev.callId, ev.kind);
++        handleVoipEvent(ev);
+       });
+     },
+ 
++    finishExpiredCall: () => {
++      const { call, phase } = get();
++      if (call?.mode !== 'call') return;
++      if (phase === 'incoming') finish('missed', '通话已结束');
++      if (phase === 'outgoing') finish('canceled', '通话已结束');
++    },
++
+     startCall: async (conv, mediaType) => {
+       const phase = get().phase;
+       if (phase === 'incoming' || phase === 'outgoing' || phase === 'connecting' || phase === 'active') {
+@@ -1729,7 +1749,7 @@ export const useCallStore = create<CallState>((set, get) => {
+         //   到这里 msgId 才出现，所以在这一处补。
+         if (!isLiveCall(callId)) {
+           void callApi
+-            .ended({ convId: call.convId, msgId: sent.msgId, reason: 'cancel' })
++            .ended(call.callId, { convId: call.convId, msgId: sent.msgId, reason: 'cancel' })
+             .catch(() => undefined);
+           return;
+         }
+@@ -1859,7 +1879,7 @@ export const useCallStore = create<CallState>((set, get) => {
+       // ★只有主叫、且还没接通时才发 ended：接通后对端靠 ParticipantDisconnected 感知
+       if (call.direction === 'out' && ringing && call.msgId) {
+         void callApi
+-          .ended({ convId: call.convId, msgId: call.msgId, reason: 'cancel' })
++          .ended(call.callId, { convId: call.convId, msgId: call.msgId, reason: 'cancel' })
+           .catch(() => undefined);
+       }
+       // ★房间会议没有"取消邀请"这回事：{@code msgId} 永远是 undefined，
 diff --git a/nuwax-im-web/src/store/chat.ts b/nuwax-im-web/src/store/chat.ts
 index 6cef569..f0843b1 100644
 --- a/nuwax-im-web/src/store/chat.ts
