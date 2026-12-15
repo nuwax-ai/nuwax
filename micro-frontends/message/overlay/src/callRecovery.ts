@@ -115,6 +115,8 @@ export function createCallReports(get: () => Snapshot) {
 // 房间终态只能证明通话不可再加入，不能从人数推断接听、拒绝或忙线。
 export function startCallRecovery(calls: Calls) {
   let disposed = false;
+  let inFlight = 0;
+  const timers = new Set<number>();
   const chat = useChatStore;
   let last:
     | { callId: string; time: number; pending: boolean; reconnected: boolean }
@@ -134,13 +136,14 @@ export function startCallRecovery(calls: Calls) {
       return;
     const { callId, roomName } = call;
     const now = performance.now();
-    if (last?.callId === callId && now - last.time < 1500) {
+    if (last?.callId === callId && (last.pending || now - last.time < 1500)) {
       if ((trigger === 'connected' || trigger === 'host') && last.pending)
         last.reconnected = true;
       return;
     }
     const current = sessionGuard();
-    if (!current()) return;
+    // fetch 无法取消时，保留其实际占用，避免反复超时产生无限并发。
+    if (!current() || inFlight >= 2) return;
     const request = { callId, time: now, pending: true, reconnected: false };
     last = request;
     const stillRinging = () => {
@@ -154,13 +157,36 @@ export function startCallRecovery(calls: Calls) {
       );
     };
     try {
-      const info = await meetingPublicApi.roomInfoSafe(roomName);
+      inFlight++;
+      const query = meetingPublicApi.roomInfoSafe(roomName).finally(() => {
+        inFlight--;
+      });
+      let timer: number | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => reject(new Error('timeout')), 5000);
+        timers.add(timer);
+      });
+      let info: Awaited<ReturnType<typeof meetingPublicApi.roomInfoSafe>>;
+      try {
+        info = await Promise.race([query, timeout]);
+      } finally {
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timers.delete(timer);
+        }
+      }
       request.pending = false;
-      if (!stillRinging()) return;
+      if (last !== request || !stillRinging()) return;
       if (info?.room === roomName && (info.status === 2 || info.status === 3)) {
         traceCall(callId, 'room', 'ended');
         calls.getState().finishExpiredCall();
-      } else traceCall(callId, 'room', 'unconfirmed');
+      } else {
+        traceCall(callId, 'room', 'unconfirmed');
+        if (request.reconnected && trigger !== 'retry') {
+          last = undefined;
+          void check('retry');
+        }
+      }
     } catch {
       if (last !== request) return;
       last = undefined;
@@ -195,6 +221,8 @@ export function startCallRecovery(calls: Calls) {
     onHostActive: () => void check('host'),
     dispose: () => {
       disposed = true;
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
       offCalls();
       offChat();
       document.removeEventListener('visibilitychange', visible);

@@ -46,7 +46,7 @@ function deferred<T>() {
 }
 
 async function settle() {
-  for (let i = 0; i < 6; i += 1) await Promise.resolve();
+  for (let i = 0; i < 16; i += 1) await Promise.resolve();
 }
 
 function setVisibility(value: 'visible' | 'hidden') {
@@ -657,6 +657,61 @@ describe('嵌入通话的状态订阅', () => {
     await settle();
     expect(roomInfoSafe).toHaveBeenCalledTimes(2);
     expect(useCallStore.getState().phase).toBe('ended');
+  });
+  it('首查旧快照不能吞掉在途时的宿主切回', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ room: 'room', status: 2 });
+    invite('stale-snapshot');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    first.resolve({ room: 'room', status: 1 });
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
+  });
+  it('合并重连后首查挂起，限时补查并忽略迟到响应', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({ room: 'room', status: 2 });
+    invite('hung');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+    useCallStore.getState().clearEnded();
+    invite('new-call');
+    first.resolve({ room: 'room', status: 3 });
+    await settle();
+    expect(useCallStore.getState().phase).toBe('incoming');
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
+  });
+  it('两个请求均挂起时限制实际并发，卸载清理超时器', async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    invite('bounded-hung');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    await vi.advanceTimersByTimeAsync(5000);
+    recoveryInstance.onHostActive();
+    await vi.advanceTimersByTimeAsync(10000);
+    recoveryInstance.onHostActive();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('incoming');
+    stop();
+    first.resolve({ room: 'room', status: 2 });
+    second.resolve({ room: 'room', status: 2 });
+    await settle();
+    expect(useCallStore.getState().phase).toBe('incoming');
   });
   it('宿主切回被合并后如果已经接通，失败请求不能再补查', async () => {
     const first = deferred<unknown>();
