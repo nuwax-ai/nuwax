@@ -4,15 +4,16 @@
 .pathBar {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  column-gap: 8px;
   flex-shrink: 0;
   align-self: stretch;
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  height: 49px;
-  padding: 0 8px 0 16px;
+  min-height: 49px;
+  padding: 4px 8px 4px 16px;
   overflow: hidden;
   font-size: 13px;
   line-height: 22px;
@@ -30,17 +31,13 @@
   flex-shrink: 0;
   white-space: nowrap;
   font-size: 12px;
+
   &[data-state='error'] {
     color: @colorErrorText;
   }
+
   &[data-state='dirty'] {
     color: @colorWarningText;
-  }
-}
-
-@container (max-width: 360px) {
-  .saveStatusText {
-    display: none;
   }
 }
 
@@ -53,6 +50,31 @@
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+// 当前样式检查器尚未识别容器查询。
+/* stylelint-disable at-rule-no-unknown */
+@container (max-width: 440px) {
+  .pathLabel {
+    flex-basis: 100%;
+  }
+}
+
+@container (max-width: 360px) {
+  .saveStatusText {
+    display: none;
+  }
+}
+
+/* stylelint-enable at-rule-no-unknown */
 
 .viewToggle {
   flex-shrink: 0;
