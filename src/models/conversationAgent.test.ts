@@ -158,3 +158,57 @@ it('NW-081 清空切换后旧响应迟到，新会话及其消息保持不变', 
   expect(result.current.messageList.map((m) => m.text)).toEqual(['新会话消息']);
   expect(result.current.conversationInfo?.id).toBe(902);
 });
+
+it('NW-081 恢复流终稿在同轮空占位重载后保留，冲突请求不继承', async () => {
+  const user = { id: 1, role: AssistantRoleEnum.USER, text: '调试问题' };
+  const blank = {
+    id: 2,
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '',
+    status: MessageStatusEnum.Complete,
+  };
+  const resumed = {
+    id: '12345678-1234-4123-8123-123456789abc',
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '恢复流新终稿',
+    status: MessageStatusEnum.Complete,
+    requestId: 'r1',
+    finalResult: { success: true, outputText: '恢复流新终稿' },
+  };
+  const { result } = renderHook(() => useConversationAgent());
+  const reload = async (messages: any[]) => {
+    vi.mocked(apiAgentConversation).mockResolvedValueOnce({
+      data: { id: 901, taskStatus: TaskStatus.COMPLETE, messageList: messages },
+    } as any);
+    await act(async () => {
+      await result.current.runAsync(901);
+    });
+  };
+  await reload([user, blank]);
+  act(() =>
+    result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+  );
+  await reload([user, blank]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).toBe('恢复流新终稿');
+  act(() =>
+    result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+  );
+  await reload([user, { ...blank, requestId: 'other' }]);
+  expect(
+    projectConversation(result.current.messageList).turns[0].finalAnswer.text,
+  ).not.toBe('恢复流新终稿');
+  act(() =>
+    result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+  );
+  await reload([
+    { ...user, id: 3 },
+    { ...blank, id: 4 },
+  ]);
+  expect(
+    result.current.messageList.some(
+      (message) => message.text === '恢复流新终稿',
+    ),
+  ).toBe(false);
+});
