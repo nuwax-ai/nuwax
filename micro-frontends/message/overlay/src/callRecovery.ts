@@ -116,9 +116,12 @@ export function createCallReports(get: () => Snapshot) {
 export function startCallRecovery(calls: Calls) {
   let disposed = false;
   const chat = useChatStore;
-  let lastId = '';
-  let lastCheck = -Infinity;
-  const check = async () => {
+  let last:
+    | { callId: string; time: number; pending: boolean; reconnected: boolean }
+    | undefined;
+  const check = async (
+    trigger: 'page' | 'connected' | 'retry' = 'page',
+  ): Promise<void> => {
     const { call, phase } = calls.getState();
     if (
       !call ||
@@ -130,32 +133,42 @@ export function startCallRecovery(calls: Calls) {
       return;
     const { callId, roomName } = call;
     const now = performance.now();
-    if (lastId === callId && now - lastCheck < 1500) return;
-    lastId = callId;
-    lastCheck = now;
+    if (last?.callId === callId && now - last.time < 1500) {
+      if (trigger === 'connected' && last.pending) last.reconnected = true;
+      return;
+    }
     const current = sessionGuard();
     if (!current()) return;
+    const request = { callId, time: now, pending: true, reconnected: false };
+    last = request;
+    const stillRinging = () => {
+      const state = calls.getState();
+      return (
+        !disposed &&
+        current() &&
+        state.call?.callId === callId &&
+        state.call.roomName === roomName &&
+        state.phase === phase
+      );
+    };
     try {
       const info = await meetingPublicApi.roomInfoSafe(roomName);
-      const state = calls.getState();
-      if (
-        disposed ||
-        !current() ||
-        state.call?.callId !== callId ||
-        state.call.roomName !== roomName ||
-        state.phase !== phase
-      )
-        return;
+      request.pending = false;
+      if (!stillRinging()) return;
       if (info?.room === roomName && (info.status === 2 || info.status === 3)) {
         traceCall(callId, 'room', 'ended');
-        state.finishExpiredCall();
+        calls.getState().finishExpiredCall();
       } else traceCall(callId, 'room', 'unconfirmed');
     } catch {
-      // 网络刚恢复时首个请求可能先于链路就绪，允许紧随其后的 WS 重连再查一次。
-      if (lastId === callId && lastCheck === now) lastCheck = -Infinity;
-      if (!disposed && current()) traceCall(callId, 'room', 'unavailable');
+      if (last !== request) return;
+      last = undefined;
+      if (!stillRinging()) return;
+      traceCall(callId, 'room', 'unavailable');
+      // 首查未返回时合并掉的重连事件，在首查失败后只补一次。
+      if (request.reconnected && trigger !== 'retry') void check('retry');
     }
   };
+  const connected = () => void check('connected');
   const visible = () => {
     if (document.visibilityState === 'visible') void check();
   };
@@ -164,7 +177,7 @@ export function startCallRecovery(calls: Calls) {
     const call = calls.getState().call;
     if (call?.mode === 'call')
       traceCall(call.callId, 'socket', state.connState);
-    if (state.connState === 'connected') void check();
+    if (state.connState === 'connected') connected();
   });
   const offCalls = calls.subscribe((state, prev) => {
     const call = state.call ?? prev.call;
@@ -174,7 +187,7 @@ export function startCallRecovery(calls: Calls) {
   document.addEventListener('visibilitychange', visible);
   document.addEventListener('resume', visible);
   window.addEventListener('pageshow', visible);
-  window.addEventListener('online', check);
+  window.addEventListener('online', connected);
   window.addEventListener('focus', visible);
   return () => {
     disposed = true;
@@ -183,7 +196,7 @@ export function startCallRecovery(calls: Calls) {
     document.removeEventListener('visibilitychange', visible);
     document.removeEventListener('resume', visible);
     window.removeEventListener('pageshow', visible);
-    window.removeEventListener('online', check);
+    window.removeEventListener('online', connected);
     window.removeEventListener('focus', visible);
   };
 }
