@@ -118,6 +118,32 @@ describe('terminal history reload helpers', () => {
     expect(needsTerminalHistoryReload(list, [...list])).toBe(false);
   });
 
+  it('调试会话终态仅补回 outputText 时应更新空回答，重复快照不再刷新', () => {
+    const local = {
+      id: 103,
+      role: AssistantRoleEnum.ASSISTANT,
+      status: MessageStatusEnum.Complete,
+      clientRenderKey: 'local-answer',
+      requestId: 'request-1',
+      text: '',
+      think: '本地思考',
+    } as MessageInfo;
+    const incoming = {
+      ...local,
+      clientRenderKey: undefined,
+      finalResult: { success: true, outputText: '调试终稿' },
+    } as MessageInfo;
+    const current = [local];
+    expect(needsTerminalHistoryReload(current, [incoming])).toBe(true);
+    const merged = reconcileConversationSnapshotMessages(current, [incoming]);
+    expect(areMessageListsEquivalent(current, merged)).toBe(false);
+    expect(merged[0]).toMatchObject({
+      clientRenderKey: local.clientRenderKey,
+      finalResult: incoming.finalResult,
+    });
+    expect(needsTerminalHistoryReload(merged, [incoming])).toBe(false);
+  });
+
   it('immediately appends persisted messages returned by polling', () => {
     const current = [{ id: 1, role: AssistantRoleEnum.USER, text: 'u1' }];
     const incoming = [

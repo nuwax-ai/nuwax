@@ -356,7 +356,7 @@ const preserveFinalizedMessagePresentation = (
     (!local.requestId ||
       !incoming.requestId ||
       local.requestId === incoming.requestId) &&
-    Boolean((incoming.text || incoming.finalResult?.outputText || '').trim());
+    Boolean(incoming.text?.trim() || incoming.finalResult?.outputText?.trim());
   if (canRecoverInterruptedAnswer) {
     return {
       ...incoming,
@@ -428,6 +428,9 @@ const isSameMessageSnapshot = (
     String(left.id ?? '') === String(right.id ?? '') &&
     left.role === right.role &&
     (left.text || '') === (right.text || '') &&
+    // 调试预览的终稿可能只写入 outputText，普通正文和状态均不再变化。
+    (left.finalResult?.outputText || '') ===
+      (right.finalResult?.outputText || '') &&
     (left.think || '') === (right.think || '') &&
     left.status === right.status
   );

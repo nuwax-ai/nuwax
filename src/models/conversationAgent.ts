@@ -90,6 +90,7 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   appendOutgoingConversationMessages,
   preserveOptimisticMessageTail,
+  reconcileConversationSnapshotMessages,
   shouldDropLateMessageChunk,
 } from './conversationInfoMessageList';
 
@@ -376,13 +377,18 @@ export default () => {
         data?.messageList || [],
       );
       const len = _messageList?.length || 0;
+      // 终态 reload 可能早于回答落库。仅同一会话复用轮询的终稿保护，
+      // 首次加载与切换会话不能把之前的已落库历史合并进来。
+      const sameConversation =
+        currentConversationId !== null && data?.id === currentConversationId;
+      setMessageList((prev) => {
+        const merged = sameConversation
+          ? reconcileConversationSnapshotMessages(prev, _messageList)
+          : preserveOptimisticMessageTail(prev, _messageList);
+        messageListRef.current = merged;
+        return merged;
+      });
       if (len) {
-        // 保留本地末尾尚未落库的乐观消息（sub 续会话 / 切会话 reload 不再冲掉刚发送的用户消息）
-        setMessageList((prev) => {
-          const merged = preserveOptimisticMessageTail(prev, _messageList);
-          messageListRef.current = merged;
-          return merged;
-        });
         // 最后一条消息为"问答"时，获取问题建议
         const lastMessage = _messageList[len - 1];
         if (
@@ -408,12 +414,6 @@ export default () => {
       }
       // 不存在会话消息时，才显示开场白预置问题
       else {
-        // 后端暂返回空时仍保留本地乐观尾巴（避免冲掉刚发送的消息）
-        setMessageList((prev) => {
-          const merged = preserveOptimisticMessageTail(prev, []);
-          messageListRef.current = merged;
-          return merged;
-        });
         const guidQuestionDtos = data?.agent?.guidQuestionDtos || [];
         // 如果存在预置问题，显示预置问题
         setChatSuggestList(guidQuestionDtos);
