@@ -26,8 +26,7 @@ export interface SecondColumnShellGeometry {
  * 二级列在沉浸式客户端中的顶部几何：
  * - Windows/Linux 的背景顶边与 page-container 同退让；内部只保留两种避让量之差，
  *   因而菜单正文仍落在原来的纵坐标；
- * - macOS 保持整列背景满高，主导航与二级导航共同为左上角红绿灯/工具按钮退让；
- *   右侧 page-container 不退让，符合原生客户端的分区布局；
+ * - macOS 红绿灯和工具按钮位于主导航，二级列使用默认顶部间距与内容区标题对齐；
  * - 浏览器/独立窗口不注入样式。
  */
 export const resolveSecondColumnShellGeometry = (options: {
@@ -39,7 +38,7 @@ export const resolveSecondColumnShellGeometry = (options: {
   if (!options.immersiveShell) return {};
 
   if (!options.winLinuxShell) {
-    return { paddingTop: options.menuTop };
+    return {};
   }
 
   return {
