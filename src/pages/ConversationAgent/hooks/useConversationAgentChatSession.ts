@@ -9,7 +9,7 @@ import useConversation from '@/hooks/useConversation';
 import {
   areMessageListsEquivalent,
   needsTerminalHistoryReload,
-  preserveOptimisticMessageTail,
+  reconcileConversationSnapshotMessages,
 } from '@/models/conversationInfoMessageList';
 import { usePageModel } from '@/modelScopes/usePageModel';
 import { dict } from '@/services/i18nRuntime';
@@ -325,8 +325,8 @@ export function useConversationAgentChatSession(
             if (!needsTerminalHistoryReload(prev, list)) {
               return prev;
             }
-            // 保留本地乐观尾巴，避免终态兜底 reload 冲掉刚发送但后端尚未落库的消息
-            const merged = preserveOptimisticMessageTail(prev, list);
+            // 与轮询共用终稿校验，保留本地渲染标识、已定稿正文和未落库的乐观消息。
+            const merged = reconcileConversationSnapshotMessages(prev, list);
             return areMessageListsEquivalent(prev, merged) ? prev : merged;
           });
         }
