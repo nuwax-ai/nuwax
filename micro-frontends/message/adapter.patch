@@ -3503,3 +3503,40 @@ diff --git a/nuwax-im-web/vite.config.ts b/nuwax-im-web/vite.upstream.config.ts
 similarity index 100%
 rename from nuwax-im-web/vite.config.ts
 rename to nuwax-im-web/vite.upstream.config.ts
+diff --git a/nuwax-im-web/src/api/client.ts b/nuwax-im-web/src/api/client.ts
+index 6967d56..e7e18ac 100644
+--- a/nuwax-im-web/src/api/client.ts
++++ b/nuwax-im-web/src/api/client.ts
+@@ -94,6 +94,7 @@ export class ApiError extends Error {
+ /** {@link api} 的调用选项。 */
+ export interface ApiOptions {
+   method?: string;
++  signal?: AbortSignal;
+   body?: unknown;
+   query?: Record<string, string | number | boolean | undefined>;
+   /**
+@@ -134,6 +135,7 @@ export async function api<T>(path: string, init: ApiOptions = {}): Promise<T> {
+       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
+       // ★显式 same-origin（平台模式的凭据就是靠它自动带上的，见文件头）
+       credentials: 'same-origin',
++      signal: init.signal,
+     });
+   } catch (e) {
+     throw new ApiError('NETWORK', `网络不可达：${(e as Error).message}`);
+diff --git a/nuwax-im-web/src/api/index.ts b/nuwax-im-web/src/api/index.ts
+index 0d9712e..8c3c46c 100644
+--- a/nuwax-im-web/src/api/index.ts
++++ b/nuwax-im-web/src/api/index.ts
+@@ -1298,10 +1298,10 @@ export const meetingPublicApi = {
+    *
+    * <p>★查询失败时调用方<b>保持原样</b>（照旧显示"点击加入"），不编造状态。
+    */
+-  roomInfoSafe: (room: string) =>
++  roomInfoSafe: (room: string, signal?: AbortSignal) =>
+     api<MeetingGuestRoomView>(
+       `/api/instant-message/meetings/public/rooms/${encodeURIComponent(room)}`,
+-      { silentAuthFailure: true },
++      { silentAuthFailure: true, signal },
+     ),
+ 
+   /**

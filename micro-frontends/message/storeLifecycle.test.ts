@@ -625,7 +625,7 @@ describe('嵌入通话的状态订阅', () => {
     chat.useChatStore.setState({ connState: 'connected' });
     window.dispatchEvent(new Event('online'));
     await settle();
-    expect(roomInfoSafe).toHaveBeenCalledWith('room');
+    expect(roomInfoSafe).toHaveBeenCalledWith('room', expect.any(AbortSignal));
     expect(roomInfoSafe).toHaveBeenCalledOnce();
     expect(useCallStore.getState().phase).toBe('ended');
     expect(reports.declined).not.toHaveBeenCalled();
@@ -712,6 +712,71 @@ describe('嵌入通话的状态订阅', () => {
     second.resolve({ room: 'room', status: 2 });
     await settle();
     expect(useCallStore.getState().phase).toBe('incoming');
+  });
+  it('超时取消底层查询后，新来电和重新登录仍可查询，密集触发不增加并发', async () => {
+    let active = 0;
+    let peak = 0;
+    roomInfoSafe.mockImplementation((_room: string, signal: AbortSignal) => {
+      active++;
+      peak = Math.max(peak, active);
+      return new Promise((_resolve, reject) => {
+        signal.addEventListener(
+          'abort',
+          () => {
+            active--;
+            reject(new Error('aborted'));
+          },
+          { once: true },
+        );
+      });
+    });
+    invite('abort-first');
+    window.dispatchEvent(new Event('focus'));
+    for (let i = 0; i < 20; i++) recoveryInstance.onHostActive();
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(active).toBe(0);
+    expect(peak).toBeLessThanOrEqual(2);
+    signal('abort-first', 'cancel');
+    useCallStore.getState().clearEnded();
+    chat.useChatStore.setState({ userId: '102' });
+    stop();
+    recoveryInstance = callRecovery.startCallRecovery(useCallStore);
+    stop = recoveryInstance.dispose;
+    invite('after-login');
+    roomInfoSafe.mockResolvedValueOnce({ room: 'room', status: 2 });
+    recoveryInstance.onHostActive();
+    await settle();
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(peak).toBeLessThanOrEqual(2);
+  });
+  it('底层无视取消时，重挂不能绕过实际并发上限，释放后可恢复', async () => {
+    const first = deferred<unknown>();
+    const second = deferred<unknown>();
+    roomInfoSafe
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    invite('ignore-abort');
+    window.dispatchEvent(new Event('focus'));
+    recoveryInstance.onHostActive();
+    await vi.advanceTimersByTimeAsync(5000);
+    stop();
+    signal('ignore-abort', 'cancel');
+    useCallStore.getState().clearEnded();
+    chat.useChatStore.setState({ userId: '102' });
+    recoveryInstance = callRecovery.startCallRecovery(useCallStore);
+    stop = recoveryInstance.dispose;
+    invite('new-session');
+    recoveryInstance.onHostActive();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    first.resolve({ room: 'room', status: 2 });
+    await settle();
+    expect(useCallStore.getState().phase).toBe('incoming');
+    roomInfoSafe.mockResolvedValueOnce({ room: 'room', status: 3 });
+    recoveryInstance.onHostActive();
+    await settle();
+    expect(useCallStore.getState().phase).toBe('ended');
+    second.resolve({ room: 'room', status: 2 });
+    await settle();
   });
   it('宿主切回被合并后如果已经接通，失败请求不能再补查', async () => {
     const first = deferred<unknown>();
