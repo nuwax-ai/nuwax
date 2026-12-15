@@ -51,6 +51,20 @@ it('NW-081 调试会话重新加载时，空快照不能抹去本轮终稿，切
   expect(answer()).toBe('调试终稿');
   await reload(901);
   expect(answer()).toBe('调试终稿');
+  // 清空后同一会话的空快照不能从先前的本地终稿重新填充内容。
+  act(() => result.current.setMessageList([]));
+  await reload(901);
+  expect(answer()).toBe('');
+  act(() =>
+    result.current.setMessageList([
+      user,
+      {
+        ...blank,
+        clientRenderKey: 'local-answer',
+        finalResult: { success: true, outputText: '调试终稿' },
+      },
+    ] as MessageInfo[]),
+  );
   await reload(902);
   expect(answer()).toBe('');
 });
