@@ -37,10 +37,12 @@ const originalBridge = (window as any).NuwaClawBridge;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((finish) => {
+  let reject!: (error: Error) => void;
+  const promise = new Promise<T>((finish, fail) => {
+    reject = fail;
     resolve = finish;
   });
-  return { promise, resolve };
+  return { promise, resolve, reject };
 }
 
 async function settle() {
@@ -652,6 +654,64 @@ describe('嵌入通话的状态订阅', () => {
     expect(roomInfoSafe).toHaveBeenCalledTimes(2);
     expect(useCallStore.getState().phase).toBe('ended');
   });
+  it('NW-620 页面补查尚未返回时重连，首查失败后补查一次明确终态', async () => {
+    const first = deferred<unknown>();
+    roomInfoSafe.mockReturnValueOnce(first.promise).mockResolvedValueOnce({
+      room: 'room',
+      status: 2,
+    });
+    invite('resume-race');
+    document.dispatchEvent(new Event('resume'));
+    chat.useChatStore.setState({ connState: 'connected' });
+    window.dispatchEvent(new Event('focus'));
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    first.reject(new Error('offline'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(reports.ended).not.toHaveBeenCalled();
+    expect(reports.declined).not.toHaveBeenCalled();
+  });
+
+  it.each(['account', 'active', 'dispose', 'next'])(
+    'NW-620 重连后状态变化不再补查 %s',
+    async (reason) => {
+      const first = deferred<unknown>();
+      roomInfoSafe.mockReturnValueOnce(first.promise);
+      invite('race');
+      document.dispatchEvent(new Event('resume'));
+      chat.useChatStore.setState({ connState: 'connected' });
+      if (reason === 'account') chat.useChatStore.setState({ userId: '102' });
+      if (reason === 'active') useCallStore.setState({ phase: 'active' });
+      if (reason === 'dispose') stop();
+      if (reason === 'next') {
+        signal('race', 'cancel');
+        useCallStore.getState().clearEnded();
+        invite('next');
+      }
+      first.reject(new Error('offline'));
+      await settle();
+      expect(roomInfoSafe).toHaveBeenCalledOnce();
+    },
+  );
+
+  it('NW-620 补查期间再次联网且补查失败，不循环重试或推断终态', async () => {
+    const second = deferred<unknown>();
+    roomInfoSafe
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockReturnValueOnce(second.promise);
+    invite('bounded');
+    document.dispatchEvent(new Event('resume'));
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    chat.useChatStore.setState({ connState: 'connected' });
+    second.reject(new Error('offline'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('incoming');
+  });
+
   it('旧通话的补查响应不会结束新来电', async () => {
     const reply = deferred<unknown>();
     roomInfoSafe.mockReturnValue(reply.promise);
