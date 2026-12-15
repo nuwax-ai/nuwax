@@ -27,6 +27,8 @@ let reconcile: any;
 let recovery: any;
 const sockets: any[] = [];
 const me = vi.fn();
+const roomInfoSafe = vi.fn();
+const reports = { answered: vi.fn(), ended: vi.fn(), declined: vi.fn() };
 const unreadTotal = vi.fn();
 const register = vi.fn();
 const unregister = vi.fn();
@@ -84,6 +86,10 @@ beforeAll(async () => {
   );
   source = path.join(fixture, 'nuwax-im-web/src');
   cpSync(
+    path.join(adapterDir, 'overlay/src/callRecovery.ts'),
+    path.join(source, 'callRecovery.ts'),
+  );
+  cpSync(
     path.join(adapterDir, 'overlay/src/sessionRecovery.ts'),
     path.join(source, 'sessionRecovery.ts'),
   );
@@ -94,6 +100,8 @@ beforeAll(async () => {
   }));
   vi.doMock(path.join(source, 'api/index.ts'), () => ({
     authApi: { me },
+    callApi: reports,
+    meetingPublicApi: { roomInfoSafe },
     contactApi: { list: vi.fn().mockResolvedValue([]) },
     convApi: { list: vi.fn().mockResolvedValue({ records: [] }) },
     deviceApi: { register, unregister },
@@ -542,22 +550,210 @@ describe('消息 main store 的正式适配生命周期', () => {
 });
 
 describe('嵌入通话的状态订阅', () => {
-  it('卸载后复用同一模块，取消等状态仍能停铃，旧宿主不再收到事件', async () => {
+  let useCallStore: any;
+  let events: any;
+  let emitIncomingCallMessage: any;
+  let callRecovery: any;
+  let stop: () => void;
+  beforeEach(async () => {
     vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
     vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
     vi.doMock(path.join(source, 'lib/livekitRoom.ts'), () => ({
       setShareHolderApi: vi.fn(),
       leaveLiveKit: vi.fn().mockResolvedValue(undefined),
     }));
-    const { useCallStore } = await import(
+    ({ useCallStore } = await import(
       /* @vite-ignore */ path.join(source, 'store/call.ts')
-    );
-    const events = await import(
+    ));
+    events = await import(
       /* @vite-ignore */ path.join(source, 'lib/customEvents.ts')
     );
-    const { emitIncomingCallMessage } = await import(
+    ({ emitIncomingCallMessage } = await import(
       /* @vite-ignore */ path.join(source, 'lib/callSignals.ts')
+    ));
+    callRecovery = await import(
+      /* @vite-ignore */ path.join(source, 'callRecovery.ts')
     );
+    chat.useChatStore.setState({ userId: '101' });
+    useCallStore.getState().init();
+    stop = callRecovery.startCallRecovery(useCallStore);
+    roomInfoSafe.mockReset();
+    Object.values(reports).forEach((fn) =>
+      fn.mockReset().mockResolvedValue({}),
+    );
+  });
+  afterEach(() => {
+    stop();
+    useCallStore.getState().clearEnded();
+  });
+  function invite(callId: string) {
+    emitIncomingCallMessage({
+      msgId: '1',
+      convId: '2',
+      senderId: '3',
+      msgType: 'voip',
+      sendTime: Date.now(),
+      body: { callId, roomName: 'room', mediaType: 'audio' },
+    });
+  }
+  function signal(callId: string, kind: string) {
+    events.emitCustomEvent({
+      eventId: callId,
+      eventType: 'voip:' + kind,
+      payload: { callId },
+    });
+  }
+  it.each(['cancel', 'timeout', 'decline', 'answered'])(
+    '先收到 %s 再收到邀请不响铃，也不误报忙线',
+    (kind) => {
+      signal(kind, kind);
+      invite(kind);
+      expect(useCallStore.getState().phase).toBe('idle');
+      invite('other');
+      invite(kind);
+      expect(useCallStore.getState().phase).toBe('incoming');
+      expect(reports.declined).not.toHaveBeenCalled();
+    },
+  );
+  it('消息重连后只根据同一房间的明确终态停铃，不发拒绝或取消', async () => {
+    invite('recover');
+    roomInfoSafe.mockResolvedValue({ room: 'room', status: 2 });
+    chat.useChatStore.setState({ connState: 'connected' });
+    window.dispatchEvent(new Event('online'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledWith('room');
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    expect(useCallStore.getState().phase).toBe('ended');
+    expect(reports.declined).not.toHaveBeenCalled();
+    expect(reports.ended).not.toHaveBeenCalled();
+  });
+  it.each([
+    { room: 'room', active: false, status: null },
+    { room: 'other', status: 2 },
+    { room: 'room', status: 1, numParticipants: 0 },
+  ])('房间信息不足不误挂断 %j', async (info) => {
+    roomInfoSafe.mockResolvedValue(info);
+    invite('unknown');
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    expect(useCallStore.getState().phase).toBe('incoming');
+  });
+  it('恢复页面时查询失败，紧随其后的连接恢复可以重新查询', async () => {
+    invite('resume');
+    roomInfoSafe
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ room: 'room', status: 3 });
+    document.dispatchEvent(new Event('resume'));
+    await settle();
+    expect(useCallStore.getState().phase).toBe('incoming');
+    chat.useChatStore.setState({ connState: 'connected' });
+    await settle();
+    expect(roomInfoSafe).toHaveBeenCalledTimes(2);
+    expect(useCallStore.getState().phase).toBe('ended');
+  });
+  it('旧通话的补查响应不会结束新来电', async () => {
+    const reply = deferred<unknown>();
+    roomInfoSafe.mockReturnValue(reply.promise);
+    invite('previous');
+    window.dispatchEvent(new Event('pageshow'));
+    expect(roomInfoSafe).toHaveBeenCalledOnce();
+    signal('previous', 'cancel');
+    useCallStore.getState().clearEnded();
+    invite('next');
+    reply.resolve({ room: 'room', status: 2 });
+    await settle();
+    expect(useCallStore.getState().phase).toBe('incoming');
+  });
+  it('离线拒绝立即停铃，多次联网事件只上报一次', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    invite('offline');
+    useCallStore.getState().decline();
+    expect(reports.declined).not.toHaveBeenCalled();
+    expect(useCallStore.getState().phase).toBe('ended');
+    online.mockReturnValue(true);
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(reports.declined).toHaveBeenCalledOnce();
+  });
+  it('查询期间已接通，迟到的房间终态不挂断', async () => {
+    const reply = deferred<unknown>();
+    roomInfoSafe.mockReturnValue(reply.promise);
+    invite('active');
+    window.dispatchEvent(new Event('online'));
+    useCallStore.setState({ phase: 'active' });
+    reply.resolve({ room: 'room', status: 3 });
+    await settle();
+    expect(useCallStore.getState().phase).toBe('active');
+  });
+  it('拒绝先停铃，网络失败只重试一次并复用同一请求', async () => {
+    reports.declined.mockRejectedValue({ code: 'NETWORK' });
+    invite('decline');
+    useCallStore.getState().decline();
+    expect(useCallStore.getState().phase).toBe('ended');
+    await vi.advanceTimersByTimeAsync(8000);
+    expect(reports.declined).toHaveBeenCalledTimes(2);
+    expect(reports.declined.mock.calls[0][0]).toBe(
+      reports.declined.mock.calls[1][0],
+    );
+  });
+  it.each(['session', 'signal', '401', 'dispose'])(
+    '阻止过期或未授权重试 %s',
+    async (reason) => {
+      reports.declined.mockRejectedValueOnce({
+        httpStatus: reason === '401' ? 401 : 503,
+      });
+      invite('stale');
+      useCallStore.getState().decline();
+      await settle();
+      if (reason === 'session')
+        chat.useChatStore.setState({ sessionGeneration: 77 });
+      if (reason === 'signal') signal('stale', 'cancel');
+      if (reason === 'dispose') runtime.invalidateMessageRequests();
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(reports.declined).toHaveBeenCalledOnce();
+    },
+  );
+  it('取消上报保持原协议，接听后挂断不再补报接听', async () => {
+    const api = callRecovery.createCallReports(useCallStore.getState);
+    const req = { convId: '2', msgId: '1', reason: 'cancel' };
+    reports.ended.mockRejectedValueOnce({ httpStatus: 502 });
+    const sent = api.ended('out', req);
+    await vi.advanceTimersByTimeAsync(1000);
+    await sent;
+    expect(reports.ended.mock.calls).toEqual([[req], [req]]);
+    invite('in');
+    useCallStore.setState({ phase: 'connecting' });
+    reports.answered.mockRejectedValueOnce({ code: 'NETWORK' });
+    const answering = api.answered({ callId: 'in', convId: '2', msgId: '1' });
+    await settle();
+    useCallStore.getState().clearEnded();
+    await vi.advanceTimersByTimeAsync(1000);
+    await answering;
+    expect(reports.answered).toHaveBeenCalledOnce();
+  });
+  it('恢复日志可按 callId 关联且不记录邀请正文及房间名', () => {
+    const log = vi.spyOn(console, 'info').mockImplementation(() => {});
+    invite('trace-id');
+    signal('trace-id', 'cancel');
+    const entries = log.mock.calls
+      .filter(([tag]) => tag === '[IM-CALL-RECOVERY]')
+      .map(([, item]) => item);
+    expect(entries.map((e) => e.detail)).toEqual([
+      'incoming',
+      'cancel',
+      'ended',
+    ]);
+    for (const entry of entries)
+      expect(entry).toEqual({
+        callId: 'trace-id',
+        event: expect.any(String),
+        detail: expect.any(String),
+        at: expect.any(Number),
+      });
+  });
+  it('卸载后复用同一模块，取消等状态仍能停铃，旧宿主不再收到事件', async () => {
     const host = (window as any).__im;
     const oldListener = vi.fn();
     useCallStore.getState().init();
