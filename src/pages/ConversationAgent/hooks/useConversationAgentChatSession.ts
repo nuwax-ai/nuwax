@@ -92,6 +92,7 @@ export function useConversationAgentChatSession(
     setIsLoadingOtherInterface,
     isLoadingOtherInterface,
     handleClearSideEffect,
+    invalidateConversationQuery,
     runQueryConversation,
     runAsync,
     clearFilePanelInfo,
@@ -187,6 +188,7 @@ export function useConversationAgentChatSession(
    * 清空会话记录并创建新的开发会话
    */
   const handleClear = useCallback(async () => {
+    invalidateConversationQuery();
     handleClearSideEffect();
     // 重置是否还有更多消息
     setIsMoreMessage(false);
@@ -251,6 +253,7 @@ export function useConversationAgentChatSession(
     onAgentConfigInfo,
     selectedComputerId,
     handleClearSideEffect,
+    invalidateConversationQuery,
     setIsMoreMessage,
     clearFilePanelInfo,
     setMessageList,

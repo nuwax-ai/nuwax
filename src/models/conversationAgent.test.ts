@@ -68,3 +68,93 @@ it('NW-081 调试会话重新加载时，空快照不能抹去本轮终稿，切
   await reload(902);
   expect(answer()).toBe('');
 });
+
+it('NW-081 清空后旧详情迟到不能复活旧消息或覆盖新消息', async () => {
+  let resolveOld!: (
+    value: Awaited<ReturnType<typeof apiAgentConversation>>,
+  ) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof apiAgentConversation>>>(
+    (resolve) => {
+      resolveOld = resolve;
+    },
+  );
+  vi.mocked(apiAgentConversation).mockReset().mockReturnValueOnce(pending);
+  const { result } = renderHook(() => useConversationAgent());
+  let request!: Promise<unknown>;
+  act(() => {
+    request = result.current.runAsync(901);
+  });
+  await vi.waitFor(
+    () => expect(apiAgentConversation).toHaveBeenCalledWith(901),
+    { timeout: 2000 },
+  );
+  act(() => {
+    result.current.resetInit();
+    result.current.setMessageList([
+      { id: 8, role: AssistantRoleEnum.USER, text: '新会话消息' },
+    ] as MessageInfo[]);
+  });
+  await act(async () => {
+    resolveOld({
+      data: {
+        id: 901,
+        taskStatus: TaskStatus.COMPLETE,
+        messageList: [
+          { id: 2, role: AssistantRoleEnum.ASSISTANT, text: '旧终稿' },
+        ],
+      },
+    } as Awaited<ReturnType<typeof apiAgentConversation>>);
+    await request;
+  });
+  expect(result.current.messageList.map((m) => m.text)).toEqual(['新会话消息']);
+});
+
+it('NW-081 清空切换后旧响应迟到，新会话及其消息保持不变', async () => {
+  let finishOld!: (
+    value: Awaited<ReturnType<typeof apiAgentConversation>>,
+  ) => void;
+  const pending = new Promise<Awaited<ReturnType<typeof apiAgentConversation>>>(
+    (resolve) => {
+      finishOld = resolve;
+    },
+  );
+  vi.mocked(apiAgentConversation)
+    .mockReset()
+    .mockReturnValueOnce(pending)
+    .mockResolvedValueOnce({
+      data: {
+        id: 902,
+        taskStatus: TaskStatus.COMPLETE,
+        messageList: [
+          { id: 9, role: AssistantRoleEnum.USER, text: '新会话消息' },
+        ],
+      },
+    } as Awaited<ReturnType<typeof apiAgentConversation>>);
+  const { result } = renderHook(() => useConversationAgent());
+  act(() => {
+    void result.current.runAsync(901);
+  });
+  await vi.waitFor(() =>
+    expect(apiAgentConversation).toHaveBeenCalledWith(901),
+  );
+  act(() => {
+    result.current.invalidateConversationQuery();
+    result.current.setMessageList([]);
+  });
+  await act(async () => {
+    await result.current.runAsync(902);
+  });
+  await act(async () => {
+    finishOld({
+      data: {
+        id: 901,
+        messageList: [
+          { id: 2, role: AssistantRoleEnum.ASSISTANT, text: '旧终稿' },
+        ],
+      },
+    } as Awaited<ReturnType<typeof apiAgentConversation>>);
+    await Promise.resolve();
+  });
+  expect(result.current.messageList.map((m) => m.text)).toEqual(['新会话消息']);
+  expect(result.current.conversationInfo?.id).toBe(902);
+});
