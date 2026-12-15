@@ -23,7 +23,8 @@ import {
   updateMessageRuntime,
   type MessageHostProps,
 } from './hostRuntime';
-import { clearCustomEventSubscribers } from './lib/customEvents';
+import { useCallStore } from './store/call';
+import { clearHostEventSubscribers } from './lib/customEvents';
 import { disposeImNotifications } from './lib/notify';
 import { resetTitleBase } from './lib/titleBadge';
 import {
@@ -47,6 +48,8 @@ function render(props: MessageHostProps = {}, embedded = false): void {
     throw new Error('消息入口缺少应用内 #root 容器');
   beginMessageRuntime(element, props, embedded);
   beginImEmbeddedSession();
+  // 先接通信令，再由 React 启动会话，避免首次挂载期间错过通话事件。
+  useCallStore.getState().init();
   stopUnreadReconcile = startUnreadReconcile();
   resetTitleBase();
   queryClient = new QueryClient({
@@ -118,7 +121,7 @@ exportQiankunLifeCycles({
         queryClient = null;
         disposeImEmbeddedSession();
         disposeImNotifications();
-        clearCustomEventSubscribers();
+        clearHostEventSubscribers();
         resetTitleBase();
         endMessageRuntime();
       }

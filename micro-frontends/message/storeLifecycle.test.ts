@@ -127,6 +127,11 @@ beforeAll(async () => {
       }
     },
   }));
+  // 标签页仲裁依赖 BroadcastChannel 探测定时器，先用真实时钟完成一次。
+  const protocol = await import(
+    /* @vite-ignore */ path.join(source, 'ws/protocol.ts')
+  );
+  await protocol.ensureUniqueTabId();
   vi.useFakeTimers();
   chat = await import(/* @vite-ignore */ path.join(source, 'store/chat.ts'));
   runtime = await import(
@@ -525,5 +530,64 @@ describe('消息 main store 的正式适配生命周期', () => {
     expect(notification.onclick).toBeNull();
     expect(notification.close).toHaveBeenCalledOnce();
     expect(openConv).not.toHaveBeenCalled();
+  });
+});
+
+describe('嵌入通话的状态订阅', () => {
+  it('卸载后复用同一模块，取消等状态仍能停铃，旧宿主不再收到事件', async () => {
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    vi.doMock(path.join(source, 'lib/livekitRoom.ts'), () => ({
+      setShareHolderApi: vi.fn(),
+      leaveLiveKit: vi.fn().mockResolvedValue(undefined),
+    }));
+    const { useCallStore } = await import(
+      /* @vite-ignore */ path.join(source, 'store/call.ts')
+    );
+    const events = await import(
+      /* @vite-ignore */ path.join(source, 'lib/customEvents.ts')
+    );
+    const { emitIncomingCallMessage } = await import(
+      /* @vite-ignore */ path.join(source, 'lib/callSignals.ts')
+    );
+    const host = (window as any).__im;
+    const oldListener = vi.fn();
+    useCallStore.getState().init();
+    const count = events.customEventSubscriberCount();
+    host.onCustomEvent(oldListener);
+    expect(events.customEventSubscriberCount()).toBe(count + 1);
+    chat.disposeImEmbeddedSession();
+    events.clearHostEventSubscribers();
+    chat.beginImEmbeddedSession();
+    useCallStore.getState().init();
+    const current = vi.fn();
+    const off = host.onCustomEvent(current);
+    try {
+      for (const kind of ['cancel', 'decline', 'timeout', 'answered']) {
+        const callId = 'remount-' + kind;
+        emitIncomingCallMessage({
+          msgId: '1',
+          convId: '2',
+          senderId: '3',
+          msgType: 'voip',
+          sendTime: Date.now(),
+          body: { callId, roomName: 'room', mediaType: 'audio' },
+        });
+        expect(useCallStore.getState().phase).toBe('incoming');
+        events.emitCustomEvent({
+          eventId: callId,
+          eventType: 'voip:' + kind,
+          payload: { callId },
+        });
+        expect(useCallStore.getState().phase).toBe('ended');
+        useCallStore.getState().clearEnded();
+      }
+      expect(oldListener).not.toHaveBeenCalled();
+      expect(current).toHaveBeenCalledTimes(4);
+    } finally {
+      off();
+      useCallStore.getState().clearEnded();
+    }
+    expect(events.customEventSubscriberCount()).toBe(count);
   });
 });
