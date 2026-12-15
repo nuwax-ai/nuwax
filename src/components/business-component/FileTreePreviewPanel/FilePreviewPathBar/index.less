@@ -77,8 +77,19 @@
 /* stylelint-enable at-rule-no-unknown */
 
 .viewToggle {
-  flex-shrink: 0;
+  flex-shrink: 1;
+  min-width: 0;
+  max-width: 100%;
   line-height: normal;
+
+  &:global(.ant-segmented-vertical) {
+    :global(.ant-segmented-item-label) {
+      padding: 2px 4px;
+      line-height: 20px;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 .refreshButton {
