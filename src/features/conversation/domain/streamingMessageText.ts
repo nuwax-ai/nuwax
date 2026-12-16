@@ -42,28 +42,3 @@ export function appendMessageTextChunk(
     insertAt,
   )}`;
 }
-
-/**
- * 服务端快照的历史消息会把整轮正文合成一条 MessageInfo，逐 chunk 的
- * output id 已经不在了；同一段 text 内若过程块后面还有正文，只能按整条
- * 消息收口：正文保持到达顺序，过程块按原相对顺序移到末尾。
- */
-export function normalizeInterleavedProcessBlocks(input: string): string {
-  if (!input || !input.includes('<markdown-custom-process')) return input;
-  const blocks: string[] = [];
-  let body = '';
-  let cursor = 0;
-  for (const match of input.matchAll(PROCESS_BLOCK_PATTERN)) {
-    const start = match.index ?? 0;
-    const end = start + match[0].length;
-    let before = input.slice(cursor, start);
-    if (before.endsWith('\n\n')) before = before.slice(0, -2);
-    body += before;
-    blocks.push(match[0]);
-    cursor = end;
-    if (input.slice(cursor, cursor + 2) === '\n\n') cursor += 2;
-  }
-  if (blocks.length === 0) return input;
-  body += input.slice(cursor);
-  return `${body}${blocks.map((block) => `\n\n${block}\n\n`).join('')}`;
-}

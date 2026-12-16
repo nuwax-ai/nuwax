@@ -9,7 +9,6 @@ import { reconcileAcpPermissionStatusesInMessageList } from '@/components/busine
 import { reconcileFinalMessageState } from '@/components/business-component/AgentIntervention/utils/reconcileFinalMessageState';
 import { MESSAGE_PAGE_SIZE } from '@/constants/common.constants';
 import { canOpenDesktopFromEvent } from '@/features/conversation/domain/openDesktopEvent';
-import { normalizeInterleavedProcessBlocks } from '@/features/conversation/domain/streamingMessageText';
 import { mergeConversationInfoTaskStatus } from '@/features/conversation/domain/taskStatus';
 import {
   applyTerminalTaskStatus,
@@ -110,31 +109,6 @@ export interface UseConversationRuntimeSessionResult {
   effectiveIsActive: boolean;
   /** 显式重置并重装当前会话（同会话 id 重放用；语义同会话切换 effect） */
   resetAndReloadConversation: () => Promise<void>;
-}
-
-/**
- * 服务端历史/轮询快照会把一轮正文压成一条 MessageInfo，过程块可能仍在
- * 正文中间。加载时把同一消息内的正文收拢到过程块之前；实时流式仍走
- * 按 output id 精确重排的 reducer，两边最终顺序一致。
- */
-function hydrateConversationHistoryMessages(
-  messages: MessageInfo[],
-): MessageInfo[] {
-  const hydrated = hydrateMcpAskInteractionsInMessageList(messages);
-  let changed = false;
-  const ordered = hydrated.map((message) => {
-    if (
-      typeof message.text !== 'string' ||
-      !message.text.includes('<markdown-custom-process')
-    ) {
-      return message;
-    }
-    const text = normalizeInterleavedProcessBlocks(message.text);
-    if (text === message.text) return message;
-    changed = true;
-    return { ...message, text };
-  });
-  return changed ? ordered : hydrated;
 }
 
 export function useConversationRuntimeSession(
@@ -276,7 +250,7 @@ export function useConversationRuntimeSession(
         patchEvent: processInterventionSsePatch,
         reconcileMessages: reconcileAcpPermissionStatusesInMessageList,
       },
-      hydrateHistoryMessages: hydrateConversationHistoryMessages,
+      hydrateHistoryMessages: hydrateMcpAskInteractionsInMessageList,
       effectsAdapter: createRuntimeLineEffectsAdapter({
         setConversationInfo,
         getResources: () => effectsResourcesRef.current,

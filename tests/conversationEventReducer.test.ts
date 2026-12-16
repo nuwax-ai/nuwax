@@ -2,7 +2,6 @@ import {
   reduceConversationEvent,
   type ConversationEventReducerAdapters,
 } from '@/features/conversation/domain/reduceConversationEvent';
-import { normalizeInterleavedProcessBlocks } from '@/features/conversation/domain/streamingMessageText';
 import { parseMessageSegments } from '@/features/conversation/presentation-v2/parseMessageSegments';
 import { getCustomBlock } from '@/plugins/ds-markdown-process';
 import {
@@ -255,34 +254,6 @@ describe('reduceConversationEvent', () => {
     });
 
     const segments = parseMessageSegments(projection.messages[0].text);
-    expect(
-      segments
-        .filter((segment) => segment.type === 'text')
-        .map((segment) => segment.content),
-    ).toEqual(['第一段第二段第三段']);
-    expect(
-      segments
-        .filter((segment) => segment.type === 'process')
-        .map((segment) => segment.executeId),
-    ).toEqual(['child-tool-1', 'child-tool-2']);
-  });
-
-  it('历史快照的同一消息内正文跨过程块时，加载阶段收拢正文', () => {
-    const tool = (executeId: string): ProcessingInfo =>
-      ({
-        executeId,
-        type: 'Mcp',
-        name: 'mcp.chrome-devtools.new_page',
-        status: ProcessingEnum.EXECUTING,
-      } as ProcessingInfo);
-    let snapshotText = getCustomBlock('第一段', tool('child-tool-1'));
-    snapshotText += '第二段';
-    snapshotText = getCustomBlock(snapshotText, tool('child-tool-2'));
-    snapshotText += '第三段';
-
-    const segments = parseMessageSegments(
-      normalizeInterleavedProcessBlocks(snapshotText),
-    );
     expect(
       segments
         .filter((segment) => segment.type === 'text')
