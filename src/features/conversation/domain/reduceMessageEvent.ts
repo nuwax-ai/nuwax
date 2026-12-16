@@ -4,6 +4,7 @@ import type {
   ConversationChatMessage,
   MessageInfo,
 } from '@/types/interfaces/conversationInfo';
+import { appendMessageTextChunk } from './streamingMessageText';
 
 export interface MessageEventReduction {
   messages: MessageInfo[];
@@ -76,6 +77,16 @@ export function reduceMessageEvent(
       message.text || '',
       message.thinkBlocks?.[message.thinkBlocks.length - 1] || '',
     );
+  // 同一后端输出 id 的正文可能跨工具事件继续到达；此时过程块已追加在
+  // message.text 末尾，必须把新正文插回过程块之前，否则轨迹展开后同一段
+  // 文字会被工具卡片切开。换成新 id 时不移动：那可能是新 assistant 输出，
+  // 过程块仍应位于两段输出之间。
+  const continuesOutputMessage =
+    !!chunk.id && activeOutputMessageId === chunk.id;
+  const appendOutputText = (before: string, text: string): string =>
+    continuesOutputMessage
+      ? appendMessageTextChunk(before, text)
+      : `${before}${text}`;
 
   if (chunk.type === MessageModeEnum.THINK) {
     // 思考按流式位置写入 text 内联标签（plugins/ds-markdown-think 协议），
@@ -100,7 +111,10 @@ export function reduceMessageEvent(
   } else if (chunk.type === MessageModeEnum.QUESTION) {
     nextMessage = {
       ...currentMessage,
-      text: `${closeOpenThinkBlock(currentMessage)}${chunk.text}`,
+      text: appendOutputText(
+        closeOpenThinkBlock(currentMessage),
+        chunk.text,
+      ),
       thinkingFinished: true,
       status: (chunk.finished
         ? null
@@ -123,7 +137,10 @@ export function reduceMessageEvent(
     nextActiveOutputMessageId = chunk.id;
     nextMessage = {
       ...currentMessage,
-      text: `${closeOpenThinkBlock(currentMessage)}${chunk.text}`,
+      text: appendOutputText(
+        closeOpenThinkBlock(currentMessage),
+        chunk.text,
+      ),
       thinkingFinished: true,
       status: chunk.finished
         ? MessageStatusEnum.Complete

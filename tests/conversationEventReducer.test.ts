@@ -2,6 +2,8 @@ import {
   reduceConversationEvent,
   type ConversationEventReducerAdapters,
 } from '@/features/conversation/domain/reduceConversationEvent';
+import { normalizeInterleavedProcessBlocks } from '@/features/conversation/domain/streamingMessageText';
+import { parseMessageSegments } from '@/features/conversation/presentation-v2/parseMessageSegments';
 import { getCustomBlock } from '@/plugins/ds-markdown-process';
 import {
   AssistantRoleEnum,
@@ -189,6 +191,108 @@ describe('reduceConversationEvent', () => {
       'output-2',
       'assistant-owner',
     ]);
+  });
+
+  it('同一输出消息的正文在工具事件后继续到达时仍连成一句', () => {
+    const tool = (executeId: string, name: string): ProcessingInfo =>
+      ({
+        executeId,
+        type: 'Mcp',
+        name,
+        status: ProcessingEnum.EXECUTING,
+      } as ProcessingInfo);
+    const adaptersWithBlocks: ConversationEventReducerAdapters = {
+      ...adapters,
+      renderProcessingBlock: getCustomBlock,
+    };
+    const send = (
+      projection: {
+        messages: MessageInfo[];
+        activeOutputMessageId: string;
+      },
+      eventType: ConversationEventTypeEnum,
+      data: unknown,
+    ) =>
+      reduceConversationEvent(
+        projection,
+        'assistant-owner',
+        event(eventType, data),
+        adaptersWithBlocks,
+      );
+    let projection = {
+      messages: [owner()],
+      activeOutputMessageId: '',
+    };
+    projection = send(projection, ConversationEventTypeEnum.MESSAGE, {
+      id: 'output-1',
+      type: MessageModeEnum.CHAT,
+      text: '第一段',
+      finished: false,
+    });
+    projection = send(projection, ConversationEventTypeEnum.PROCESSING, {
+      executeId: 'child-tool-1',
+      type: 'Mcp',
+      name: 'mcp.chrome-devtools.new_page',
+      status: ProcessingEnum.EXECUTING,
+    });
+    projection = send(projection, ConversationEventTypeEnum.MESSAGE, {
+      id: 'output-1',
+      type: MessageModeEnum.CHAT,
+      text: '第二段',
+      finished: false,
+    });
+    projection = send(projection, ConversationEventTypeEnum.PROCESSING, {
+      executeId: 'child-tool-2',
+      type: 'Mcp',
+      name: 'mcp.chrome-devtools.take_snapshot',
+      status: ProcessingEnum.EXECUTING,
+    });
+    projection = send(projection, ConversationEventTypeEnum.MESSAGE, {
+      id: 'output-1',
+      type: MessageModeEnum.CHAT,
+      text: '第三段',
+      finished: true,
+    });
+
+    const segments = parseMessageSegments(projection.messages[0].text);
+    expect(
+      segments
+        .filter((segment) => segment.type === 'text')
+        .map((segment) => segment.content),
+    ).toEqual(['第一段第二段第三段']);
+    expect(
+      segments
+        .filter((segment) => segment.type === 'process')
+        .map((segment) => segment.executeId),
+    ).toEqual(['child-tool-1', 'child-tool-2']);
+  });
+
+  it('历史快照的同一消息内正文跨过程块时，加载阶段收拢正文', () => {
+    const tool = (executeId: string): ProcessingInfo =>
+      ({
+        executeId,
+        type: 'Mcp',
+        name: 'mcp.chrome-devtools.new_page',
+        status: ProcessingEnum.EXECUTING,
+      } as ProcessingInfo);
+    let snapshotText = getCustomBlock('第一段', tool('child-tool-1'));
+    snapshotText += '第二段';
+    snapshotText = getCustomBlock(snapshotText, tool('child-tool-2'));
+    snapshotText += '第三段';
+
+    const segments = parseMessageSegments(
+      normalizeInterleavedProcessBlocks(snapshotText),
+    );
+    expect(
+      segments
+        .filter((segment) => segment.type === 'text')
+        .map((segment) => segment.content),
+    ).toEqual(['第一段第二段第三段']);
+    expect(
+      segments
+        .filter((segment) => segment.type === 'process')
+        .map((segment) => segment.executeId),
+    ).toEqual(['child-tool-1', 'child-tool-2']);
   });
 
   it('T05：协议 ERROR 投影 Error 消息并返回 FAILED', () => {

@@ -24,6 +24,7 @@ import {
 } from '@/constants/common.constants';
 import { EVENT_TYPE } from '@/constants/event.constants';
 import { reduceTerminalEvent } from '@/features/conversation/domain/reduceTerminalEvent';
+import { appendMessageTextChunk } from '@/features/conversation/domain/streamingMessageText';
 import {
   classifyWorkspaceFileRefresh,
   streamingContentRefreshAction,
@@ -1450,10 +1451,13 @@ export default () => {
             // 插入新的消息
             arraySpliceAction = 0;
           } else {
+            const continuesOutput = !!id && messageIdRef.current === id;
             messageIdRef.current = id;
             newMessage = {
               ...currentMessage,
-              text: `${closeOpenThinkBlock()}${text}`,
+              text: continuesOutput
+                ? appendMessageTextChunk(closeOpenThinkBlock(), text)
+                : `${closeOpenThinkBlock()}${text}`,
               // 后端 THINK 分片始终可能为 finished=false；首个正文分片即代表本轮思考结束。
               thinkingFinished: true,
               // 如果finished为true，则状态为Complete，否则为Incomplete
