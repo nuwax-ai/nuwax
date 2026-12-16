@@ -288,3 +288,143 @@ it('NW-081 恢复流空占位被正式终稿替代且不串新轮', async () => 
     '新回答',
   ]);
 });
+
+it('NW-081 正式终稿仅回退缺省的恢复流字段，显式空值和冲突保持边界', async () => {
+  const user = { id: 1, role: AssistantRoleEnum.USER, text: '问题' };
+  const blank = {
+    id: 2,
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '',
+    status: MessageStatusEnum.Complete,
+  };
+  const resumed = {
+    id: '12345678-1234-4123-8123-123456789abc',
+    role: AssistantRoleEnum.ASSISTANT,
+    text: '临时终稿',
+    status: MessageStatusEnum.Complete,
+    requestId: 'r1',
+    finalResult: { success: true, outputText: '临时终稿' },
+    think: '本地思考',
+    thinkBlocks: ['本地思考'],
+    attachments: [{ fileName: '本地附件' }],
+    processingList: [{ executeId: 'local-tool' }],
+  };
+  const { result } = renderHook(() => useConversationAgent());
+  const reload = async (messages: any[]) => {
+    vi.mocked(apiAgentConversation).mockResolvedValueOnce({
+      data: { id: 901, taskStatus: TaskStatus.COMPLETE, messageList: messages },
+    } as any);
+    await act(async () => {
+      await result.current.runAsync(901);
+    });
+  };
+  const prepare = async () => {
+    act(() =>
+      result.current.setMessageList([user, blank, resumed] as MessageInfo[]),
+    );
+    await reload([user, blank]);
+  };
+  await reload([user, blank]);
+  await prepare();
+  const formal = {
+    ...blank,
+    requestId: 'r1',
+    text: '正式答案',
+    finalResult: { success: true, outputText: '正式答案' },
+  };
+  await reload([user, formal]);
+  expect(result.current.messageList[1]).toMatchObject({
+    text: '正式答案',
+    think: '本地思考',
+    thinkBlocks: ['本地思考'],
+    attachments: [{ fileName: '本地附件' }],
+    processingList: [{ executeId: 'local-tool' }],
+  });
+  await reload([user, blank]);
+  expect(result.current.messageList[1]).toMatchObject({
+    text: '正式答案',
+    think: '本地思考',
+  });
+  await prepare();
+  await reload([user, { ...formal, requestId: 'other', think: '冲突思考' }]);
+  expect(result.current.messageList[1]).toMatchObject({
+    think: '本地思考',
+    resumeFinalPendingPersistence: true,
+  });
+  await reload([
+    user,
+    {
+      ...formal,
+      think: '服务端思考',
+      attachments: [{ fileName: '服务端附件' }],
+    },
+  ]);
+  expect(result.current.messageList[1]).toMatchObject({
+    think: '服务端思考',
+    thinkBlocks: ['本地思考'],
+    attachments: [{ fileName: '服务端附件' }],
+    processingList: [{ executeId: 'local-tool' }],
+  });
+  await prepare();
+  await reload([
+    user,
+    {
+      ...formal,
+      think: '',
+      thinkBlocks: [],
+      attachments: [],
+      processingList: [],
+    },
+  ]);
+  expect(result.current.messageList[1]).toMatchObject({
+    think: '',
+    thinkBlocks: [],
+    attachments: [],
+    processingList: [],
+  });
+  await prepare();
+  await reload([
+    user,
+    {
+      ...formal,
+      think: null,
+      thinkBlocks: null,
+      attachments: null,
+      processingList: null,
+    },
+  ]);
+  expect(result.current.messageList[1]).toMatchObject({
+    think: null,
+    thinkBlocks: null,
+    attachments: null,
+    processingList: null,
+  });
+  const newUser = { ...user, id: 3, text: '第二轮' };
+  const newAnswer = {
+    ...formal,
+    id: 4,
+    requestId: 'r2',
+    text: '新回答',
+    finalResult: { success: true, outputText: '新回答' },
+  };
+  await reload([
+    user,
+    {
+      ...formal,
+      think: '',
+      thinkBlocks: [],
+      attachments: [],
+      processingList: [],
+    },
+    newUser,
+    newAnswer,
+  ]);
+  expect(
+    projectConversation(result.current.messageList).turns.map(
+      (turn) => turn.finalAnswer.text,
+    ),
+  ).toEqual(['正式答案', '新回答']);
+  act(() => result.current.resetInit());
+  await reload([]);
+  expect(result.current.messageList).toEqual([]);
+});
