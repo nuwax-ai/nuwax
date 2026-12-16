@@ -354,6 +354,18 @@ const preserveFinalizedMessagePresentation = (
   ) {
     return {
       ...incoming,
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'think') && {
+        think: local.think,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'thinkBlocks') && {
+        thinkBlocks: local.thinkBlocks,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'attachments') && {
+        attachments: local.attachments,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'processingList') && {
+        processingList: local.processingList,
+      }),
       clientRenderKey: local.clientRenderKey,
       resumeFinalPendingPersistence: false,
     };
