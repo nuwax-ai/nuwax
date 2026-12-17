@@ -763,7 +763,7 @@ index 00000000..36ba2ec7
 +  );
 +}
 diff --git a/nuwax-im-web/src/components/ChatWindow.tsx b/nuwax-im-web/src/components/ChatWindow.tsx
-index 3d170d7b..3a01e77d 100644
+index 3d170d7..d690f95 100644
 --- a/nuwax-im-web/src/components/ChatWindow.tsx
 +++ b/nuwax-im-web/src/components/ChatWindow.tsx
 @@ -1,4 +1,5 @@
@@ -803,6 +803,15 @@ index 3d170d7b..3a01e77d 100644
      return detach;
    }, [notifyOn]);
    /**
+@@ -2156,7 +2159,7 @@ export default function ChatWindow({
+   //   ★这一处与「+ → 添加标签页」「管理标签页」**三处必须成对传**：
+   //   漏一处就会留下"菜单里能加回来、加完标签行没有"的死按钮（同 DEV-311 那条纪律）。
+   //   ★active 的回退自动兜住"停在 AI任务页时切到聊天类智能体会话"：当帧弹回「消息」。
+-  const visibleTabs = visibleTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv);
++  const visibleTabs = visibleTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv, conversationTasksProvider.available);
+   /**
+    * ★★DEV-434：当前选中的是不是一个**真实存在**的自定义链接。
+    *
 @@ -2250,8 +2253,7 @@ export default function ChatWindow({
        return next;
      });
@@ -842,6 +851,15 @@ index 3d170d7b..3a01e77d 100644
    };
  
    const removePending = (id: string): void => {
+@@ -5730,7 +5732,7 @@ export default function ChatWindow({
+   //   去掉添加菜单里的入口"）—— 只改上面那一处，自聊里的「+」照样能把资料库加回来，
+   //   加完顶部什么都不多，正是这条注释警告过的那种死按钮。
+   // ★★2026-12-14：第 7 参 isChatAgentConv —— 聊天类智能体会话里，AI任务也不许从「+」加回来。
+-  const missingTabs = addableTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv);
++  const missingTabs = addableTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv, conversationTasksProvider.available);
+   const plusItems: MenuProps['items'] = [
+     {
+       key: 'add',
 @@ -5837,6 +5839,8 @@ export default function ChatWindow({
        />
      ) : active === 'files' ? (
@@ -888,7 +906,7 @@ index 3d170d7b..3a01e77d 100644
        {/* ★★DEV-256：顶栏右侧那个「添加群员」图标打开的弹窗。
            ★与「成员」面板里那个图标用的是**同一个组件** —— 两个入口一份实现。
 diff --git a/nuwax-im-web/src/components/ManageTabsModal.tsx b/nuwax-im-web/src/components/ManageTabsModal.tsx
-index a5a29544..47557639 100644
+index a5a2954..d1ee00a 100644
 --- a/nuwax-im-web/src/components/ManageTabsModal.tsx
 +++ b/nuwax-im-web/src/components/ManageTabsModal.tsx
 @@ -59,6 +59,7 @@ export default function ManageTabsModal({
@@ -899,6 +917,17 @@ index a5a29544..47557639 100644
  }: {
    open: boolean;
    keys: readonly TopTabKey[];
+@@ -131,8 +132,9 @@ export default function ManageTabsModal({
+    * ★默认 false（fail-closed）：判不出来就少列一项，与 {@code cloudAssistantOnly} 同口径。
+    */
+   isCloudAssistant?: boolean;
++  tasksAvailable?: boolean;
+ }) {
+-  const listable = manageableTabDefs(isGroup, isAgentConv, isChatAgent, isCloudAssistant);
++  const listable = manageableTabDefs(isGroup, isAgentConv, isChatAgent, isCloudAssistant, tasksAvailable);
+   // ★★DEV-265：**这次没渲染出来**的那些项（单聊里就是群公告 / 入群申请 / 设置 / 成员）。
+   //   它们必须在下一次 onChange 时被**原样补回**偏好里 —— 理由见下面那段（实测得来）。
+   const listableKeys = new Set(listable.map((t) => t.key));
 diff --git a/nuwax-im-web/src/components/MessageBubble.tsx b/nuwax-im-web/src/components/MessageBubble.tsx
 index c4bec6e0..7799ad62 100644
 --- a/nuwax-im-web/src/components/MessageBubble.tsx
@@ -940,7 +969,7 @@ index c4bec6e0..7799ad62 100644
        content: '将从所有群成员的聊天记录中删除，各端会看到「消息已被管理员删除」占位，不可恢复。',
        okText: '删除',
 diff --git a/nuwax-im-web/src/components/TabIcon.tsx b/nuwax-im-web/src/components/TabIcon.tsx
-index d8bd3379..23401c25 100644
+index d8bd337..2bfedcd 100644
 --- a/nuwax-im-web/src/components/TabIcon.tsx
 +++ b/nuwax-im-web/src/components/TabIcon.tsx
 @@ -35,19 +35,7 @@
@@ -964,6 +993,14 @@ index d8bd3379..23401c25 100644
  
  /** 图标组件的最小签名：只暴露 {@code size}，颜色由组件自己决定。 */
  type TabIconFn = (p: { size?: number }) => ReactElement;
+@@ -57,6 +45,7 @@ const TAB_ICONS: Record<TopTabKey, TabIconFn> = {
+   messages: (p) => <IconBubbleSolid {...p} />,
+   members: (p) => <IconUsersSolid {...p} />,
+   files: (p) => <IconFolderSolid {...p} />,
++  tasks: (p) => <IconTaskSolid {...p} />,
+   search: (p) => <IconSearchSolid {...p} />,
+   pin: (p) => <IconPinSolid {...p} />,
+   announcement: (p) => <IconMegaphoneSolid {...p} />,
 diff --git a/nuwax-im-web/src/dev/conversationTasksMock.ts b/nuwax-im-web/src/dev/conversationTasksMock.ts
 new file mode 100644
 index 00000000..f3365d9b
@@ -1346,17 +1383,17 @@ index 00000000..04c32a33
 +      false,
 +    );
 +    assert.equal(
-+      isTabAllowedIn('tasks', isGroup, false, false, false, true),
++      isTabAllowedIn('tasks', isGroup, false, false, false, false, false, false, true),
 +      true,
 +    );
 +    assert.equal(
-+      addableTabKeys(['messages'], isGroup, false, false, false, true).some(
++      addableTabKeys(['messages'], isGroup, false, false, false, false, false, false, true).some(
 +        (tab) => tab.key === 'tasks',
 +      ),
 +      true,
 +    );
 +    assert.equal(
-+      manageableTabDefs(isGroup, true).some((tab) => tab.key === 'tasks'),
++      manageableTabDefs(isGroup, false, false, false, true).some((tab) => tab.key === 'tasks'),
 +      true,
 +    );
 +  }
@@ -2331,7 +2368,7 @@ index 71ca56fd..bb7cf221 100644
    const next = formatUnreadTitle(baseTitle, unread);
    write(next);
 diff --git a/nuwax-im-web/src/lib/topTabs.test.ts b/nuwax-im-web/src/lib/topTabs.test.ts
-index 0ed9fcf5..92ba161a 100644
+index 0ed9fcf..f9986a1 100644
 --- a/nuwax-im-web/src/lib/topTabs.test.ts
 +++ b/nuwax-im-web/src/lib/topTabs.test.ts
 @@ -61,7 +61,7 @@ test('★没有存过偏好（null / 空串）⇒ 默认全量（用户本轮把
@@ -2343,11 +2380,63 @@ index 0ed9fcf5..92ba161a 100644
  });
  
  test('★存坏了（非 JSON / 不是数组）⇒ 回落默认全量，不能抛', () => {
+@@ -186,7 +186,7 @@ test('★normalizeTabKeys：写路径也要规范化（复选组回传的顺序
+ test('★★DEV-257：声明顺序与用户逐字点名的六项完全一致（标签行从左到右）', () => {
+   assert.deepEqual(
+     TOP_TABS.map((t) => t.label),
+-    ['消息', 'Pin', '资料库', '群公告', '文件', '入群申请', '投票', 'AI任务', '设置', '搜索', '成员'],
++    ['消息', 'Pin', '资料库', '群公告', '文件', '任务', '入群申请', '投票', 'AI任务', '设置', '搜索', '成员'],
+     '前六项是用户逐字点名的顺序；投票为 2026-12-12 新增群专属标签；'
+       + 'AI任务为 2026-12-13 新增智能体会话专属标签（排在投票之后）；'
+       + '待办已迁到左栏 Tab（2026-12-15），不再占用会话顶栏标签位；'
+@@ -551,7 +551,7 @@ test('★★DEV-265：管理标签页的列表 = 全量按 groupOnly 投影（
+   //   与 groupOnly 同一条纪律（列出来只能勾出一个不会生效的框）。
+   assert.deepEqual(
+     manageableTabDefs(true).map((t) => t.key),
+-    TOP_TABS.map((t) => t.key).filter((k) => k !== 'aiTask'),
++    TOP_TABS.filter((t) => !t.requiresTasksProvider).map((t) => t.key).filter((k) => k !== 'aiTask'),
+   );
+ 
+   // ★★这条才是"没有顺手多过滤"的证明，也是本函数**唯一**可能写错的地方：
+@@ -726,6 +726,7 @@ const EXPECTED_HOST: Record<TopTabKey, TabHost> = {
+   vote: 'side',
+   // ★2026-12-13：AI 任务在右侧边栏展开（用户「点击在侧边栏展开」）。
+   aiTask: 'side',
++  tasks: 'side',
+ };
+ 
+ test('★★需求⑥：每个标签页的展开位置都被显式归类（漏归类 ⇒ 编译不过）', () => {
+@@ -750,7 +751,7 @@ test('★需求⑥：用户点名的 6 项在右侧侧边栏，资料库与群
+   assert.deepEqual(
+     [...SIDE_TAB_KEYS],
+     // ★2026-12-13：AI任务（agentOnly）同样在右侧栏展开（用户「点击在侧边栏展开」）。
+-    ['members', 'files', 'search', 'pin', 'settings', 'joinRequests', 'vote', 'aiTask'],
++    ['tasks', 'members', 'files', 'search', 'pin', 'settings', 'joinRequests', 'vote', 'aiTask'],
+   );
+   // ★资料库排除是用户**逐字拍板**的（它是一整个平台页面，塞进 320px 直接不可用）。
+   assert.equal(tabHostOf('docs'), 'full', '资料库必须留在主区域铺满');
 diff --git a/nuwax-im-web/src/lib/topTabs.ts b/nuwax-im-web/src/lib/topTabs.ts
-index 205a4ca6..5f24bb02 100644
+index 205a4ca..f0d9ff8 100644
 --- a/nuwax-im-web/src/lib/topTabs.ts
 +++ b/nuwax-im-web/src/lib/topTabs.ts
-@@ -326,6 +326,8 @@ export const TOP_TABS: readonly TopTabDef[] = [
+@@ -31,6 +31,7 @@ export type TopTabKey =
+   | 'messages'
+   | 'members'
+   | 'files'
++  | 'tasks'
+   | 'search'
+   | 'pin'
+   | 'announcement'
+@@ -249,6 +250,8 @@ export interface TopTabDef {
+    * 判不出来时少显示只是暂时看不到；判错多显示则是一个与当前智能体无关的入口。
+    */
+   cloudAssistantOnly?: boolean;
++  requiresTasksProvider?: boolean;
++  optional?: boolean;
+ }
+ 
+ /**
+@@ -326,6 +329,8 @@ export const TOP_TABS: readonly TopTabDef[] = [
    //   空串=清空），读则来自会话详情里的 {@code notice}。所以它是真功能，不是占位。
    { key: 'announcement', label: '群公告', ready: true, removable: true, groupOnly: true },
    { key: 'files', label: '文件', ready: true, removable: true, groupOnly: false },
@@ -2356,7 +2445,7 @@ index 205a4ca6..5f24bb02 100644
    // ★2026-09-18（DEV-197-b）：入群申请（凭群号申请 / 审核）。
    //   ★`groupOnly: true` —— 单聊没有群号、没有成员、也就没有"入群"这回事。
    //   ★★DEV-257：它从"排在 `docs` 之前"挪到了「文件」之后 —— 用户逐字点名
-@@ -411,7 +413,7 @@ export const TOP_TABS: readonly TopTabDef[] = [
+@@ -411,7 +416,7 @@ export const TOP_TABS: readonly TopTabDef[] = [
   * <p>用户在本轮需求里把六个可选项<b>全部</b>勾了，所以这里就是 {@link TOP_TABS} 的全量 ——
   * 不替用户筛掉"看着没用"的，那是我替他做决定。不想要的用「管理标签页」去掉，一次生效。
   */
@@ -2365,7 +2454,7 @@ index 205a4ca6..5f24bb02 100644
  
  /**
   * ★★DEV-256：那些<b>固定工具位</b>（见 {@link TopTabDef.docked}），按声明顺序。
-@@ -469,6 +471,7 @@ export type TabHost = 'side' | 'full';
+@@ -469,6 +474,7 @@ export type TabHost = 'side' | 'full';
   * 它就是消息区本身。{@link tabHostOf} 对它的返回值不会被读到。
   */
  export const SIDE_TAB_KEYS: readonly TopTabKey[] = [
@@ -2373,14 +2462,63 @@ index 205a4ca6..5f24bb02 100644
    'members',
    'files',
    'search',
-@@ -573,6 +576,7 @@ export function isTabAllowedIn(
+@@ -571,8 +577,10 @@ export function isTabAllowedIn(
+    *                         判不出来时不显示云助理专属的「待办」入口。
+    */
    isCloudAssistant = false,
++  tasksAvailable = false,
  ): boolean {
    const def = tabDef(key);
 +  if (def.requiresTasksProvider && !tasksAvailable) return false;
    // ★四条判据分开写、各自 return：合成一个布尔表达式之后，
    //   下一个加维度的人很容易把"与"写成"或"（表现是普通成员也看得见）。
    if (def.groupOnly && !isGroup) return false;
+@@ -616,8 +624,9 @@ export function visibleTabKeys(
+   isAgentConv = false,
+   isChatAgent = false,
+   isCloudAssistant = false,
++  tasksAvailable = false,
+ ): TopTabKey[] {
+-  return keys.filter((k) => isTabAllowedIn(k, isGroup, isManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgent, isCloudAssistant));
++  return keys.filter((k) => isTabAllowedIn(k, isGroup, isManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgent, isCloudAssistant, tasksAvailable));
+ }
+ 
+ /**
+@@ -637,6 +646,7 @@ export function addableTabKeys(
+   isAgentConv = false,
+   isChatAgent = false,
+   isCloudAssistant = false,
++  tasksAvailable = false,
+ ): TopTabDef[] {
+   // ★★DEV-256：`!t.docked` —— 固定工具位**不进这个菜单**（DEV-257 起是设置/搜索/成员三项）。
+   //   它们现在不受偏好控制（见 {@link normalizeTabKeys} 的补回），列出来的后果不是"多一项"：
+@@ -645,7 +655,7 @@ export function addableTabKeys(
+   return TOP_TABS.filter(
+     (t) =>
+       !t.docked
+-      && isTabAllowedIn(t.key, isGroup, isManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgent, isCloudAssistant)
++      && isTabAllowedIn(t.key, isGroup, isManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgent, isCloudAssistant, tasksAvailable)
+       && !keys.includes(t.key),
+   );
+ }
+@@ -689,6 +699,7 @@ export function manageableTabDefs(
+   isAgentConv = false,
+   isChatAgent = false,
+   isCloudAssistant = false,
++  tasksAvailable = false,
+ ): TopTabDef[] {
+   // ★不用 `isTabAllowedIn(key, isGroup, true)` 来表达"假装我是管理员"——
+   //   那是拿一个"权限"参数去关掉另一条判据，读的人得在脑子里绕一圈；
+@@ -702,7 +713,8 @@ export function manageableTabDefs(
+       (!t.groupOnly || isGroup)
+       && (!t.agentOnly || isAgentConv)
+       && (!t.hiddenInChatAgent || !isChatAgent)
+-      && (!t.cloudAssistantOnly || isCloudAssistant),
++      && (!t.cloudAssistantOnly || isCloudAssistant)
++      && (!t.requiresTasksProvider || tasksAvailable),
+   );
+ }
+ 
 diff --git a/nuwax-im-web/src/lib/userPresence.ts b/nuwax-im-web/src/lib/userPresence.ts
 index e9e79387..04251f19 100644
 --- a/nuwax-im-web/src/lib/userPresence.ts
@@ -3344,3 +3482,23 @@ diff --git a/nuwax-im-web/vite.config.ts b/nuwax-im-web/vite.upstream.config.ts
 similarity index 100%
 rename from nuwax-im-web/vite.config.ts
 rename to nuwax-im-web/vite.upstream.config.ts
+diff --git a/nuwax-im-web/src/lib/selfChat.test.ts b/nuwax-im-web/src/lib/selfChat.test.ts
+index 8649a9e..623f47c 100644
+--- a/nuwax-im-web/src/lib/selfChat.test.ts
++++ b/nuwax-im-web/src/lib/selfChat.test.ts
+@@ -319,13 +319,13 @@ describe('★纪律：ChatWindow 把 isSelfP2p 传进【两个】投影（漏一
+       // ★2026-12-13：尾部追加第 6 参 isAgentConv（AI任务只在智能体单聊里出现）。
+       // ★★2026-12-14：再追加第 7 参 isChatAgentConv（聊天类智能体没有 AI 任务）。
+       src.includes(
+-        'visibleTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv)',
++        'visibleTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv, conversationTasksProvider.available)',
+       ),
+       '标签行投影漏传第 5 参 isSelfP2p（自聊里资料库标签还在）',
+     );
+     assert.ok(
+       src.includes(
+-        'addableTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv)',
++        'addableTabKeys(tabs, isGroup, amManager, isAgentP2p, isSelfP2p, isAgentConv, isChatAgentConv, isCloudAssistantConv, conversationTasksProvider.available)',
+       ),
+       '「添加标签页」菜单漏传第 5 参 isSelfP2p（留下点不动的死按钮）',
+     );
