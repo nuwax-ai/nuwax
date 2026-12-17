@@ -1,10 +1,9 @@
 import { DragHandle, Row } from '@/components/base/DraggableTableRow';
-import { XProTable } from '@/components/ProComponents';
+import { TableActions, XProTable } from '@/components/ProComponents';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import {
   apiGuideConfigCategoryList,
-  apiGuideConfigCount,
   apiGuideConfigCreate,
   apiGuideConfigDelete,
   apiGuideConfigPage,
@@ -17,16 +16,10 @@ import {
   GuideBizTypeEnum,
   GuideConfigStatusEnum,
   type GuideConfigCategory,
-  type GuideConfigCount,
   type GuideConfigFormValues,
   type GuideConfigItem,
 } from '@/types/interfaces/guideConfig';
-import {
-  DeleteOutlined,
-  EditOutlined,
-  InfoCircleOutlined,
-  PlusOutlined,
-} from '@ant-design/icons';
+import { InfoCircleOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ActionType, ProColumns } from '@ant-design/pro-components';
 import type { DragEndEvent } from '@dnd-kit/core';
 import { closestCenter, DndContext } from '@dnd-kit/core';
@@ -36,16 +29,7 @@ import {
   SortableContext,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import {
-  Button,
-  Empty,
-  message,
-  Popconfirm,
-  Space,
-  Switch,
-  Tabs,
-  Tooltip,
-} from 'antd';
+import { Button, Empty, message, Switch, Tabs, Tooltip } from 'antd';
 import React, {
   useCallback,
   useEffect,
@@ -98,7 +82,6 @@ const GuideConfig: React.FC = () => {
   );
   const [records, setRecords] = useState<GuideConfigItem[]>([]);
   const [categories, setCategories] = useState<GuideConfigCategory[]>([]);
-  const [countMap, setCountMap] = useState<Record<string, number>>({});
   const [formOpen, setFormOpen] = useState<boolean>(false);
   const [editing, setEditing] = useState<GuideConfigItem | null>(null);
   const [statusLoadingId, setStatusLoadingId] = useState<number | null>(null);
@@ -106,25 +89,6 @@ const GuideConfig: React.FC = () => {
 
   const isTask = activeBizType === GuideBizTypeEnum.Task;
   const isLightApp = activeBizType === GuideBizTypeEnum.LightApp;
-
-  /** 各业务类型的条数（Tab 角标） */
-  const loadCounts = useCallback(async () => {
-    try {
-      const res = await apiGuideConfigCount();
-      if (res.code !== SUCCESS_CODE) return;
-      const nextCountMap: Record<string, number> = {};
-      (res.data || []).forEach((item: GuideConfigCount) => {
-        nextCountMap[item.bizType] = item.total;
-      });
-      setCountMap(nextCountMap);
-    } catch (error) {
-      console.error('[GuideConfig] query count failed', error);
-    }
-  }, []);
-
-  useEffect(() => {
-    loadCounts();
-  }, [loadCounts]);
 
   /** 当前业务类型的可用分类（分类管理里对应 Guide* 分类） */
   useEffect(() => {
@@ -147,16 +111,9 @@ const GuideConfig: React.FC = () => {
     () =>
       TAB_LIST.map((tab) => ({
         key: tab.value,
-        label: (
-          <span className={styles['tab-label']}>
-            {dict(tab.labelKey)}
-            <span className={styles['tab-count']}>
-              {countMap[tab.value] ?? 0}
-            </span>
-          </span>
-        ),
+        label: dict(tab.labelKey),
       })),
-    [countMap],
+    [],
   );
 
   /** 分页查询 */
@@ -260,7 +217,6 @@ const GuideConfig: React.FC = () => {
       if (res.code !== SUCCESS_CODE) return;
       message.success(dict('PC.Common.Global.deleteSuccess'));
       actionRef.current?.reload();
-      loadCounts();
     } catch {
       // 请求层已提示失败
     }
@@ -300,7 +256,6 @@ const GuideConfig: React.FC = () => {
       setFormOpen(false);
       setEditing(null);
       actionRef.current?.reload();
-      loadCounts();
       return true;
     } catch {
       return false;
@@ -411,34 +366,30 @@ const GuideConfig: React.FC = () => {
       align: 'center',
       fixed: 'right',
       render: (_, record) => (
-        <Space size={4}>
-          <Tooltip title={dict('PC.Common.Global.edit')}>
-            <Button
-              type="text"
-              size="small"
-              icon={<EditOutlined />}
-              onClick={() => openEdit(record)}
-            />
-          </Tooltip>
-          <Tooltip title={dict('PC.Common.Global.delete')}>
-            <Popconfirm
-              title={dict('PC.Pages.SystemConfigGuideConfig.deleteTitle')}
-              description={dict(
-                'PC.Pages.SystemConfigGuideConfig.deleteConfirm',
-              )}
-              okText={dict('PC.Common.Global.ok')}
-              cancelText={dict('PC.Common.Global.cancel')}
-              onConfirm={() => handleDelete(record)}
-            >
-              <Button
-                type="text"
-                size="small"
-                danger
-                icon={<DeleteOutlined />}
-              />
-            </Popconfirm>
-          </Tooltip>
-        </Space>
+        <TableActions<GuideConfigItem>
+          record={record}
+          actions={[
+            {
+              key: 'edit',
+              label: dict('PC.Common.Global.edit'),
+              onClick: () => openEdit(record),
+            },
+            {
+              key: 'delete',
+              label: dict('PC.Common.Global.delete'),
+              danger: true,
+              popconfirm: {
+                title: dict('PC.Pages.SystemConfigGuideConfig.deleteTitle'),
+                description: dict(
+                  'PC.Pages.SystemConfigGuideConfig.deleteConfirm',
+                ),
+                okText: dict('PC.Common.Global.ok'),
+                cancelText: dict('PC.Common.Global.cancel'),
+              },
+              onClick: () => handleDelete(record),
+            },
+          ]}
+        />
       ),
     };
 
@@ -507,6 +458,7 @@ const GuideConfig: React.FC = () => {
                 dataSource={records}
                 pagination={{ defaultPageSize: 15 }}
                 scroll={{ x: isLightApp ? 960 : 860 }}
+                scrollYOffset={30}
                 search={false}
                 showQueryButtons={false}
                 hideToolbar
