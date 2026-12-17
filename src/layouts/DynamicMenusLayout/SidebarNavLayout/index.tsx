@@ -74,8 +74,8 @@ import styles from './index.less';
 import { useSidebarUserNameVisibility } from './useSidebarUserNameVisibility';
 
 const cx = classNames.bind(styles);
-/** 桌面端沉浸式：顶部下移避让 nuwaclaw 工具栏（macOS 红绿灯在其左；Win/Linux 左侧自绘按钮组）。
- *  仅一级/二级菜单列使用。注意：走 @/layouts 的主内容区（page-container）不加避让——
+/** 桌面端沉浸式：主菜单顶部下移避让 nuwaclaw 工具栏（macOS 红绿灯在其左；Win/Linux 左侧自绘按钮组）。
+ *  二级列按平台单独计算。注意：macOS 主内容区（page-container）不加避让——
  *  列表页内容会被整体压低（曾误伤）；layout:false 全屏页不做内嵌避让，走新开窗口打开。
  *  尺寸单一来源在 hostBridge 的 shellAvoid.TOP（与右上角三键避让同源管理）。 */
 /** 展示二级菜单列的 Section 域（主页=会话域，无二级列；工作空间/系统广场固定有） */
@@ -598,9 +598,9 @@ const DynamicMenusLayout: React.FC<DynamicMenusLayoutProps> = ({
           style={{
             width: secondMenuVisible ? SECOND_COLUMN_WIDTH : 0,
             opacity: secondMenuVisible ? 1 : 0,
-            // border-box 的收缩下限=padding+border（10+10+1），width:0 仍会残留
-            // 21px 底色条，收起时须同步归零（展开交还 less 默认值）
-            padding: secondMenuVisible ? undefined : 0,
+            // 仅收起横向 padding，避免简写覆盖 Windows/Linux 的顶部避让。
+            paddingLeft: secondMenuVisible ? undefined : 0,
+            paddingRight: secondMenuVisible ? undefined : 0,
             borderRightWidth: secondMenuVisible ? undefined : 0,
             ...secondColumnShellGeometry,
             // 底色交给 less（原型 #fafafa，2026-09-12）：此处原内联 transparent

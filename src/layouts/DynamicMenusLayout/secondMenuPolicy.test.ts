@@ -27,7 +27,7 @@ describe('resolveSecondColumnShellGeometry', () => {
     });
   });
 
-  it('macOS 左侧两列共同为红绿灯工具栏退让，浏览器不注入', () => {
+  it('macOS 二级列与网页使用默认顶部间距', () => {
     expect(
       resolveSecondColumnShellGeometry({
         immersiveShell: true,
@@ -35,7 +35,7 @@ describe('resolveSecondColumnShellGeometry', () => {
         menuTop: 36,
         contentTop: 32,
       }),
-    ).toEqual({ paddingTop: 36 });
+    ).toEqual({});
     expect(
       resolveSecondColumnShellGeometry({
         immersiveShell: false,
