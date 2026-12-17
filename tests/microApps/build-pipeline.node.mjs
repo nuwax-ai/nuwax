@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -112,6 +113,7 @@ async function fixture(t, { projectDir = '', ownWorkspace = false } = {}) {
   );
   return {
     root,
+    upstream,
     pin,
     adapter,
     adapterRoot,
@@ -475,6 +477,96 @@ test('输入不变时第二次构建命中产物缓存，不再 install/build，
   );
   assert.equal(written.cache.hit, true);
 });
+
+const require = createRequire(import.meta.url);
+const vitestRequire = createRequire(require.resolve('vitest/package.json'));
+const viteBins = [
+  [
+    'Vite 5',
+    path.join(
+      path.dirname(vitestRequire.resolve('vite/package.json')),
+      'bin/vite.js',
+    ),
+  ],
+  ['Vite 8', path.resolve('node_modules/vite/bin/vite.js')],
+];
+for (const [viteVersion, viteBin] of viteBins)
+  test(`${viteVersion} 上游 CSS 提交变化时重建并生成新哈希，输入不变时复用缓存`, async (t) => {
+    const f = await fixture(t);
+    const git = (cwd, args) => runCommand('git', args, { cwd, capture: true });
+    const updateStyle = async (color) => {
+      await fs.writeFile(
+        path.join(f.source, 'theme.css'),
+        `body { color: ${color}; }\n`,
+      );
+      await git(f.source, ['add', 'theme.css']);
+      await git(f.source, [
+        '-c',
+        'user.name=Build Fixture',
+        '-c',
+        'user.email=fixture@example.invalid',
+        'commit',
+        '-m',
+        `style ${color}`,
+      ]);
+      const pin = await git(f.source, ['rev-parse', 'HEAD']);
+      await git(f.source, ['update-ref', 'refs/remotes/origin/main', pin]);
+      const adapter = { ...f.adapter, pin };
+      await fs.writeFile(
+        path.join(f.adapterRoot, 'adapter.json'),
+        JSON.stringify(adapter),
+      );
+      await git(f.root, [
+        'add',
+        'submodules/child',
+        'micro-frontends/fixture/adapter.json',
+      ]);
+      return pin;
+    };
+    let builds = 0;
+    const execute = fakeBuild({
+      observe: async ({ cwd, env }) => {
+        builds += 1;
+        await fs.writeFile(
+          path.join(cwd, 'index.html'),
+          '<script type="module" src="/entry.js"></script>',
+        );
+        await fs.writeFile(
+          path.join(cwd, 'entry.js'),
+          "import './theme.css';\n",
+        );
+        await runCommand(process.execPath, [viteBin, 'build'], { cwd, env });
+      },
+    });
+    const cssFiles = async () =>
+      (await fs.readdir(path.join(f.destination, 'repo/assets'))).filter((x) =>
+        x.endsWith('.css'),
+      );
+    const firstPin = await updateStyle('red');
+    const [first] = await syncMicroApps({ root: f.root, execute });
+    const firstCss = await cssFiles();
+    assert.equal(firstCss.length, 1);
+    const [cached] = await syncMicroApps({ root: f.root, execute });
+    assert.equal(cached.cache.hit, true);
+    assert.equal(builds, 1);
+    const secondPin = await updateStyle('blue');
+    const [second] = await syncMicroApps({ root: f.root, execute });
+    const secondCss = await cssFiles();
+    assert.equal(builds, 2);
+    assert.notEqual(secondPin, firstPin);
+    assert.equal(first.source.commit, firstPin);
+    assert.equal(second.source.commit, secondPin);
+    assert.equal(second.cache.hit, false);
+    assert.equal(secondCss.length, 1);
+    assert.notEqual(secondCss[0], firstCss[0]);
+    assert.match(
+      await fs.readFile(
+        path.join(f.destination, 'repo/assets', secondCss[0]),
+        'utf8',
+      ),
+      /#00f|blue/,
+    );
+  });
 
 test('适配 overlay 变化或显式关闭缓存时重新构建', async (t) => {
   const f = await fixture(t);

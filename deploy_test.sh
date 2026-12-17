@@ -65,7 +65,6 @@ main() {
   GATE="${GATE:-1}"
   DEV_BRANCH="${DEV_BRANCH:-dev}"
   TEST_BRANCH="${TEST_BRANCH:-test}"
-  export DIST_RETENTION=1
   # 内部部署链必须带微应用：子模块缺失时 sync:micro-apps 不允许跳过（社区版构建才会跳过）
   export MICRO_APP_REQUIRED=1
   START_BRANCH="$(git rev-parse --abbrev-ref HEAD)"
