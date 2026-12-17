@@ -35,7 +35,7 @@ interface GuideConfigFormModalProps {
  * 新增 / 编辑引导配置
  *
  * 字段按业务类型裁剪（后端 name / prompt 对所有类型必填）：
- * - 助理场景 / 灵感：名称 + 提示词 + 分类 + 状态
+ * - 助理场景 / 灵感 / Bot 场景：名称 + 提示词 + 分类 + 状态
  * - 任务：任务名 + 指令模板 + 分类 + 状态
  * - 轻应用：图标（选填）+ 应用名称 + 一句话描述 + 提示词 + 分类 + 状态
  */
@@ -53,8 +53,22 @@ const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
 
   const isTask = bizType === GuideBizTypeEnum.Task;
   const isLightApp = bizType === GuideBizTypeEnum.LightApp;
-  /** 名称字段仅任务 / 轻应用展示 */
-  const hasNameField = isTask || isLightApp;
+  /** 名称对所有业务类型必填（后端校验名称非空），标签按类型区分 */
+  const nameLabelKey = isTask
+    ? 'PC.Pages.SystemConfigGuideConfig.taskNameLabel'
+    : isLightApp
+    ? 'PC.Pages.SystemConfigGuideConfig.appNameLabel'
+    : 'PC.Pages.SystemConfigGuideConfig.nameLabel';
+  const namePlaceholderKey = isTask
+    ? 'PC.Pages.SystemConfigGuideConfig.taskNamePlaceholder'
+    : isLightApp
+    ? 'PC.Pages.SystemConfigGuideConfig.appNamePlaceholder'
+    : 'PC.Pages.SystemConfigGuideConfig.namePlaceholder';
+  const nameRequiredKey = isTask
+    ? 'PC.Pages.SystemConfigGuideConfig.taskNameRequired'
+    : isLightApp
+    ? 'PC.Pages.SystemConfigGuideConfig.appNameRequired'
+    : 'PC.Pages.SystemConfigGuideConfig.nameRequired';
 
   const categoryOptions = useMemo(
     () =>
@@ -107,8 +121,7 @@ const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
       modalProps={{ destroyOnHidden: true, onCancel }}
       onFinish={async (values) =>
         onFinish({
-          // 无名称字段的业务类型不传 name（后端将把灵感 / 助理场景的 name 改为非必传）
-          name: hasNameField ? values.name?.trim() : undefined,
+          name: values.name?.trim(),
           prompt: values.prompt.trim(),
           description: isLightApp
             ? (values.description ?? '').trim()
@@ -132,34 +145,20 @@ const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
           />
         </div>
       )}
-      {/* 名称仅任务 / 轻应用需要：灵感与助理场景不展示（后端 name 将改为非必传） */}
-      {hasNameField && (
-        <ProFormText
-          name="name"
-          label={dict(
-            isTask
-              ? 'PC.Pages.SystemConfigGuideConfig.taskNameLabel'
-              : 'PC.Pages.SystemConfigGuideConfig.appNameLabel',
-          )}
-          placeholder={dict(
-            isTask
-              ? 'PC.Pages.SystemConfigGuideConfig.taskNamePlaceholder'
-              : 'PC.Pages.SystemConfigGuideConfig.appNamePlaceholder',
-          )}
-          fieldProps={{ maxLength: 100, showCount: true }}
-          rules={[
-            {
-              required: true,
-              whitespace: true,
-              message: dict(
-                isTask
-                  ? 'PC.Pages.SystemConfigGuideConfig.taskNameRequired'
-                  : 'PC.Pages.SystemConfigGuideConfig.appNameRequired',
-              ),
-            },
-          ]}
-        />
-      )}
+      {/* 名称所有业务类型必填，标签按类型区分（任务名 / 应用名称 / 名称） */}
+      <ProFormText
+        name="name"
+        label={dict(nameLabelKey)}
+        placeholder={dict(namePlaceholderKey)}
+        fieldProps={{ maxLength: 100, showCount: true }}
+        rules={[
+          {
+            required: true,
+            whitespace: true,
+            message: dict(nameRequiredKey),
+          },
+        ]}
+      />
       {isLightApp && (
         <ProFormTextArea
           name="description"
