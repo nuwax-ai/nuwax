@@ -19,6 +19,7 @@ import React, {
   useSyncExternalStore,
 } from 'react';
 import { history, useModel } from 'umi';
+import { createEntryFetch } from './entryFetch';
 import styles from './index.less';
 import { microAppLifecycleQueue } from './lifecycle';
 import { watchMicroAppLoad } from './loadDiagnostics';
@@ -142,6 +143,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
         },
         {
           sandbox: true,
+          fetch: createEntryFetch(config.entry),
           // Vite 的 ESM 入口只求值一次；重新登录后容器 XPath 可能变化。
           // 按应用名复用同一个 qiankun 生命周期和沙箱，避免新沙箱等不到注册。
           $$cacheLifecycleByAppName: entry.name === 'nuwax-im-web',

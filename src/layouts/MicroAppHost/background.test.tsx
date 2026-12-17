@@ -6,13 +6,15 @@ const mocks = vi.hoisted(() => ({
   allowed: true,
   menuTree: [{ code: 'message', path: '/instant-message', status: 1 }],
   loginListeners: new Set<() => void>(),
-  loadMicroApp:
-    vi.fn<
-      (options: {
+  loadMicroApp: vi.fn<
+    (
+      options: {
         name: string;
         props: { active: boolean; callRoot: HTMLElement };
-      }) => unknown
-    >(),
+      },
+      config: { fetch: typeof window.fetch },
+    ) => unknown
+  >(),
 }));
 
 vi.mock('./index.less', () => ({
@@ -60,9 +62,48 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   microAppHostStore.invalidateAll();
+  vi.unstubAllGlobals();
 });
 
 describe('伙伴后台接收', () => {
+  it('伙伴和资料库入口重新验证，静态资源保留原缓存策略', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response('ok'));
+    vi.stubGlobal('fetch', fetch);
+    render(<MicroAppHost />);
+    await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1));
+    act(() =>
+      microAppHostStore.activate({ name: 'nuwax-repo-web', path: '/repo' }),
+    );
+    await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(2));
+
+    const calls = mocks.loadMicroApp.mock.calls;
+    for (const [name, entry] of [
+      ['nuwax-im-web', '/micro-apps/message/index.html'],
+      ['nuwax-repo-web', '/micro-apps/repo/index.html'],
+    ]) {
+      const config = calls.find(([options]) => options.name === name)?.[1];
+      expect(config).toBeDefined();
+      const init: RequestInit = { credentials: 'same-origin' };
+      await config!.fetch(entry, init);
+      expect(fetch).toHaveBeenLastCalledWith(entry, {
+        ...init,
+        cache: 'no-cache',
+      });
+      const absoluteEntry = new URL(entry, window.location.href);
+      await config!.fetch(absoluteEntry, init);
+      expect(fetch).toHaveBeenLastCalledWith(absoluteEntry, {
+        ...init,
+        cache: 'no-cache',
+      });
+      const asset = entry.replace('index.html', 'assets/index-abc.js');
+      await config!.fetch(asset, init);
+      expect(fetch).toHaveBeenLastCalledWith(asset, init);
+      const otherOrigin = `https://other.example${entry}`;
+      await config!.fetch(otherOrigin, init);
+      expect(fetch).toHaveBeenLastCalledWith(otherOrigin, init);
+    }
+  });
+
   it('登录后未打开伙伴也加载后台实例，通话层始终在隐藏宿主外，登出时清理', async () => {
     const view = render(<MicroAppHost />);
     await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1));
