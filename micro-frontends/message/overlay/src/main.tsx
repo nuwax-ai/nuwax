@@ -12,6 +12,7 @@ import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { redirectStandaloneImEntry } from '../imEntryRedirect.js';
 import App from './App';
+import { startCallRecovery } from './callRecovery';
 import './host.css';
 import {
   beginMessageRuntime,
@@ -23,7 +24,8 @@ import {
   updateMessageRuntime,
   type MessageHostProps,
 } from './hostRuntime';
-import { clearCustomEventSubscribers } from './lib/customEvents';
+import { useCallStore } from './store/call';
+import { clearHostEventSubscribers } from './lib/customEvents';
 import { disposeImNotifications } from './lib/notify';
 import { resetTitleBase } from './lib/titleBadge';
 import {
@@ -31,11 +33,14 @@ import {
   disposeImEmbeddedSession,
   useChatStore,
 } from './store/chat';
+import { startSessionRecovery } from './sessionRecovery';
 import './styles.css';
 import { startUnreadReconcile } from './unreadReconcile';
 
 let root: Root | null = null;
 let queryClient: QueryClient | null = null;
+let stopCallRecovery: (() => void) | null = null;
+let stopSessionRecovery: (() => void) | null = null;
 let stopUnreadReconcile: (() => void) | null = null;
 
 function render(props: MessageHostProps = {}, embedded = false): void {
@@ -47,6 +52,10 @@ function render(props: MessageHostProps = {}, embedded = false): void {
     throw new Error('消息入口缺少应用内 #root 容器');
   beginMessageRuntime(element, props, embedded);
   beginImEmbeddedSession();
+  // 先接通信令，再由 React 启动会话，避免首次挂载期间错过通话事件。
+  useCallStore.getState().init();
+  stopCallRecovery = startCallRecovery(useCallStore);
+  if (embedded) stopSessionRecovery = startSessionRecovery();
   stopUnreadReconcile = startUnreadReconcile();
   resetTitleBase();
   queryClient = new QueryClient({
@@ -104,6 +113,10 @@ exportQiankunLifeCycles({
     if (isMessageActive()) useChatStore.getState().flushPendingRead();
   },
   unmount: async () => {
+    stopCallRecovery?.();
+    stopCallRecovery = null;
+    stopSessionRecovery?.();
+    stopSessionRecovery = null;
     stopUnreadReconcile?.();
     stopUnreadReconcile = null;
     invalidateMessageRequests();
@@ -118,7 +131,7 @@ exportQiankunLifeCycles({
         queryClient = null;
         disposeImEmbeddedSession();
         disposeImNotifications();
-        clearCustomEventSubscribers();
+        clearHostEventSubscribers();
         resetTitleBase();
         endMessageRuntime();
       }

@@ -243,6 +243,13 @@ assert_submodule_files_clean() {
 }
 
 commit_source() {
+  local path
+  # 未登记的嵌套仓库会被 git add 当作 gitlink，导致后续子模块操作失败。
+  while IFS= read -r -d '' path; do
+    if [ -d "${path%/}/.git" ] || [ -f "${path%/}/.git" ]; then
+      die "发现未跟踪的嵌套 Git 仓库：${path}；请先移走或正确登记子模块"
+    fi
+  done < <(git ls-files --others --exclude-standard --directory -z -- . ':(top,exclude)dist')
   rgit reset -q HEAD -- dist
   # 已跟踪源码即使后来被 ignore，修改/删除仍要提交；只对新增文件应用忽略规则。
   rgit add -u -- . ':(top,exclude)dist'

@@ -1,0 +1,189 @@
+import { callApi, meetingPublicApi } from './api';
+import type {
+  CallAnsweredRequest,
+  CallDeclinedRequest,
+  CallEndedRequest,
+} from './api/types';
+import {
+  getMessageRequestGeneration,
+  isMessageRequestCurrent,
+} from './hostRuntime';
+import type { useCallStore } from './store/call';
+import { useChatStore } from './store/chat';
+
+type Calls = typeof useCallStore;
+type Snapshot = ReturnType<Calls['getState']>;
+type Action = 'answered' | 'declined' | 'ended';
+
+// 只输出关联标识与枚举，禁止整帧、身份、房间名和异常正文。
+export function traceCall(id: string, event: string, detail: string) {
+  const callId = /^[A-Za-z0-9._-]{1,128}$/.test(id) ? id : 'invalid';
+  console.info('[IM-CALL-RECOVERY]', { callId, event, detail, at: Date.now() });
+}
+
+function sessionGuard() {
+  const generation = getMessageRequestGeneration();
+  const chat = useChatStore;
+  const { userId, sessionGeneration } = chat.getState();
+  return () =>
+    isMessageRequestCurrent(generation) &&
+    chat === useChatStore &&
+    userId !== null &&
+    userId !== undefined &&
+    chat.getState().userId === userId &&
+    chat.getState().sessionGeneration === sessionGeneration;
+}
+
+// 同一通话的新信令或用户操作优先，避免旧请求补发覆盖较新的状态。
+const pending = new Map<string, symbol>();
+export function receivedSignal(id: string, kind: string) {
+  pending.delete(id);
+  traceCall(id, 'signal', kind);
+}
+
+function waitForNetwork(ms: number) {
+  return new Promise<void>((resolve) => {
+    let timer: number;
+    const done = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('online', done);
+      resolve();
+    };
+    timer = window.setTimeout(done, ms);
+    window.addEventListener('online', done);
+  });
+}
+
+export function createCallReports(get: () => Snapshot) {
+  async function report(
+    id: string,
+    action: Action,
+    send: () => Promise<unknown>,
+  ) {
+    const current = sessionGuard();
+    const token = Symbol();
+    pending.set(id, token);
+    const deadline = Date.now() + 5000;
+    const valid = () => {
+      if (!current() || pending.get(id) !== token || Date.now() > deadline)
+        return false;
+      const { call, phase } = get();
+      if (action === 'answered')
+        return (
+          call?.callId === id && (phase === 'active' || phase === 'connecting')
+        );
+      return call?.callId !== id || phase !== 'active';
+    };
+    try {
+      if (!navigator.onLine) await waitForNetwork(5000);
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (!navigator.onLine || !valid()) {
+          traceCall(id, action, 'skipped');
+          return;
+        }
+        traceCall(id, action, attempt ? 'retry' : 'send');
+        try {
+          await send();
+          traceCall(id, action, 'ok');
+          return;
+        } catch (error) {
+          const failure = error as { code?: string; httpStatus?: number };
+          const transient =
+            failure?.code === 'NETWORK' ||
+            [502, 503, 504].includes(failure?.httpStatus ?? 0);
+          traceCall(id, action, transient ? 'transient' : 'failed');
+          if (!transient || attempt || !valid()) return;
+          await waitForNetwork(
+            navigator.onLine ? 750 : Math.max(0, deadline - Date.now()),
+          );
+        }
+      }
+    } finally {
+      if (pending.get(id) === token) pending.delete(id);
+    }
+  }
+  return {
+    answered: (req: CallAnsweredRequest & { callId: string }) =>
+      report(req.callId, 'answered', () => callApi.answered(req)),
+    declined: (req: CallDeclinedRequest & { callId: string }) =>
+      report(req.callId, 'declined', () => callApi.declined(req)),
+    ended: (id: string, req: CallEndedRequest) =>
+      report(id, 'ended', () => callApi.ended(req)),
+  };
+}
+
+// 房间终态只能证明通话不可再加入，不能从人数推断接听、拒绝或忙线。
+export function startCallRecovery(calls: Calls) {
+  let disposed = false;
+  const chat = useChatStore;
+  let lastId = '';
+  let lastCheck = -Infinity;
+  const check = async () => {
+    const { call, phase } = calls.getState();
+    if (
+      !call ||
+      call.mode !== 'call' ||
+      !call.msgId ||
+      (phase !== 'incoming' && phase !== 'outgoing') ||
+      !navigator.onLine
+    )
+      return;
+    const { callId, roomName } = call;
+    const now = performance.now();
+    if (lastId === callId && now - lastCheck < 1500) return;
+    lastId = callId;
+    lastCheck = now;
+    const current = sessionGuard();
+    if (!current()) return;
+    try {
+      const info = await meetingPublicApi.roomInfoSafe(roomName);
+      const state = calls.getState();
+      if (
+        disposed ||
+        !current() ||
+        state.call?.callId !== callId ||
+        state.call.roomName !== roomName ||
+        state.phase !== phase
+      )
+        return;
+      if (info?.room === roomName && (info.status === 2 || info.status === 3)) {
+        traceCall(callId, 'room', 'ended');
+        state.finishExpiredCall();
+      } else traceCall(callId, 'room', 'unconfirmed');
+    } catch {
+      // 网络刚恢复时首个请求可能先于链路就绪，允许紧随其后的 WS 重连再查一次。
+      if (lastId === callId && lastCheck === now) lastCheck = -Infinity;
+      if (!disposed && current()) traceCall(callId, 'room', 'unavailable');
+    }
+  };
+  const visible = () => {
+    if (document.visibilityState === 'visible') void check();
+  };
+  const offChat = chat.subscribe((state, prev) => {
+    if (state.connState === prev.connState) return;
+    const call = calls.getState().call;
+    if (call?.mode === 'call')
+      traceCall(call.callId, 'socket', state.connState);
+    if (state.connState === 'connected') void check();
+  });
+  const offCalls = calls.subscribe((state, prev) => {
+    const call = state.call ?? prev.call;
+    if (call?.mode === 'call' && state.phase !== prev.phase)
+      traceCall(call.callId, 'phase', state.phase);
+  });
+  document.addEventListener('visibilitychange', visible);
+  document.addEventListener('resume', visible);
+  window.addEventListener('pageshow', visible);
+  window.addEventListener('online', check);
+  window.addEventListener('focus', visible);
+  return () => {
+    disposed = true;
+    offCalls();
+    offChat();
+    document.removeEventListener('visibilitychange', visible);
+    document.removeEventListener('resume', visible);
+    window.removeEventListener('pageshow', visible);
+    window.removeEventListener('online', check);
+    window.removeEventListener('focus', visible);
+  };
+}
