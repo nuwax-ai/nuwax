@@ -414,7 +414,7 @@ const GuideConfig: React.FC = () => {
         actionColumn,
       ];
     }
-    // 助理场景 / 灵感 / Bot 场景：表单无名称，列表只展示提示词
+    // 助理场景 / 灵感 / Bot 场景：列表只展示提示词（名称在表单中填写，后端必填）
     return [
       sortColumn,
       promptColumn,

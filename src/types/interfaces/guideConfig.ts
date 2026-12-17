@@ -59,8 +59,8 @@ export interface GuideConfigQueryFilter {
 /** 创建引导配置参数 */
 export interface GuideConfigCreateParams {
   bizType: GuideBizTypeEnum;
-  /** 名称：任务 / 轻应用必填；灵感 / 助理场景不传（后端将改为非必传） */
-  name?: string;
+  /** 名称：所有业务类型必填（后端校验非空） */
+  name: string;
   prompt: string;
   description?: string;
   categoryId?: number;
@@ -112,8 +112,8 @@ export interface GuideConfigCount {
 
 /** 新增 / 编辑表单值 */
 export interface GuideConfigFormValues {
-  /** 名称：仅任务 / 轻应用填写 */
-  name?: string;
+  /** 名称：所有业务类型必填 */
+  name: string;
   prompt: string;
   /** 一句话描述（轻应用） */
   description?: string;
