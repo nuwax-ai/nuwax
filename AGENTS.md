@@ -4,7 +4,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 ## 常用命令
 
-- 开发:`npm run dev`(max dev;predev 跑 `doctor --quick` 提醒微应用产物/子模块问题,不拦截);构建:`build:prod` / `build:dev`;环境体检:`npm run doctor`(只读,子模块/pin/产物/工具链)
+- 开发:`npm run dev`(max dev;predev 跑 `doctor --quick` 提醒微应用产物/子模块问题,不拦截);构建:`build:prod` / `build:dev` 会先获取并预检两个子模块登记分支最新提交,升级失败则停止;环境体检:`npm run doctor`(只读,子模块/pin/产物/工具链)
 - 全量测试:`npx vitest run`(裸 `npm run test` 是 watch 模式);脚本层测试(提测/微应用构建升级/doctor/类型门,不联网):`npm run test:scripts`
 - 会话合同网:`npm run test:conversation`;会话 E2E:`e2e:conversation`(需 dev server + ego-browser 登录态)、`e2e:mock-chat`(mock 场景走查);组合 `verify:conversation`
 - 分层依赖检查:`npm run lint:arch`(depcruise;存量豁免基线 `.dependency-cruiser-known-violations.json`)
@@ -13,7 +13,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 - 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
 - 临时 test 提测:`bash deploy_test_clean.sh [目标分支]` —— 省略目标时使用当前分支；目标分支提交全部非 dist 改动（含已有业务改动）、升级子模块并完成质量门和构建；目标分支双推成功后，将旧 test 保存到本机恢复文件，再只删除并重建内网 test，不推 GitHub。成功保留最近一份恢复文件，不创建 backup 分支。旧入口保留；`DRY_RUN=1` 完全只读，规则与失败恢复见 [提测手册](./docs/deploy-sync-test-runbook.md#临时-test-通道从指定分支重建)。
 - 提测提速三约定(2026-09-30):① 主区不干净时脚本自动转入 `.deploy-worktree` 隔离跑全链(主区/并行开发零互抢,`USE_WORKTREE=0/1` 控制)② 网络抖动(SSL 瞬断/fetch 断)脚本自动退避重试,勿手工重启整链;提测前**不再本地预跑质量门**(脚本步骤 4 即门,断点续跑免重付)
-- 产物哈希稳定性(2026-10-08):① `src/constants/version.ts` 不再烤 git 哈希(只含 APP_VERSION/APP_NAME,随 standard-version 发版变);gitHash 由 `dist/version.json` 运行时读取,勿再向源码烤提交哈希 ② deploy 构建 `DIST_RETENTION=1` 自动保留上一版 dist 的旧哈希资源(默认 3 代,`DIST_RETAIN_GENERATIONS` 可调,机制见 `scripts/deploy-asset-retention.mjs`),防发版后旧页面 chunk 404 弹「资源加载失败」;本地构建不设该变量零影响 ③ webpack runtime 已抽 `runtimeChunk: 'single'`,增量发版未改动页面的缓存仍可命中
+- 产物哈希稳定性:① `src/constants/version.ts` 不烤 git 哈希;gitHash 从 `dist/version.json` 运行时读取 ② 构建不制作或合并旧资源快照，旧页面跨版本资源保留由发布端另行处理 ③ webpack runtime 已抽 `runtimeChunk: 'single'`，未改动页面的缓存可命中
 
 ## Git 远端与提交交付规范（2026-11-02）
 
