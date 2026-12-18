@@ -64,36 +64,17 @@ const withBuildMetadata = (html, payload) => {
   );
 };
 
-// 打包时自动升级可能暂存新 gitlink；此时 HEAD 不能代表实际构建输入。
-const resolveBuildGitHash = (root) => {
-  try {
-    const inputs = [
-      'micro-frontends',
-      'submodules/nuwax-im',
-      'submodules/nuwax-repo-web',
-    ];
-    for (const args of [
-      ['diff', '--quiet', 'HEAD', '--', ...inputs],
-      ['diff', '--cached', '--quiet', 'HEAD', '--', ...inputs],
-    ]) {
-      execFileSync('git', args, { cwd: root, stdio: 'ignore' });
-    }
-    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
-      cwd: root,
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-      .toString()
-      .trim();
-  } catch {
-    return '';
-  }
-};
-
 const writeDistVersion = ({
   root = path.join(__dirname, '..'),
   distDir = path.join(root, 'dist'),
   buildAt = new Date().toISOString(),
-  resolveGitHash = () => resolveBuildGitHash(root),
+  resolveGitHash = () =>
+    execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim(),
 } = {}) => {
   const packageJson = JSON.parse(
     fs.readFileSync(path.join(root, 'package.json'), 'utf8'),
@@ -105,11 +86,6 @@ const writeDistVersion = ({
       gitHash = resolved;
   } catch {
     /* 非 Git 环境不伪造版本 */
-  }
-  if (!gitHash) {
-    console.warn(
-      '⚠️ 构建来源无法对应已提交的主站版本；请检查 Git 和微应用 pin/适配，提交后重新构建发布产物',
-    );
   }
   const payload = {
     name: packageJson.name || 'nuwax-frontend',
@@ -133,7 +109,7 @@ const writeDistVersion = ({
   return payload;
 };
 
-module.exports = { resolveBuildGitHash, withBuildMetadata, writeDistVersion };
+module.exports = { withBuildMetadata, writeDistVersion };
 
 if (require.main === module) {
   try {

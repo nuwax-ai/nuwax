@@ -21,7 +21,7 @@
 
 | 脚本 | 入口 | 作用 |
 | --- | --- | --- |
-| `sync-micro-apps.mjs` | `npm run sync:micro-apps`；`prebuild:*` 自动 | 按主仓 gitlink 隔离构建全部已登记微应用到 `public/micro-apps/`。单独运行不 fetch、不改子仓；打包入口先升级到登记分支的最新提交。输入不变且完整性校验通过时命中产物缓存；`MICRO_APP_CACHE=0` 强制重建 |
+| `sync-micro-apps.mjs` | `npm run sync:micro-apps`；`prebuild:*` 自动 | 按主仓 gitlink 隔离构建全部已登记微应用到 `public/micro-apps/`。不 fetch、不改子仓。输入不变时命中产物缓存（秒级），`MICRO_APP_CACHE=0` 强制重建；子模块未初始化时跳过（社区版），`MICRO_APP_REQUIRED=1` 禁止跳过 |
 | `upgrade-micro-apps.mjs` | `npm run upgrade:micro-apps -- <message\|repo\|all> [--dry-run] [--ref SHA]` | **常规升级通道**：fetch 子仓 main → 快进校验 → patch/overlay 预检 → 更新 HEAD 与 pin 并暂存；失败自动回滚并留恢复记录。patch 贴不上时默认三方重算并暂存，`--no-rebase-patch` 关闭 |
 | `pull-micro-app-pins.mjs` | `npm run pull:micro-app-pins [-- repo\|message] [--offline]` | **适配负责人用**：先 `submodule update --init`，快进到远端 main，patch 贴不上时尝试三方合并**重算 adapter.patch** 并暂存。失败时 pin/子仓 HEAD 可能已改动（无回滚），需按提示手工收尾。`--offline` 只校验不改动 |
 
@@ -29,7 +29,7 @@
 
 | 脚本 | 入口 | 作用 |
 | --- | --- | --- |
-| `deploy-asset-retention.mjs` | 手动调用 | 历史资源保留工具；构建和提测流程不再调用，不作为旧页面兼容方案 |
+| `deploy-asset-retention.mjs` | `prebuild:prod` 的 snapshot / `build:prod:m` 的 merge | `DIST_RETENTION=1` 时把上一版 dist 的旧哈希资源保留 N 代（默认 3），防发版后旧页面懒加载 404；本地构建不设变量零影响 |
 | `download-mobile-build.js` | `npm run build:m`；`build:prod:m` 尾段 | 下载 M 端已提交的 H5 产物到 `dist/m/`，不重新编译 M 源码；默认分支 `feat-2026.11`，`MOBILE_BUILD_BRANCH` 覆写；来源优先本地 nuwax-mobile 检出的 origin，无检出回退 GitHub，`MOBILE_BUILD_REPO` 覆写 |
 | `deploy_sync_test.sh` | `bash scripts/deploy_sync_test.sh` | 全链提测：个人分支 → 版本分支 → dev → test → 构建 → 推 gitlab/test。见 [runbook](../docs/deploy-sync-test-runbook.md) |
 | `../deploy_test.sh` | `bash deploy_test.sh` | 旧快速提测入口，保留兼容：先合入 dev，再 dev → test → 子模块自动升级到最新 main（适配预检）→ 质量门 → 构建 → 推双远端；起跑时仅子模块版本偏差不拦截 |

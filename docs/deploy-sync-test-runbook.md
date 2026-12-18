@@ -77,7 +77,7 @@ origin/<目标分支> / gitlab/<目标分支> → 相同源码 SHA
 GitHub/test → 保持发布前的旧提交
 ```
 
-构建只生成当前版本产物，不制作或合并旧资源缓存快照；旧页面跨版本资源保留需由发布端另行处理。M 端沿用下文的来源选择及 `MOBILE_BUILD_REPO` / `MOBILE_BUILD_BRANCH` 覆写。
+哈希资源仍保留默认 3 代；上一版 dist 取自删除前的 GitLab/test，CSS 历史回填通过 `DIST_RETENTION_HISTORY_REF` 指向该旧提交。每轮重建都从同一份旧产物快照开始，避免重建两次使资源提前过期。M 端沿用下文的来源选择及 `MOBILE_BUILD_REPO` / `MOBILE_BUILD_BRANCH` 覆写。
 
 ### 失败恢复
 

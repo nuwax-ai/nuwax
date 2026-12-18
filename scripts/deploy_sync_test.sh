@@ -492,6 +492,9 @@ TEST_VERIFIED_HEAD="$(git rev-parse HEAD)"
 # 子模块对齐 test 的 gitlink：否则构建后的残留改动检查会把指针差异当成未提交改动
 update_submodules_soft
 CURRENT_STEP="${TEST_BRANCH} 完整生产构建"
+# DIST_RETENTION=1：构建链路保留上一版 dist 的旧哈希资源（保 3 代，DIST_RETAIN_GENERATIONS 可调），
+# 发版后持有旧页面的用户懒加载旧 chunk 不再 404（详见 scripts/deploy-asset-retention.mjs）
+export DIST_RETENTION=1
 # 内部部署链必须带微应用：子模块缺失时 sync:micro-apps 不允许跳过（社区版构建才会跳过）
 export MICRO_APP_REQUIRED=1
 # M 端产物源默认读本地 nuwax-mobile 检出的 origin 远端（MOBILE_BUILD_REPO 可覆写；

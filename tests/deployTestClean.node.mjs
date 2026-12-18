@@ -145,6 +145,8 @@ const log = (value) => fs.appendFileSync(process.env.FIXTURE_LOG, JSON.stringify
   const head = git('rev-parse','HEAD');
   log({kind:'build',branch,head});
   if (process.env.FIXTURE_FAIL_BUILD) throw new Error('fixture build failed');
+  const {snapshot,merge} = await import(require('url').pathToFileURL(path.resolve('scripts/deploy-asset-retention.mjs')).href);
+  snapshot();
   fs.rmSync('dist',{recursive:true,force:true});
   fs.mkdirSync('dist/m',{recursive:true});
   fs.writeFileSync('dist/index.html',fs.readFileSync('source.txt'));
@@ -152,6 +154,7 @@ const log = (value) => fs.appendFileSync(process.env.FIXTURE_LOG, JSON.stringify
   fs.writeFileSync('dist/version.json',JSON.stringify({gitHash:process.env.FIXTURE_WRONG_HASH ? 'badc0ffee' : head,buildAt:'2026-11-05T08:00:00Z'}));
   fs.writeFileSync('dist/umi.1234abcd.js','new chunk');
   if (fs.existsSync('submodules/app')) fs.writeFileSync('dist/app-pin.txt',git('-C','submodules/app','rev-parse','HEAD'));
+  merge();
   if (process.env.FIXTURE_BUILD_DIRTY === 'always' || (process.env.FIXTURE_BUILD_DIRTY === 'once' && count === 1)) fs.appendFileSync('source.txt','generated source\n');
   for (const [variable,ref] of [['FIXTURE_CHANGE_TEST','test'],['FIXTURE_CHANGE_TARGET',${JSON.stringify(
     target,
@@ -475,7 +478,10 @@ test('commits all non-dist input and remote source on target, rebuilding test wi
     await show(state, artifact, 'dist/index.html'),
     'local business source',
   );
-  assert.equal(await existsAt(state, artifact, 'dist/umi.aaaa1111.js'), false);
+  assert.equal(
+    await show(state, artifact, 'dist/umi.aaaa1111.js'),
+    'old chunk',
+  );
   assert.equal(await existsAt(state, artifact, 'dist/unhashed.js'), false);
   assert.equal(await git(state.root, 'branch', '--show-current'), target);
   assert((await calls(state)).every((call) => call.branch === target));
@@ -569,12 +575,14 @@ test('build source changes are committed on target and rebuilt at the final comm
   );
   assert.equal(await existsAt(state, source, 'dist'), false);
   assert.equal(
-    await existsAt(state, artifact, 'dist/keep.deadbeef.css'),
-    false,
+    await show(state, artifact, 'dist/keep.deadbeef.css'),
+    'retained css',
   );
   assert.equal(
-    await existsAt(state, artifact, 'dist/.dist-retention.json'),
-    false,
+    JSON.parse(await show(state, artifact, 'dist/.dist-retention.json')).files[
+      'keep.deadbeef.css'
+    ],
+    3,
   );
   assert.equal(
     await show(state, source, 'source.txt'),
