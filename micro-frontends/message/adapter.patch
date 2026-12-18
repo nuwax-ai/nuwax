@@ -2634,7 +2634,7 @@ index e08e49dd..8a739e44 100644
        }
        // ★房间会议没有"取消邀请"这回事：{@code msgId} 永远是 undefined，
 diff --git a/nuwax-im-web/src/store/chat.ts b/nuwax-im-web/src/store/chat.ts
-index a48e5e71..65accf07 100644
+index a48e5e71..68ab6aa9 100644
 --- a/nuwax-im-web/src/store/chat.ts
 +++ b/nuwax-im-web/src/store/chat.ts
 @@ -1,3 +1,4 @@
@@ -2936,7 +2936,16 @@ index a48e5e71..65accf07 100644
  
      const st = get();
      let id = pickDefaultConvId(st.convs, st.activeConvId);
-@@ -4888,6 +4945,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4856,6 +4913,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+       // ★★通话状态对账：断线期间可能漏掉 3007 终态帧（不落库、不补发）。
+       //   先通知通话 store 查一次服务端状态，别让残留响铃把新来电自动回成忙线。
+       emitCallReconcileSignal();
++      // 消息补拉与导航气泡使用同一轮恢复后的服务端未读总数。
++      void get().refreshUnreadTotal().catch(() => undefined);
+       // ★重连成功 → HTTP 增量同步补齐断线期间的消息（afterSeqs = 本地水位线）
+       // ★★DEV-347（拍板 B）：续拉完成之后，再补拉"当前正开着的那条会话"的 tail。
+       //   ★★为什么光有续拉（A）不够：A 补的是 {@code /sync} 看得见的增量，
+@@ -4888,6 +4947,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     * 详见 {@code lib/syncResume.tailKeysToInvalidate}。
     */
    function applySyncResult(r: SyncResult): void {
@@ -2944,7 +2953,7 @@ index a48e5e71..65accf07 100644
      if (r.messages) {
        for (const m of r.messages) {
          // ★自发消息不重复：sync 服务端已排除来源端补发语义，前端再按幂等合并兜底
-@@ -4946,6 +5004,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4946,6 +5006,7 @@ export const useChatStore = create<ChatState>((set, get) => {
      let prev: SyncCursor | null = null;
      let rounds = 0;
      for (;;) {
@@ -2952,7 +2961,7 @@ index a48e5e71..65accf07 100644
        const r = await syncApi.sync({
          // ★每轮都重算水位线：上一轮刚合并进来的消息会把水位线推高，
          //   服务端据此跳过已补的段（cursor 只决定"这一轮处理哪个会话"）。
-@@ -4956,6 +5015,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -4956,6 +5017,7 @@ export const useChatStore = create<ChatState>((set, get) => {
          //   之后每轮都必须带上，否则服务端会把已经补过的会话再算一遍。
          ...(prev == null ? {} : { cursor: prev }),
        });
@@ -2960,7 +2969,7 @@ index a48e5e71..65accf07 100644
        applySyncResult(r);
        rounds += 1;
        const step = nextSyncStep(prev, r, rounds);
-@@ -5028,6 +5088,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5028,6 +5090,7 @@ export const useChatStore = create<ChatState>((set, get) => {
    /** ★DEV-292 D2：窗口定时器与尾随标记收进 lib，store 只留接线。 */
    const readRefreshScheduler = createReadRefreshScheduler({
      windowMs: READ_REFRESH_DEBOUNCE_MS,
@@ -2968,7 +2977,7 @@ index a48e5e71..65accf07 100644
      fire: (key) => {
        // ★用 `refreshReadCounts`（清签名 + 重查），不是 `ensureReadEligible`：
        //   后者会被"签名没变"那道闸门挡掉 —— 而这里签名**恰恰**不会变
-@@ -5245,6 +5306,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5245,6 +5308,7 @@ export const useChatStore = create<ChatState>((set, get) => {
  
    const readReportSender = createReadRefreshScheduler({
      windowMs: READ_REPORT_DEBOUNCE_MS,
@@ -2976,7 +2985,7 @@ index a48e5e71..65accf07 100644
      fire: (key) => {
        const seq = pendingReportSeq.get(key) ?? 0;
        pendingReportSeq.delete(key);
-@@ -5315,6 +5377,19 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5315,6 +5379,19 @@ export const useChatStore = create<ChatState>((set, get) => {
      },
    });
    readHeartbeat.start();
@@ -2996,7 +3005,7 @@ index a48e5e71..65accf07 100644
    /** ★与后端 `ReadStatusRequest.msgIds` 的上限一致（`store/chat.ts` 里那句 slice(0,200) 同值）。 */
    const READ_ELIGIBLE_MAX = 200;
  
-@@ -5451,12 +5526,14 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5451,12 +5528,14 @@ export const useChatStore = create<ChatState>((set, get) => {
       */
      probePlatformSession: async () => {
        // ★★单飞（DEV-157）：并发调用共用同一次探测，见 platformProbeInFlight 的说明。
@@ -3011,7 +3020,7 @@ index a48e5e71..65accf07 100644
            set({ authProbe: 'idle' });
            // ★★DEV-173 决策②：预展示的身份核对。
            //   ★位置必须在 loginFromSession【之前】：那个函数一进去就会设 userId、
-@@ -5464,8 +5541,9 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -5464,8 +5543,9 @@ export const useChatStore = create<ChatState>((set, get) => {
            //   发出去一串请求（包括设备注册），再把它推翻。
            reconcilePreloadedIdentity(String(user.userId));
            await get().loginFromSession(user);
@@ -3022,7 +3031,7 @@ index a48e5e71..65accf07 100644
            const err = e as ApiError;
            // ★★DEV-168：判据全部交给 {@link enterAuthEntry}（→ lib/authEntry.ts）。
            //
-@@ -6748,6 +6826,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -6748,6 +6828,8 @@ export const useChatStore = create<ChatState>((set, get) => {
        return conv.convId;
      },
  
@@ -3031,7 +3040,7 @@ index a48e5e71..65accf07 100644
      createP2pWithAgent: async (agentId) => {
        // ★★DEV-354：与上面 createP2p 逐行同款，只差一个入参 —— 服务端负责把
        //   **平台原生 agentId** 换算成 subject id（前端做不了，见 lib/directOpen 文件头）。
-@@ -7858,6 +7938,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7858,6 +7940,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       * （这正是服务端 javadoc 说的"停在中间"—— 本批把它从<b>永久</b>变成<b>下一次</b>）。
       */
      syncIncremental: async () => {
@@ -3039,7 +3048,7 @@ index a48e5e71..65accf07 100644
        // ★★DEV-347：并发合并 —— 同一次重连里 {@code onReconnected} 与 WS 的
        //   {@code SYNC_RESP} 帧可能同时触发；没有它，两者会各自把整条续拉链
        //   完整跑一遍（风暴），而它们读的是同一份水位线、写的是同一个 store。
-@@ -7893,6 +7974,7 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7893,6 +7976,7 @@ export const useChatStore = create<ChatState>((set, get) => {
              await new Promise<void>((resolve) => {
                setTimeout(resolve, waitMs);
              });
@@ -3047,7 +3056,7 @@ index a48e5e71..65accf07 100644
            }
          }
        });
-@@ -7995,7 +8077,11 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -7995,7 +8079,11 @@ export const useChatStore = create<ChatState>((set, get) => {
    //   ★preload 为 null 时返回的<b>就是</b>上面那个对象本身（不是一份浅拷贝）：
    //   zustand 建 store 时会自己持有它，这里多拷一份没有意义。
    return preload ? { ...initial, ...preload } : initial;
@@ -3060,7 +3069,7 @@ index a48e5e71..65accf07 100644
  
  // ======================================================================
  // ★★DEV-173：脏标记的唯一入口
-@@ -8017,7 +8103,8 @@ export const useChatStore = create<ChatState>((set, get) => {
+@@ -8017,7 +8105,8 @@ export const useChatStore = create<ChatState>((set, get) => {
  //   mergeMessage 收口 / 发送失败标 msgStatus / 撤回 onMsgRevoke / 已读回执
  //   onReadNotify / 已读回执聚合 onReadNotifyAgg / selectConv 拉历史 /
  //   loadOlderMessages 翻历史 / revokeMessage。
@@ -3070,7 +3079,7 @@ index a48e5e71..65accf07 100644
    // ★登出/鉴权失效途中不标脏：那一路的磁盘处置是 purge，标脏只会把刚删的东西
    //   重新写回去（与 flushLocalCache 开头那道守卫是同一个理由，两道都留着 ——
    //   一道挡"不写"，一道挡"不排定时器"）。
-@@ -8028,7 +8115,28 @@ useChatStore.subscribe((st, prev) => {
+@@ -8028,7 +8117,28 @@ useChatStore.subscribe((st, prev) => {
        if (st.messagesByConv[key] !== prev.messagesByConv[key]) flushScheduler.markMsgs(key);
      }
    }
@@ -3100,7 +3109,7 @@ index a48e5e71..65accf07 100644
  
  // ======================================================================
  // ★★DEV-327：window.__im 监听桥的另外两个事件源（未读 / 连接状态）
-@@ -8059,7 +8167,8 @@ useChatStore.subscribe((st, prev) => {
+@@ -8059,7 +8169,8 @@ useChatStore.subscribe((st, prev) => {
  // ★★快照**按字段分开喂**（不是无脑全量喂）：每次喂都是一份新对象，
  //   无脑喂会让宿主每次 store 变化都拿到一个新引用 —— 白分配，
  //   且宿主若用引用比较做变更检测会一直误判成"变了"。
@@ -3110,7 +3119,7 @@ index a48e5e71..65accf07 100644
    if (s.unreadTotal !== prev.unreadTotal) {
      emitImUnread(s.unreadTotal);
      setImBridgeSnapshot({ unreadTotal: s.unreadTotal });
-@@ -8078,7 +8187,6 @@ useChatStore.subscribe((s, prev) => {
+@@ -8078,7 +8189,6 @@ useChatStore.subscribe((s, prev) => {
  //   （preload 快照那条路尤其明显）—— 那几个字段在本次会话里**一次都不会"变化"**，
  //   于是它们永远停在模块默认值（未读 0、未登录）上，
  //   而宿主 getSnapshot() 恰好就是在这段窗口里被调用的（它刚接进来）。
@@ -3118,7 +3127,7 @@ index a48e5e71..65accf07 100644
    const s0 = useChatStore.getState();
    setImBridgeSnapshot({
      connState: s0.connState,
-@@ -8086,7 +8194,9 @@ useChatStore.subscribe((s, prev) => {
+@@ -8086,7 +8196,9 @@ useChatStore.subscribe((s, prev) => {
      unreadTotal: s0.unreadTotal,
      userId: s0.userId == null ? null : String(s0.userId),
    });
