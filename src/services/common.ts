@@ -27,6 +27,7 @@ import { redirectToLogin } from '@/utils/router';
 import { RequestConfig } from '@@/plugin-request/request';
 import { message, Modal } from 'antd';
 import React from 'react';
+import { recheckDesktopSession } from './desktopSessionRecheck';
 import { clearLoginStatusCache } from './userService';
 
 /**
@@ -76,6 +77,16 @@ const cleanExpiredErrorCache = () => {
 const isAnonymousLoginStep = (): boolean =>
   typeof window !== 'undefined' &&
   /^\/(?:login|verify-code)(?:\/|$)/i.test(window.location.pathname);
+
+// 响应拦截器抛出的同一个错误会再次交给 Umi 的同步 errorHandler。
+const recheckedErrors = new WeakSet<object>();
+const deferDesktopExpiry = (error: unknown, expire: () => void): boolean => {
+  const key = typeof error === 'object' && error !== null ? error : null;
+  if (key && recheckedErrors.has(key)) return true;
+  if (!recheckDesktopSession(expire)) return false;
+  if (key) recheckedErrors.add(key);
+  return true;
+};
 
 // 每 5 秒清理一次过期缓存
 setInterval(cleanExpiredErrorCache, 5000);
@@ -220,20 +231,24 @@ const errorHandler = (error: any, opts: any) => {
           // 登录和验证码步骤仍会发全局通知等请求。它们的未登录响应不能
           // 再次导航，否则页面重新挂载会清掉表单并退回密码登录。
           if (isAnonymousLoginStep()) return;
-          // 会话闪断清理须保留用户显式偏好：整体 clear 会毁掉主题配置
-          // （含导航风格显式选择）与语言偏好（显式选过的语言）
-          clearStoragePreservingUserPrefs();
-          // Clear the host's cookie mirror and running services as well.
-          void hostBridge.auth.clear({
-            source: 'web-request',
-            reason: 'business-code',
-            requestUrl: url,
-            method: error?.config?.method ?? opts?.config?.method,
-            status: error?.response?.status ?? opts?.responseStatus,
-            code,
-          });
-          clearLoginStatusCache();
-          redirectToLogin(-1);
+          {
+            const expire = () => {
+              clearStoragePreservingUserPrefs();
+              void hostBridge.auth.clear({
+                source: 'web-request',
+                reason: 'business-code',
+                requestUrl: url,
+                method: error?.config?.method ?? opts?.config?.method,
+                status: error?.response?.status ?? opts?.responseStatus,
+                code,
+              });
+              clearLoginStatusCache();
+              redirectToLogin(-1);
+            };
+            // 保留失败结果供调用方处理，不把误报当成功响应。
+            if (deferDesktopExpiry(error, expire)) throw error;
+            expire();
+          }
           break;
 
         // 重定向到登录页
@@ -242,18 +257,24 @@ const errorHandler = (error: any, opts: any) => {
             return;
           }
           if (isAnonymousLoginStep()) return;
-          clearMicroAppDevSession();
-          eventBus.emit(EVENT_NAMES.AUTH_SESSION_CLEARED);
-          clearLoginStatusCache();
-          void hostBridge.auth.clear({
-            source: 'web-request',
-            reason: 'business-code',
-            requestUrl: url,
-            method: error?.config?.method ?? opts?.config?.method,
-            status: error?.response?.status ?? opts?.responseStatus,
-            code,
-          });
-          void navigateToAuthUrl(errorMessage);
+          {
+            const expire = () => {
+              clearMicroAppDevSession();
+              eventBus.emit(EVENT_NAMES.AUTH_SESSION_CLEARED);
+              clearLoginStatusCache();
+              void hostBridge.auth.clear({
+                source: 'web-request',
+                reason: 'business-code',
+                requestUrl: url,
+                method: error?.config?.method ?? opts?.config?.method,
+                status: error?.response?.status ?? opts?.responseStatus,
+                code,
+              });
+              void navigateToAuthUrl(errorMessage);
+            };
+            if (deferDesktopExpiry(error, expire)) throw error;
+            expire();
+          }
           break;
 
         // 智能体不存在或已下架
@@ -300,17 +321,20 @@ const errorHandler = (error: any, opts: any) => {
       (auth.credentials === 'include' || !!auth.headers.Authorization)
     ) {
       if (isAnonymousLoginStep()) throw error;
-      clearStoragePreservingUserPrefs();
-      void hostBridge.auth.clear({
-        source: 'web-request',
-        reason: 'http-401',
-        requestUrl: url,
-        method: error?.config?.method ?? opts?.config?.method,
-        status: error.response.status,
-        code: error.response.data?.code,
-      });
-      clearLoginStatusCache();
-      redirectToLogin(-1);
+      const expire = () => {
+        clearStoragePreservingUserPrefs();
+        void hostBridge.auth.clear({
+          source: 'web-request',
+          reason: 'http-401',
+          requestUrl: url,
+          method: error?.config?.method ?? opts?.config?.method,
+          status: error.response.status,
+          code: error.response.data?.code,
+        });
+        clearLoginStatusCache();
+        redirectToLogin(-1);
+      };
+      if (!deferDesktopExpiry(error, expire)) expire();
       throw error;
     }
     // message.error(`Request error ${error.response.status}`);

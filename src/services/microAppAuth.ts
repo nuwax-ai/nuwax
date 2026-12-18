@@ -1,6 +1,7 @@
 import { navigateToAuthUrl } from '@/utils/authNavigation';
 import { clearStoragePreservingUserPrefs } from '@/utils/authStorageCleanup';
 import { hostBridge } from '@/utils/hostBridge';
+import { recheckDesktopSession } from './desktopSessionRecheck';
 import { clearLoginStatusCache } from './userService';
 
 /** 沿用消息平台的 SSO 地址合同；开发时业务域登录页回到当前宿主。 */
@@ -48,16 +49,27 @@ export async function expireMicroAppSession(
   const target = resolveMicroAppAuthTarget(raw);
   if (!target) return;
   const sourceHref = window.location.href;
-  clearStoragePreservingUserPrefs();
-  clearLoginStatusCache();
-  try {
-    await hostBridge.auth.clear({
-      source: 'micro-app',
-      reason: 'auth-expired',
-      microApp,
-    });
-  } catch (error) {
-    console.warn('[micro-app] 宿主会话清理失败', error);
-  }
-  if (window.location.href === sourceHref) await navigateToAuthUrl(target);
+  const expire = async () => {
+    clearStoragePreservingUserPrefs();
+    clearLoginStatusCache();
+    try {
+      await hostBridge.auth.clear({
+        source: 'micro-app',
+        reason: 'auth-expired',
+        microApp,
+      });
+    } catch (error) {
+      console.warn('[micro-app] 宿主会话清理失败', error);
+    }
+    if (window.location.href === sourceHref) await navigateToAuthUrl(target);
+  };
+  if (
+    recheckDesktopSession(() => {
+      void expire().catch((error) =>
+        console.warn('[micro-app] 认证跳转失败', error),
+      );
+    })
+  )
+    return;
+  await expire();
 }
