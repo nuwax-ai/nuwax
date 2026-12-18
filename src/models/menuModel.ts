@@ -15,6 +15,7 @@ import {
   filterAiosCommercialMenus,
   getCommercialEdition,
 } from '@/utils/commercialEdition';
+import { relocateMyComputerToMorePage } from '@/utils/menuStructure';
 import {
   extractAllMenuCodes,
   extractAllPermissions,
@@ -95,12 +96,12 @@ export default function useMenuModel() {
       const filteredMenus = filterItems(menus);
 
       // 商业入口显隐不改 RBAC 权限，已有内容的直接链接仍按原权限使用。
-      setMenuTree(
-        filterAiosCommercialMenus(
-          filteredMenus,
-          getCommercialEdition(tenantConfigInfo).aiOSCommercialEdition,
-        ),
+      const visibleMenus = filterAiosCommercialMenus(
+        filteredMenus,
+        getCommercialEdition(tenantConfigInfo).aiOSCommercialEdition,
       );
+      // 我的电脑由底部独立入口迁入「更多」二级菜单（历史会话下方）。
+      setMenuTree(relocateMyComputerToMorePage(visibleMenus));
 
       // 提取所有权限码（从 Map 中提取所有值并打平）
       const permissionsMapData: Map<string, string[]> =

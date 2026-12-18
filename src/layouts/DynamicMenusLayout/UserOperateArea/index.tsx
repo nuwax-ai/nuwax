@@ -1,6 +1,9 @@
 import SvgIcon from '@/components/base/SvgIcon';
 import { EVENT_TYPE } from '@/constants/event.constants';
-import { USER_OPERATE_AREA } from '@/constants/menus.constants';
+import {
+  MENU_CODE_MORE_PAGE,
+  USER_OPERATE_AREA,
+} from '@/constants/menus.constants';
 import { dict } from '@/services/i18nRuntime';
 import { UserOperatorAreaEnum } from '@/types/enums/menus';
 import type { UserOperateAreaItemType } from '@/types/interfaces/layouts';
@@ -11,6 +14,7 @@ import classNames from 'classnames';
 import { cloneDeep } from 'lodash';
 import React, { useEffect, useMemo } from 'react';
 import { useModel } from 'umi';
+import ConnectDevicePopover from '../ConnectDevicePopover';
 import styles from './index.less';
 
 const cx = classNames.bind(styles);
@@ -61,16 +65,13 @@ const UserOperateArea: React.FC<UserOperateAreaType> = ({ menus, onClick }) => {
     };
   }, []);
 
-  return menus?.map((item: MenuItemDto, index) => (
-    <Tooltip
-      key={index}
-      placement="right"
-      color={'#fff'}
-      styles={{
-        body: { color: '#000' },
-      }}
-      title={item.name}
-    >
+  const hasMorePageMenu = (menus || []).some(
+    (item: MenuItemDto) => item.code === MENU_CODE_MORE_PAGE,
+  );
+
+  /** 多端连接入口：占原「我的电脑」图标位置（「更多」上方） */
+  const renderConnectDeviceEntry = () => (
+    <ConnectDevicePopover placement="right">
       <div
         className={cx(
           styles['user-icon'],
@@ -78,24 +79,58 @@ const UserOperateArea: React.FC<UserOperateAreaType> = ({ menus, onClick }) => {
           'content-center',
           'items-center',
           'cursor-pointer',
-          { [styles.last]: index === dataSource.length - 1 },
         )}
-        onClick={() => onClick(item)}
+        aria-label={dict('PC.Layouts.DynamicMenusLayout.ConnectDevice.title')}
       >
-        {item.code === 'notification' && unreadCount > 0 ? (
-          <Badge count={unreadCount} size="small">
-            <div className={cx(styles['active-icon-container'])}>
-              {item.icon ? <SvgIcon name={item.icon} /> : null}
-            </div>
-          </Badge>
-        ) : (
-          <div className={cx(styles['active-icon-container'])}>
-            <SvgIcon name={item.icon || 'icons-common-more'} />
-          </div>
-        )}
+        <div className={cx(styles['active-icon-container'])}>
+          <SvgIcon name="icons-nav-connect-device" />
+        </div>
       </div>
-    </Tooltip>
-  ));
+    </ConnectDevicePopover>
+  );
+
+  return (
+    <>
+      {menus?.map((item: MenuItemDto, index) => (
+        <React.Fragment key={item.code || index}>
+          {item.code === MENU_CODE_MORE_PAGE && renderConnectDeviceEntry()}
+          <Tooltip
+            placement="right"
+            color={'#fff'}
+            styles={{
+              body: { color: '#000' },
+            }}
+            title={item.name}
+          >
+            <div
+              className={cx(
+                styles['user-icon'],
+                'flex',
+                'content-center',
+                'items-center',
+                'cursor-pointer',
+                { [styles.last]: index === dataSource.length - 1 },
+              )}
+              onClick={() => onClick(item)}
+            >
+              {item.code === 'notification' && unreadCount > 0 ? (
+                <Badge count={unreadCount} size="small">
+                  <div className={cx(styles['active-icon-container'])}>
+                    {item.icon ? <SvgIcon name={item.icon} /> : null}
+                  </div>
+                </Badge>
+              ) : (
+                <div className={cx(styles['active-icon-container'])}>
+                  <SvgIcon name={item.icon || 'icons-common-more'} />
+                </div>
+              )}
+            </div>
+          </Tooltip>
+        </React.Fragment>
+      ))}
+      {!hasMorePageMenu && renderConnectDeviceEntry()}
+    </>
+  );
 };
 
 export default UserOperateArea;
