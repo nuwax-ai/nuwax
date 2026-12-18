@@ -114,14 +114,21 @@ export function createCallReports(get: () => Snapshot) {
 }
 
 // 房间终态只能证明通话不可再加入，不能从人数推断接听、拒绝或忙线。
+let roomRequestsInFlight = 0;
 export function startCallRecovery(calls: Calls) {
   let disposed = false;
+  const timers = new Set<number>();
+  const controllers = new Set<AbortController>();
   const chat = useChatStore;
-  let lastId = '';
-  let lastCheck = -Infinity;
-  const check = async () => {
+  let last:
+    | { callId: string; time: number; pending: boolean; reconnected: boolean }
+    | undefined;
+  const check = async (
+    trigger: 'page' | 'restored' | 'connected' | 'host' | 'retry' = 'page',
+  ): Promise<void> => {
     const { call, phase } = calls.getState();
     if (
+      disposed ||
       !call ||
       call.mode !== 'call' ||
       !call.msgId ||
@@ -131,60 +138,136 @@ export function startCallRecovery(calls: Calls) {
       return;
     const { callId, roomName } = call;
     const now = performance.now();
-    if (lastId === callId && now - lastCheck < 1500) return;
-    lastId = callId;
-    lastCheck = now;
+    if (last?.callId === callId && (last.pending || now - last.time < 1500)) {
+      if (trigger !== 'page' && trigger !== 'retry' && last.pending)
+        last.reconnected = true;
+      return;
+    }
     const current = sessionGuard();
-    if (!current()) return;
-    try {
-      const info = await meetingPublicApi.roomInfoSafe(roomName);
+    // fetch 无法取消时，保留其实际占用，避免反复超时产生无限并发。
+    if (!current() || roomRequestsInFlight >= 2) return;
+    const request = { callId, time: now, pending: true, reconnected: false };
+    last = request;
+    const stillRinging = () => {
       const state = calls.getState();
-      if (
-        disposed ||
-        !current() ||
-        state.call?.callId !== callId ||
-        state.call.roomName !== roomName ||
-        state.phase !== phase
-      )
-        return;
+      return (
+        !disposed &&
+        current() &&
+        state.call?.callId === callId &&
+        state.call.roomName === roomName &&
+        state.phase === phase
+      );
+    };
+    try {
+      const controller = new AbortController();
+      controllers.add(controller);
+      roomRequestsInFlight++;
+      const query = meetingPublicApi
+        .roomInfoSafe(roomName, controller.signal)
+        .finally(() => {
+          roomRequestsInFlight--;
+          controllers.delete(controller);
+        });
+      let timer: number | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = window.setTimeout(() => {
+          controller.abort();
+          reject(new Error('timeout'));
+        }, 5000);
+        timers.add(timer);
+      });
+      let info: Awaited<ReturnType<typeof meetingPublicApi.roomInfoSafe>>;
+      try {
+        info = await Promise.race([query, timeout]);
+      } finally {
+        if (timer !== undefined) {
+          window.clearTimeout(timer);
+          timers.delete(timer);
+        }
+      }
+      request.pending = false;
+      if (last !== request || !stillRinging()) return;
       if (info?.room === roomName && (info.status === 2 || info.status === 3)) {
         traceCall(callId, 'room', 'ended');
-        state.finishExpiredCall();
-      } else traceCall(callId, 'room', 'unconfirmed');
+        calls.getState().finishExpiredCall();
+      } else {
+        traceCall(callId, 'room', 'unconfirmed');
+        if (request.reconnected && trigger !== 'retry') {
+          last = undefined;
+          void check('retry');
+        }
+      }
     } catch {
-      // 网络刚恢复时首个请求可能先于链路就绪，允许紧随其后的 WS 重连再查一次。
-      if (lastId === callId && lastCheck === now) lastCheck = -Infinity;
-      if (!disposed && current()) traceCall(callId, 'room', 'unavailable');
+      if (last !== request) return;
+      last = undefined;
+      if (!stillRinging()) return;
+      traceCall(callId, 'room', 'unavailable');
+      // 被首查合并的恢复事件最多补查一次。
+      if (request.reconnected && trigger !== 'retry') void check('retry');
     }
   };
-  const visible = () => {
-    if (document.visibilityState === 'visible') void check();
+  const connected = () => void check('connected');
+  let wasHidden = document.visibilityState !== 'visible';
+  let wasBlurred = false;
+  const visibilityChanged = () => {
+    if (document.visibilityState !== 'visible') {
+      wasHidden = true;
+      return;
+    }
+    const restored = wasHidden;
+    wasHidden = false;
+    void check(restored ? 'restored' : 'page');
+  };
+  const blurred = () => {
+    wasBlurred = true;
+  };
+  const focused = () => {
+    const restored = wasBlurred;
+    wasBlurred = false;
+    if (document.visibilityState === 'visible')
+      void check(restored ? 'restored' : 'page');
+  };
+  const resumed = () => {
+    if (document.visibilityState === 'visible') void check('restored');
+  };
+  const pageShown = (event: PageTransitionEvent) => {
+    if (document.visibilityState === 'visible')
+      void check(event.persisted ? 'restored' : 'page');
   };
   const offChat = chat.subscribe((state, prev) => {
     if (state.connState === prev.connState) return;
     const call = calls.getState().call;
     if (call?.mode === 'call')
       traceCall(call.callId, 'socket', state.connState);
-    if (state.connState === 'connected') void check();
+    if (state.connState === 'connected') connected();
   });
   const offCalls = calls.subscribe((state, prev) => {
     const call = state.call ?? prev.call;
     if (call?.mode === 'call' && state.phase !== prev.phase)
       traceCall(call.callId, 'phase', state.phase);
   });
-  document.addEventListener('visibilitychange', visible);
-  document.addEventListener('resume', visible);
-  window.addEventListener('pageshow', visible);
-  window.addEventListener('online', check);
-  window.addEventListener('focus', visible);
-  return () => {
-    disposed = true;
-    offCalls();
-    offChat();
-    document.removeEventListener('visibilitychange', visible);
-    document.removeEventListener('resume', visible);
-    window.removeEventListener('pageshow', visible);
-    window.removeEventListener('online', check);
-    window.removeEventListener('focus', visible);
+  document.addEventListener('visibilitychange', visibilityChanged);
+  document.addEventListener('resume', resumed);
+  window.addEventListener('pageshow', pageShown);
+  window.addEventListener('online', connected);
+  window.addEventListener('blur', blurred);
+  window.addEventListener('focus', focused);
+  return {
+    onHostActive: () => void check('host'),
+    dispose: () => {
+      disposed = true;
+      controllers.forEach((controller) => controller.abort());
+      controllers.clear();
+      timers.forEach((timer) => window.clearTimeout(timer));
+      timers.clear();
+      offCalls();
+      offChat();
+      document.removeEventListener('visibilitychange', visibilityChanged);
+      document.removeEventListener('resume', resumed);
+      window.removeEventListener('pageshow', pageShown);
+      window.removeEventListener('online', connected);
+      window.removeEventListener('blur', blurred);
+      window.removeEventListener('focus', focused);
+    },
   };
 }
