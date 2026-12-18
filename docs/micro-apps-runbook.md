@@ -34,14 +34,12 @@ npm run dev
 ```
 
 - `npm run dev` 不会自动构建微应用（避免每次启动多等 40 秒），但 `predev` 会跑 `doctor --quick`：产物缺失或与登记版本不一致时打印提醒和修复命令，不拦截启动。
-- `npm run build:dev` 和 `npm run build:prod` 在构建前检查并升级两个子模块到各自登记分支的远端最新提交；提测与 `build:prod:m` 同样走此流程。需要网络及子仓访问权限，升级失败时构建停止。成功升级会暂存主仓的 gitlink、pin 和必要的适配变更；子项目源码不提交。
-- 自动升级产生未提交的微应用输入时，构建产物不会将主仓 HEAD 写成 `gitHash`；逐个微应用的 `version.json` 仍记录实际来源提交。需要以主仓提交为准的客户端发布须先提交主仓 pin/适配，再重新构建。
 - 切分支后若 gitlink 变了：`git submodule update --init` 对齐子仓 → `npm run sync:micro-apps`。
 - 只调试子应用本身：适配 dev server 独立运行在 `http://localhost:7100/repo/`（资料库）/ `7110`（消息），见各 `micro-frontends/<id>/README.md`。
 
 ### 没有子模块权限（开源社区版 / 新同事未开权限）
 
-`submodules/` 只剩空目录时，单独运行 `sync:micro-apps` 仍会警告并跳过未初始化的微应用；前端打包前的升级步骤需要子模块访问权限，缺少子模块时停止，避免误将旧产物当作最新版本。
+`submodules/` 只剩空目录。`sync:micro-apps` 警告并**跳过**对应微应用，主包照常构建，资料库/消息菜单页面不可用。内部部署链（两条提测脚本）`export MICRO_APP_REQUIRED=1`，此时缺子模块直接失败，防止测试环境无声缺功能。
 
 ## 3. 产物缓存
 
