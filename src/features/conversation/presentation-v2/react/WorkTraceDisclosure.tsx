@@ -14,6 +14,7 @@ import { defaultTraceExpanded } from '../renderPreferences';
 import { isOpenUiRenderElementNode, isTodoTraceNode } from '../traceItems';
 import { buildTraceViewModel } from '../traceViewModel';
 import type {
+  ConversationProcessNode,
   ConversationRenderPreferencesV2,
   ConversationToolResource,
   ConversationTraceItem,
@@ -21,7 +22,10 @@ import type {
 } from '../types';
 import { LocalToolFileContext } from './LocalToolFileContext';
 import OpenUiTraceNode from './OpenUiTraceNode';
-import ProcessNodeRow from './ProcessNodeRow';
+import ProcessNodeRow, {
+  getToolNodePresentation,
+  nodeDisplayTitle,
+} from './ProcessNodeRow';
 import TodoTraceNode from './TodoTraceNode';
 import ToolGroupDisclosure from './ToolGroupDisclosure';
 import { formatElapsed, formatElapsedClock } from './formatElapsed';
@@ -74,44 +78,85 @@ const useElapsedMs = (turn: TraceMetricsTurn): number | undefined => {
   return undefined;
 };
 
+/**
+ * 默认折叠下整轮轨迹收起，头部要补一句「当前在做什么」，
+ * 否则运行中只剩计时，用户看不出进度落在哪一步。
+ * 优先取最后一个运行中节点；没有运行中节点时退回时间线末尾。
+ */
+const resolveActiveAction = (nodes: ConversationProcessNode[]): string => {
+  const processNodes = nodes.filter((node) => node.kind !== 'narration');
+  if (!processNodes.length) return '';
+  const running = [...processNodes]
+    .reverse()
+    .find((node) => node.status === 'running');
+  const node = running ?? processNodes[processNodes.length - 1];
+  if (node.kind === 'tool') {
+    return getToolNodePresentation(node).action;
+  }
+  if (node.kind === 'reasoning') {
+    return dict(
+      node.status === 'running'
+        ? 'PC.Components.ConversationRendererV2.nodeTitleReasoningRunning'
+        : 'PC.Components.ConversationRendererV2.nodeTitleReasoning',
+    );
+  }
+  return nodeDisplayTitle(node);
+};
+
 // 计时状态仅由标签持有，避免每秒重渲染整轮正文与工具详情。
-const TraceMetrics: React.FC<{ turn: TraceMetricsTurn }> = ({ turn }) => {
+const TraceMetrics: React.FC<{
+  turn: TraceMetricsTurn;
+  /** 默认折叠时运行中的当前动作（如「执行命令」），与计时并排展示 */
+  activeAction?: string;
+}> = ({ turn, activeAction }) => {
   const elapsedMs = useElapsedMs(turn);
   const metricParts: string[] = [];
-  if (!turn.running && turn.metrics.toolCount > 0) {
-    metricParts.push(
-      dict(
-        'PC.Components.ConversationRendererV2.traceMetricTools',
-        turn.metrics.toolCount,
-      ),
-    );
+  if (activeAction) {
+    metricParts.push(activeAction);
   }
-  if (!turn.running && turn.metrics.messageCount > 0) {
+  if (turn.running) {
+    const clock = formatElapsedClock(elapsedMs ?? 0);
+    // 有当前动作时用裸时钟（「执行命令 · 00:12」），避免「工作中 00:12」语义重复
     metricParts.push(
-      dict(
-        'PC.Components.ConversationRendererV2.traceMetricMessages',
-        turn.metrics.messageCount,
-      ),
+      activeAction
+        ? clock
+        : dict(
+            'PC.Components.ConversationRendererV2.traceMetricRunning',
+            clock,
+          ),
     );
-  }
-  const elapsedText = turn.running
-    ? formatElapsedClock(elapsedMs ?? 0)
-    : formatElapsed(
-        typeof elapsedMs === 'number' && elapsedMs >= 1000
-          ? elapsedMs
-          : undefined,
+  } else {
+    if (turn.metrics.toolCount > 0) {
+      metricParts.push(
+        dict(
+          'PC.Components.ConversationRendererV2.traceMetricTools',
+          turn.metrics.toolCount,
+        ),
       );
-  if (elapsedText) {
-    metricParts.push(
-      dict(
-        turn.running
-          ? 'PC.Components.ConversationRendererV2.traceMetricRunning'
-          : turn.metrics.elapsedSource === 'tools'
-          ? 'PC.Components.ConversationRendererV2.traceMetricEstimated'
-          : 'PC.Components.ConversationRendererV2.traceMetricElapsed',
-        elapsedText,
-      ),
+    }
+    if (turn.metrics.messageCount > 0) {
+      metricParts.push(
+        dict(
+          'PC.Components.ConversationRendererV2.traceMetricMessages',
+          turn.metrics.messageCount,
+        ),
+      );
+    }
+    const elapsedText = formatElapsed(
+      typeof elapsedMs === 'number' && elapsedMs >= 1000
+        ? elapsedMs
+        : undefined,
     );
+    if (elapsedText) {
+      metricParts.push(
+        dict(
+          turn.metrics.elapsedSource === 'tools'
+            ? 'PC.Components.ConversationRendererV2.traceMetricEstimated'
+            : 'PC.Components.ConversationRendererV2.traceMetricElapsed',
+          elapsedText,
+        ),
+      );
+    }
   }
   const headerText = metricParts.length
     ? metricParts.join(' · ')
@@ -149,8 +194,7 @@ const WorkTraceDisclosure: React.FC<WorkTraceDisclosureProps> = ({
 }) => {
   const { token } = theme.useToken();
   const [revealHidden, setRevealHidden] = useState(false);
-  const expanded =
-    manualExpanded ?? defaultTraceExpanded(turn, preferences.preset);
+  const expanded = manualExpanded ?? defaultTraceExpanded(turn, preferences);
   const model = useMemo(
     () => buildTraceViewModel(turn, preferences, revealHidden),
     [
@@ -162,6 +206,14 @@ const WorkTraceDisclosure: React.FC<WorkTraceDisclosureProps> = ({
     ],
   );
   const { segments, hiddenCount } = model;
+  // 收起态只露头部，运行中补当前动作，避免「只有秒表、不知在干什么」
+  const activeAction = useMemo(
+    () =>
+      preferences.disclosure === 'collapsed' && turn.running
+        ? resolveActiveAction(turn.nodes)
+        : undefined,
+    [preferences.disclosure, turn.running, turn.nodes],
+  );
   const {
     nodeIsExpanded,
     toggleNode,
@@ -259,7 +311,7 @@ const WorkTraceDisclosure: React.FC<WorkTraceDisclosureProps> = ({
           data-testid="v2-trace-toggle"
           onClick={() => onManualToggle(!expanded)}
         >
-          <TraceMetrics turn={turn} />
+          <TraceMetrics turn={turn} activeAction={activeAction} />
           <span
             className={cx(
               styles['trace-chevron'],

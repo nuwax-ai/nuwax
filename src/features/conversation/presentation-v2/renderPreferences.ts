@@ -13,6 +13,7 @@
  * （narration 是穿插过程正文：不受本表过滤，但仍随整轮轨迹展开/收起。）
  */
 import type {
+  ConversationDisclosureMode,
   ConversationProcessNode,
   ConversationProcessNodeKind,
   ConversationRenderPreferencesV2,
@@ -22,6 +23,9 @@ import type {
 } from './types';
 
 export const DEFAULT_V2_PRESET: ConversationRendererPreset = 'balanced';
+
+/** 产品默认：过程默认收起，用户点开才看 */
+export const DEFAULT_V2_DISCLOSURE: ConversationDisclosureMode = 'collapsed';
 
 /** 节点行类型（narration 排除：穿插直出正文，无行级档位） */
 export type RowNodeKind = Exclude<ConversationProcessNodeKind, 'narration'>;
@@ -79,6 +83,11 @@ export const isNodePresentationMode = (
 ): value is NodePresentationMode =>
   value === 'hidden' || value === 'summary' || value === 'expanded';
 
+export const isDisclosureMode = (
+  value: unknown,
+): value is ConversationDisclosureMode =>
+  value === 'collapsed' || value === 'standard';
+
 /**
  * 解析单节点有效档位：高级覆盖 > 预设表 > summary。
  * 失败节点配置 hidden 时至少恢复为错误摘要（可追溯性下限）。
@@ -128,20 +137,20 @@ export function splitNodesByVisibility(
 
 /**
  * 外层轨迹默认展开态：
- * - 运行轮恒展开；
- * - 终态轮若未产出最终总结回答（如用户中途停止、模型断流、或纯工具执行轮无总结正文）
- *   且存在过程节点（nodes.length > 0），默认保持展开，直接露出已执行的工具与思考过程；
- * - 已有最终总结回答的终态轮默认收起，突出结论。
+ * - collapsed（产品默认）：运行中、终态一律收起，过程由用户点开；
+ * - standard：运行轮恒展开；终态轮若未产出最终总结回答（如用户中途停止、
+ *   模型断流、或纯工具执行轮无总结正文）且存在过程节点，默认保持展开；
+ *   已有最终总结回答的终态轮默认收起，突出结论。
  * 用户手动操作后由渲染层固定，本函数只提供「未手动干预时」的默认值。
  */
 export function defaultTraceExpanded(
   turn: Pick<ConversationTurnPresentationV2, 'running'> &
     Partial<Pick<ConversationTurnPresentationV2, 'finalAnswer' | 'nodes'>>,
-  preset: ConversationRendererPreset,
-  historicalTurn = false,
+  preferences: Pick<ConversationRenderPreferencesV2, 'disclosure'>,
 ): boolean {
-  void preset;
-  void historicalTurn;
+  if ((preferences.disclosure ?? DEFAULT_V2_DISCLOSURE) === 'collapsed') {
+    return false;
+  }
   if (turn.running) return true;
   if (
     turn.finalAnswer !== undefined &&

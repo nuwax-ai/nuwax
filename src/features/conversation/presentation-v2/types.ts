@@ -27,12 +27,17 @@ export type ConversationProcessNodeKind =
 /** 单类节点的展示档位：隐藏 / 单行摘要 / 展开 */
 export type NodePresentationMode = 'hidden' | 'summary' | 'expanded';
 
-/** V2 渲染偏好：三档预设 + 逐类高级覆盖 */
+/** 过程层级（整轮 / 过程段 / 工具组）的默认展开策略 */
+export type ConversationDisclosureMode = 'collapsed' | 'standard';
+
+/** V2 渲染偏好：三档预设 + 逐类高级覆盖 + 层级默认展开策略 */
 export interface ConversationRenderPreferencesV2 {
   preset: ConversationRendererPreset;
   nodeOverrides: Partial<
     Record<ConversationProcessNodeKind, NodePresentationMode>
   >;
+  /** 缺省按 collapsed 处理：过程默认收起，点开才看 */
+  disclosure?: ConversationDisclosureMode;
 }
 
 export type ConversationRendererPreset = 'focused' | 'balanced' | 'detailed';
