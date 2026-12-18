@@ -94,6 +94,16 @@ describe('useMenuNavigation：activeTab 路径同步 effect', () => {
     expect(result.current.activeTab).toBe('more_page');
   });
 
+  it('/my-computer-manage → more_page（我的电脑已迁入更多菜单）', () => {
+    nav.location = {
+      pathname: '/my-computer-manage',
+      search: '',
+      state: undefined,
+    };
+    const { result } = renderHook(() => useMenuNavigation());
+    expect(result.current.activeTab).toBe('more_page');
+  });
+
   it('/agent/:id（带 agentId 参数）→ homepage 兜底', () => {
     nav.location = { pathname: '/agent/123', search: '', state: undefined };
     nav.params = { agentId: '123' };

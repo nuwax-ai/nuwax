@@ -2,6 +2,7 @@ import { ReactComponent as ApiKeySvgFile } from '@/assets/icons/nav/api_key.svg'
 import { ReactComponent as BackwardSvgFile } from '@/assets/icons/nav/backward.svg';
 import { ReactComponent as ComponentsSvgFile } from '@/assets/icons/nav/components.svg';
 import { ReactComponent as ComputerSvgFile } from '@/assets/icons/nav/computer.svg';
+import { ReactComponent as ConnectDeviceSvgFile } from '@/assets/icons/nav/connect_device.svg';
 import { ReactComponent as ConnectorSvgFile } from '@/assets/icons/nav/connector.svg';
 import { ReactComponent as CubeSvgFile } from '@/assets/icons/nav/cube.svg';
 import { ReactComponent as DashboardSvgFile } from '@/assets/icons/nav/dashboard.svg';
@@ -94,6 +95,7 @@ const PaletteSvg = wrapSvg(PaletteSvgFile);
 const PermissionSvg = wrapSvg(PermissionSvgFile);
 const SidebarSvg = wrapSvg(SidebarSvgFile);
 const ComputerSvg = wrapSvg(ComputerSvgFile);
+const ConnectDeviceSvg = wrapSvg(ConnectDeviceSvgFile);
 const ConnectorSvg = wrapSvg(ConnectorSvgFile);
 const ExpertSkillConnectorSvg = wrapSvg(ExpertSkillConnectorSvgFile);
 // 源图为 20x20 画布且图形偏右下（外接框 1.67~19.36），viewBox 取 0.5 起点使图形居中
@@ -145,6 +147,7 @@ export default {
   'icons-nav-log-operation': LogOperationSvg,
   'icons-nav-log-running': LogRunningSvg,
   'icons-nav-computer': ComputerSvg,
+  'icons-nav-connect-device': ConnectDeviceSvg,
   'icons-nav-connector': ConnectorSvg,
   'icons-nav-expert-skill-connector': ExpertSkillConnectorSvg,
   'icons-nav-robot': RobotSvg,

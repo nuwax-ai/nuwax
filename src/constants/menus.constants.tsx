@@ -139,6 +139,7 @@ export const MENU_CODE_DOCUMENTS = 'documents';
 export const MENU_CODE_NOTIFICATION = 'notification';
 export const MENU_CODE_MY_COMPUTER = 'my_computer';
 export const MENU_CODE_MORE_PAGE = 'more_page';
+export const MENU_CODE_HISTORY_CONVERSATION = 'history_conversation';
 
 // 其它需要单独分离的一级菜单 code 列表
 export const OTHER_MENU_CODES = [
