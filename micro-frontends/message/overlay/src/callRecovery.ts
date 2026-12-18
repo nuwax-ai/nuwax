@@ -103,6 +103,7 @@ export function createCallReports(get: () => Snapshot) {
     }
   }
   return {
+    state: callApi.state,
     answered: (req: CallAnsweredRequest & { callId: string }) =>
       report(req.callId, 'answered', () => callApi.answered(req)),
     declined: (req: CallDeclinedRequest & { callId: string }) =>
