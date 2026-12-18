@@ -113,7 +113,8 @@ export default defineConfig({
 				}
 
 				const { protocol, host, href, hash } = window.location;
-				const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent);
+				const { userAgent } = navigator;
+				const isMobile = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(userAgent);
 				const baseUrl = protocol + '//' + host;
         // 手机邀请和旧 Web 登录回跳统一转换到 M 站，并携带原始邀请码。
         const inviteRedirect = (${getSpaceInviteEntryRedirect.toString()})(href, isMobile);
@@ -125,7 +126,7 @@ export default defineConfig({
           return;
         }
         // IM 直达只搬原始 query。spaceId 换成群会话由 M 站承接页在登录后完成。
-        const imEntryRedirect = (${getImEntryRedirect.toString()})(href, isMobile);
+        const imEntryRedirect = (${getImEntryRedirect.toString()})(href, isMobile, userAgent);
         if (imEntryRedirect) { window.location.replace(imEntryRedirect); return; }
 				const agentDetailPathMobile = '/pages/agent-detail/agent-detail'; //分包前的页面路径
 				const chatTempPathMobile = '/pages/chat-temp/chat-temp'; //分包前的页面路径
