@@ -338,6 +338,39 @@ const preserveFinalizedMessagePresentation = (
     return incoming;
   }
 
+  // 空占位上暂存的恢复流终稿不是服务端最终快照。同一消息的协议终稿
+  // 到达后采用服务端正文，随后继续保护它免受旧空快照覆盖。
+  if (
+    local.resumeFinalPendingPersistence &&
+    sameStableId(local.id, incoming.id) &&
+    (!local.requestId ||
+      !incoming.requestId ||
+      local.requestId === incoming.requestId) &&
+    resolveTerminalTaskStatus(
+      incoming.finalResult?.success,
+      incoming.finalResult,
+    ) !== undefined &&
+    Boolean(incoming.text?.trim() || incoming.finalResult?.outputText?.trim())
+  ) {
+    return {
+      ...incoming,
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'think') && {
+        think: local.think,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'thinkBlocks') && {
+        thinkBlocks: local.thinkBlocks,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'attachments') && {
+        attachments: local.attachments,
+      }),
+      ...(!Object.prototype.hasOwnProperty.call(incoming, 'processingList') && {
+        processingList: local.processingList,
+      }),
+      clientRenderKey: local.clientRenderKey,
+      resumeFinalPendingPersistence: false,
+    };
+  }
+
   // close / 网络错误只给本地占位收尾，并不证明回答已完整到达。
   // 只有同消息且请求身份不冲突的协议终稿可恢复；complete/缺省状态本身
   // 不能证明快照已完整，否则较短的落库旧版本会截断已显示的正文。
@@ -356,7 +389,7 @@ const preserveFinalizedMessagePresentation = (
     (!local.requestId ||
       !incoming.requestId ||
       local.requestId === incoming.requestId) &&
-    Boolean((incoming.text || incoming.finalResult?.outputText || '').trim());
+    Boolean(incoming.text?.trim() || incoming.finalResult?.outputText?.trim());
   if (canRecoverInterruptedAnswer) {
     return {
       ...incoming,
@@ -395,6 +428,7 @@ const preserveFinalizedMessagePresentation = (
   return {
     ...incoming,
     clientRenderKey: local.clientRenderKey,
+    resumeFinalPendingPersistence: local.resumeFinalPendingPersistence,
     text: local.text,
     think: local.think,
     thinkBlocks: local.thinkBlocks,
@@ -428,6 +462,9 @@ const isSameMessageSnapshot = (
     String(left.id ?? '') === String(right.id ?? '') &&
     left.role === right.role &&
     (left.text || '') === (right.text || '') &&
+    // 调试预览的终稿可能只写入 outputText，普通正文和状态均不再变化。
+    (left.finalResult?.outputText || '') ===
+      (right.finalResult?.outputText || '') &&
     (left.think || '') === (right.think || '') &&
     left.status === right.status
   );
@@ -684,6 +721,71 @@ export function reconcileConversationSnapshotMessages(
     return currentList;
   }
 
+  // sub 恢复流可能在已落库的空助手占位后追加临时终稿。只有同一稳定用户
+  // 轮次、唯一空占位且请求不冲突时，才能把终稿对应到该占位。
+  const lastUser = (list: MessageInfo[]) => {
+    for (let i = list.length - 1; i >= 0; i -= 1) {
+      if (list[i].role === AssistantRoleEnum.USER) return i;
+    }
+    return -1;
+  };
+  const localUserIndex = lastUser(currentList);
+  const remoteUserIndex = lastUser(incomingList);
+  const localRound = currentList.slice(localUserIndex + 1);
+  const remoteRound = incomingList.slice(remoteUserIndex + 1);
+  const [localBlank, localFinal] = localRound;
+  const remoteBlank = remoteRound[0];
+  const canPreserveResumeFinal =
+    localUserIndex >= 0 &&
+    remoteUserIndex >= 0 &&
+    sameStableId(
+      currentList[localUserIndex].id,
+      incomingList[remoteUserIndex].id,
+    ) &&
+    localRound.length === 2 &&
+    remoteRound.length === 1 &&
+    localBlank?.role === AssistantRoleEnum.ASSISTANT &&
+    remoteBlank?.role === AssistantRoleEnum.ASSISTANT &&
+    sameStableId(localBlank.id, remoteBlank.id) &&
+    !(localBlank.text || '').trim() &&
+    !localBlank.finalResult?.outputText?.trim() &&
+    !(remoteBlank.text || '').trim() &&
+    !remoteBlank.finalResult?.outputText?.trim() &&
+    localFinal?.role === AssistantRoleEnum.ASSISTANT &&
+    isOptimisticMessageId(localFinal.id) &&
+    Boolean(localFinal.finalResult?.outputText?.trim()) &&
+    resolveTerminalTaskStatus(
+      localFinal.finalResult?.success,
+      localFinal.finalResult,
+    ) !== undefined &&
+    (!localBlank.requestId ||
+      !localFinal.requestId ||
+      localBlank.requestId === localFinal.requestId) &&
+    (!remoteBlank.requestId ||
+      !localFinal.requestId ||
+      remoteBlank.requestId === localFinal.requestId);
+  const snapshot = canPreserveResumeFinal
+    ? incomingList.map((message, index) =>
+        index === remoteUserIndex + 1
+          ? {
+              ...message,
+              text: localFinal.text,
+              think: localFinal.think,
+              thinkBlocks: localFinal.thinkBlocks,
+              attachments: localFinal.attachments,
+              requestId: localFinal.requestId,
+              status: localFinal.status,
+              thinkingFinished: localFinal.thinkingFinished,
+              finalResult: localFinal.finalResult,
+              processingList: localFinal.processingList,
+              resumeFinalPendingPersistence: true,
+              clientRenderKey:
+                localFinal.clientRenderKey || String(localFinal.id),
+            }
+          : message,
+      )
+    : incomingList;
+
   // 会话详情接口可能只返回最近一段消息，不能整体替换，否则用户上滑加载出的
   // 更早历史会被下一次轮询删除。以稳定消息 id 更新已有项，并把缺失项追加到尾部。
   // 未落库 user 后面的 assistant 即使已被 SSE 换成服务端格式 ID，仍属于本地轮次，
@@ -739,7 +841,7 @@ export function reconcileConversationSnapshotMessages(
   // 先归并当前列表，可立即清除之前轮询已经累计的重复开场白。
   persisted.forEach((message) => upsert(message, false));
   const { list: incomingWithRenderKeys, localByIncomingIndex } =
-    preserveClientRenderKeys(clientRound, incomingList);
+    preserveClientRenderKeys(clientRound, snapshot);
   incomingWithRenderKeys
     .map((message, index) =>
       preserveFinalizedMessagePresentation(

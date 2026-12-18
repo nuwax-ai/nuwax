@@ -9,7 +9,7 @@ import useConversation from '@/hooks/useConversation';
 import {
   areMessageListsEquivalent,
   needsTerminalHistoryReload,
-  preserveOptimisticMessageTail,
+  reconcileConversationSnapshotMessages,
 } from '@/models/conversationInfoMessageList';
 import { usePageModel } from '@/modelScopes/usePageModel';
 import { dict } from '@/services/i18nRuntime';
@@ -92,6 +92,7 @@ export function useConversationAgentChatSession(
     setIsLoadingOtherInterface,
     isLoadingOtherInterface,
     handleClearSideEffect,
+    invalidateConversationQuery,
     runQueryConversation,
     runAsync,
     clearFilePanelInfo,
@@ -187,6 +188,7 @@ export function useConversationAgentChatSession(
    * 清空会话记录并创建新的开发会话
    */
   const handleClear = useCallback(async () => {
+    invalidateConversationQuery();
     handleClearSideEffect();
     // 重置是否还有更多消息
     setIsMoreMessage(false);
@@ -251,6 +253,7 @@ export function useConversationAgentChatSession(
     onAgentConfigInfo,
     selectedComputerId,
     handleClearSideEffect,
+    invalidateConversationQuery,
     setIsMoreMessage,
     clearFilePanelInfo,
     setMessageList,
@@ -307,6 +310,24 @@ export function useConversationAgentChatSession(
     onReloadConversationHistoryAsync: async (id: number | string) =>
       (await runAsync(Number(id)))?.data?.messageList,
     resumeDebugSource: 'agent-dev:preview-tab-session',
+    onConversationSnapshot: (snapshot: {
+      id?: number;
+      messageList?: MessageInfo[];
+    }) => {
+      if (
+        !devConversationId ||
+        snapshot.id !== devConversationId ||
+        getCurrentConversationId() !== devConversationId ||
+        !Array.isArray(snapshot.messageList)
+      )
+        return;
+      const incoming = snapshot.messageList;
+      setMessageList((prev: MessageInfo[]) => {
+        if (!prev.some((message) => message.resumeFinalPendingPersistence))
+          return prev;
+        return reconcileConversationSnapshotMessages(prev, incoming);
+      });
+    },
     onTerminalTaskStatus: async (status: TaskStatus) => {
       if (!devConversationId) return;
       // 统一终态清算：轮询/sub 关闭路径拿到的终态同样要收敛状态机，
@@ -325,8 +346,8 @@ export function useConversationAgentChatSession(
             if (!needsTerminalHistoryReload(prev, list)) {
               return prev;
             }
-            // 保留本地乐观尾巴，避免终态兜底 reload 冲掉刚发送但后端尚未落库的消息
-            const merged = preserveOptimisticMessageTail(prev, list);
+            // 与轮询共用终稿校验，保留本地渲染标识、已定稿正文和未落库的乐观消息。
+            const merged = reconcileConversationSnapshotMessages(prev, list);
             return areMessageListsEquivalent(prev, merged) ? prev : merged;
           });
         }

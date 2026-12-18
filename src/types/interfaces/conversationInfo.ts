@@ -314,6 +314,8 @@ export interface ChatMessageDto {
 export interface MessageInfo extends ChatMessageDto {
   /** 乐观消息落库后仍保持不变的前端渲染标识。 */
   clientRenderKey?: string;
+  /** 恢复流终稿暂贴到服务端空占位，等待同轮正式终稿。 */
+  resumeFinalPendingPersistence?: boolean;
   index: number;
   // 租户ID
   tenantId: number;
