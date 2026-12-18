@@ -6,10 +6,10 @@ const { execFileSync } = require('child_process');
 // 决定（origin 指向 GitHub 还是内网 GitLab 跟着本地配置走，M 端后续也会默认同步到 GitLab）；
 // 本地没有该检出（普通用户打本包的常态）时回退 GitHub 的 nuwax-mobile 仓库。
 // MOBILE_BUILD_REPO 可临时覆写；MOBILE_BUILD_BRANCH 覆写分支。
-// 注意 npm run 的附加参数只会落到复合命令最后一段（build:prod:m 的尾巴是 deploy-asset-retention），传不到本脚本。
+// build:prod:m 是复合命令；请用 MOBILE_BUILD_REPO / MOBILE_BUILD_BRANCH 指定来源。
 const MOBILE_DIR_NAME = 'nuwax-mobile';
 const FALLBACK_REPO_URL = 'https://github.com/nuwax-ai/nuwax-mobile.git';
-const DEFAULT_BRANCH = 'feat-2026.12.10';
+const DEFAULT_BRANCH = 'feat-2026.12.17';
 const TARGET_DIR = 'unpackage/dist/build/web';
 
 function downloadGit(args, cwd) {

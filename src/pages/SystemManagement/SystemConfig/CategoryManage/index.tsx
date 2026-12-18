@@ -79,6 +79,27 @@ const CategoryManage: React.FC = () => {
       label: t('PC.Pages.SystemConfigCategoryManage.skill'),
       value: CategoryTypeEnum.Skill,
     },
+    // 引导配置的分类池：顺序与「引导配置」页的 Tab 保持一致
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideAssistantScene'),
+      value: CategoryTypeEnum.GuideAssistantScene,
+    },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideLightApp'),
+      value: CategoryTypeEnum.GuideLightApp,
+    },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideTask'),
+      value: CategoryTypeEnum.GuideTask,
+    },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideInspiration'),
+      value: CategoryTypeEnum.GuideInspiration,
+    },
+    {
+      label: t('PC.Pages.SystemConfigCategoryManage.guideBotScene'),
+      value: CategoryTypeEnum.GuideBotScene,
+    },
   ];
 
   // 获取当前分类标签

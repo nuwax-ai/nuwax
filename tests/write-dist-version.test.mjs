@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import os from 'node:os';
@@ -158,6 +159,62 @@ describe('构建版本元信息', () => {
     });
     expect(payload.version).toBe('1.2.0');
     expect(payload).not.toHaveProperty('gitHash');
+  });
+
+  it('自动升级后的未提交微应用 pin 不冒充 HEAD 产物，提交后恢复版本标记', () => {
+    const options = fixture('staged-microapp');
+    const git = (...args) =>
+      execFileSync('git', args, { cwd: options.root, stdio: 'pipe' })
+        .toString()
+        .trim();
+    git('init', '-b', 'main');
+    git('config', 'user.name', 'Build Fixture');
+    git('config', 'user.email', 'fixture@example.invalid');
+    fs.mkdirSync(path.join(options.root, 'micro-frontends/message'), {
+      recursive: true,
+    });
+    const adapter = path.join(
+      options.root,
+      'micro-frontends/message/adapter.json',
+    );
+    fs.writeFileSync(adapter, '{"pin":"old"}');
+    git('add', 'package.json', 'micro-frontends/message/adapter.json');
+    git('commit', '-m', 'old pin');
+    const oldCommit = git('rev-parse', 'HEAD');
+    const first = writeDistVersion(options);
+    expect(first.gitHash).toBe(git('rev-parse', '--short', 'HEAD'));
+
+    fs.writeFileSync(adapter, '{"pin":"new"}');
+    git('add', 'micro-frontends/message/adapter.json');
+    const staged = writeDistVersion(options);
+    expect(staged).not.toHaveProperty('gitHash');
+    expect(
+      fs.readFileSync(path.join(options.distDir, 'index.html'), 'utf8'),
+    ).not.toContain('nuwax-build-git-hash');
+
+    // 工作区退回 HEAD 但 index 仍是新 pin，依然不能标成 HEAD。
+    fs.writeFileSync(adapter, '{"pin":"old"}');
+    expect(writeDistVersion(options)).not.toHaveProperty('gitHash');
+    fs.writeFileSync(adapter, '{"pin":"new"}');
+
+    git('commit', '-m', 'new pin');
+    const committed = writeDistVersion(options);
+    expect(committed.gitHash).toBe(git('rev-parse', '--short', 'HEAD'));
+
+    const newCommit = git('rev-parse', 'HEAD');
+    git(
+      'update-index',
+      '--add',
+      '--cacheinfo',
+      `160000,${oldCommit},submodules/nuwax-im`,
+    );
+    git('commit', '-m', 'record gitlink');
+    git(
+      'update-index',
+      '--cacheinfo',
+      `160000,${newCommit},submodules/nuwax-im`,
+    );
+    expect(writeDistVersion(options)).not.toHaveProperty('gitHash');
   });
 
   it('转义版本号，识别单双引号与属性顺序不同的旧标记', () => {
