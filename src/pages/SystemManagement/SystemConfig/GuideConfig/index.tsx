@@ -46,7 +46,8 @@ import styles from './index.less';
  *
  * 维护 App 端各业务类型的「示例」池；App 端按批展示、点「换一换」取下一批。
  * 四个 Tab 对应四个互不影响的 bizType 池，列表列按业务类型裁剪：
- * - 助理场景 / 灵感：提示词
+ * - 助理场景 / Bot 场景：名称、提示词
+ * - 灵感：提示词
  * - 任务：任务名、指令模板
  * - 轻应用：应用名称（含图标）、一句话描述、提示词
  * 排序复用列表拖拽（DragHandle + Row），保存走批量排序接口。
@@ -89,6 +90,10 @@ const GuideConfig: React.FC = () => {
 
   const isTask = activeBizType === GuideBizTypeEnum.Task;
   const isLightApp = activeBizType === GuideBizTypeEnum.LightApp;
+  /** 助理场景 / Bot 场景列表需要展示名称列 */
+  const showNameColumn =
+    activeBizType === GuideBizTypeEnum.AssistantScene ||
+    activeBizType === GuideBizTypeEnum.BotScene;
 
   /** 当前业务类型的可用分类（分类管理里对应 Guide* 分类） */
   useEffect(() => {
@@ -299,7 +304,11 @@ const GuideConfig: React.FC = () => {
     };
     /** 名称列文字（任务名 / 应用名称） */
     const nameTextColumn: ProColumns<GuideConfigItem> = {
-      title: dict('PC.Pages.SystemConfigGuideConfig.columnTaskName'),
+      title: dict(
+        isTask
+          ? 'PC.Pages.SystemConfigGuideConfig.columnTaskName'
+          : 'PC.Pages.SystemConfigGuideConfig.nameLabel',
+      ),
       dataIndex: 'name',
       ellipsis: true,
       search: false,
@@ -414,7 +423,17 @@ const GuideConfig: React.FC = () => {
         actionColumn,
       ];
     }
-    // 助理场景 / 灵感 / Bot 场景：列表只展示提示词（名称在表单中填写，后端必填）
+    if (showNameColumn) {
+      return [
+        sortColumn,
+        nameTextColumn,
+        promptColumn,
+        categoryColumn,
+        statusColumn,
+        actionColumn,
+      ];
+    }
+    // 灵感：列表只展示提示词（名称在表单中填写，后端必填）
     return [
       sortColumn,
       promptColumn,
@@ -422,7 +441,7 @@ const GuideConfig: React.FC = () => {
       statusColumn,
       actionColumn,
     ];
-  }, [isLightApp, isTask, statusLoadingId]);
+  }, [isLightApp, isTask, showNameColumn, statusLoadingId]);
 
   return (
     <WorkspaceLayout title={dict('PC.Routes.guideConfig')} hideScroll>
