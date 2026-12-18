@@ -21,6 +21,7 @@ import {
   setDesktopShellPreviewHostCommandHandler,
   updateDesktopShellPreviewLayoutState,
 } from '@/utils/desktopShellPreview';
+import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
 import {
   resolveImmersiveShellGeometry,
   type ImmersiveShellPlatform,
@@ -238,6 +239,7 @@ export const auth = {
     }
   },
   async beginLogin(): Promise<boolean> {
+    eventBus.emit(EVENT_NAMES.AUTH_SESSION_STARTING);
     try {
       return (await getBridge()?.auth?.beginLogin?.()) ?? false;
     } catch (e) {
