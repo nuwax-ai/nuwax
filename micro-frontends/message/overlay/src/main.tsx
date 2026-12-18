@@ -39,7 +39,7 @@ import { startUnreadReconcile } from './unreadReconcile';
 
 let root: Root | null = null;
 let queryClient: QueryClient | null = null;
-let stopCallRecovery: (() => void) | null = null;
+let callRecovery: ReturnType<typeof startCallRecovery> | null = null;
 let stopSessionRecovery: (() => void) | null = null;
 let stopUnreadReconcile: (() => void) | null = null;
 
@@ -54,7 +54,7 @@ function render(props: MessageHostProps = {}, embedded = false): void {
   beginImEmbeddedSession();
   // 先接通信令，再由 React 启动会话，避免首次挂载期间错过通话事件。
   useCallStore.getState().init();
-  stopCallRecovery = startCallRecovery(useCallStore);
+  callRecovery = startCallRecovery(useCallStore);
   if (embedded) stopSessionRecovery = startSessionRecovery();
   stopUnreadReconcile = startUnreadReconcile();
   resetTitleBase();
@@ -108,13 +108,15 @@ exportQiankunLifeCycles({
       state.userId !== undefined
     ) {
       void state.refreshUnreadTotal().catch(() => undefined);
+      // 菜单切换不触发文档可见性变化，响铃时补查房间的明确终态。
+      callRecovery?.onHostActive();
     }
     // 从其它菜单回来时补已读仍走源仓的真实焦点/可见性判据。
     if (isMessageActive()) useChatStore.getState().flushPendingRead();
   },
   unmount: async () => {
-    stopCallRecovery?.();
-    stopCallRecovery = null;
+    callRecovery?.dispose();
+    callRecovery = null;
     stopSessionRecovery?.();
     stopSessionRecovery = null;
     stopUnreadReconcile?.();
