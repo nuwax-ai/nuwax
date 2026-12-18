@@ -148,6 +148,35 @@ describe('独立 IM 首屏脚本与模块 guard', () => {
     expect(browser.location.replace).toHaveBeenCalledTimes(1);
   });
 
+  it('独立入口的首屏脚本同样将微信旧群码引导至下载页', () => {
+    const browser = entryWindow(
+      origin + '/instant-message/?invite=123&g=123&c=456',
+    );
+    browser.navigator.userAgent += ' MicroMessenger/8.0';
+    runInNewContext(getImEntryRedirectScript(), {
+      window: browser,
+      URL,
+      URLSearchParams,
+    });
+    expect(browser.location.replace).toHaveBeenCalledWith(
+      'https://nuwax.com/app.html',
+    );
+  });
+
+  it.each([
+    [origin, '?convId=7'],
+    [origin, '?invite=123&convId=7'],
+    ['https://private.example', '?invite=123&g=123&c=456'],
+  ])('微信访问 %s 的非公有云群邀请 %s 时沿用 H5', (site, query) => {
+    expect(
+      getImEntryRedirect(
+        site + '/instant-message/' + query,
+        true,
+        'Android MicroMessenger/8.0',
+      ),
+    ).toBe(site + '/m/#/subpackages/pages/im-invite/im-invite' + query);
+  });
+
   it('没有 HTML 预跳转时，模块 guard 仍阻止独立 IM 启动并执行导航', () => {
     const browser = entryWindow(origin + '/instant-message/?convId=7');
     expect(redirectStandaloneImEntry(browser)).toBe(true);

@@ -14,11 +14,16 @@ const script = scripts.find((entry) =>
   entry.content?.includes('const imEntryRedirect'),
 )!.content!;
 
-function firstScreen(path: string, mobile: boolean, development = false) {
+function firstScreen(
+  path: string,
+  mobile: boolean,
+  development = false,
+  userAgent = mobile ? 'iPhone Mobile' : 'Desktop',
+) {
   const location = Object.assign(new URL(origin + path), { replace: vi.fn() });
   runInNewContext(script, {
     window: { location },
-    navigator: { userAgent: mobile ? 'iPhone Mobile' : 'Desktop' },
+    navigator: { userAgent },
     URL,
     URLSearchParams,
     console,
@@ -35,6 +40,17 @@ describe('主站实际首屏分流配置', () => {
       origin +
         '/m/#/subpackages/pages/im-invite/im-invite?invite=%252B&convId=7&__imEntryHash=%23pane',
     );
+  });
+
+  it('手机微信扫已分享的群二维码，从主站首屏进入官网下载页', () => {
+    expect(
+      firstScreen(
+        '/instant-message?invite=123&g=123&c=456',
+        true,
+        false,
+        'iPhone Mobile MicroMessenger/8.0',
+      ),
+    ).toHaveBeenCalledWith('https://nuwax.com/app.html');
   });
 
   it('团队邀请仍优先，不被 query 里的 IM 参数接管', () => {
