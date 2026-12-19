@@ -24,7 +24,7 @@ import {
   message,
 } from 'antd';
 import classNames from 'classnames';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getFilePreviewPathSegments } from './getFilePreviewPathSegments';
 import styles from './index.less';
 
@@ -89,6 +89,25 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
     () => getFilePreviewPathSegments(fileNode),
     [fileNode],
   );
+  const pathBarRef = useRef<HTMLDivElement>(null);
+  const [verticalToggle, setVerticalToggle] = useState(false);
+  const hasPath = segments.length > 0;
+  useEffect(() => {
+    const bar = pathBarRef.current;
+    if (!bar) return;
+    const update = () => {
+      const width = bar.clientWidth;
+      if (width > 0) setVerticalToggle(width < 150);
+    };
+    update();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', update);
+      return () => window.removeEventListener('resize', update);
+    }
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    return () => observer.disconnect();
+  }, [hasPath]);
   const showRefresh = Boolean(onRefresh) && canRefreshFile(fileNode);
   const saveLabel = saveState
     ? dict(`PC.Components.FilePreview.saveState.${saveState}`)
@@ -137,139 +156,142 @@ const FilePreviewPathBar: React.FC<FilePreviewPathBarProps> = ({
   };
 
   return (
-    <div className={cx(styles.pathBar, className)}>
+    <div ref={pathBarRef} className={cx(styles.pathBar, className)}>
       <span className={cx(styles.pathLabel)} title={label}>
         {label}
       </span>
-      <Tooltip title={dict('PC.Components.FilePreview.copyPath')}>
-        <Button
-          type="text"
-          size="small"
-          icon={<CopyOutlined />}
-          aria-label={dict('PC.Components.FilePreview.copyPath')}
-          onClick={() => copy(relativePath)}
-        />
-      </Tooltip>
-      <Dropdown
-        trigger={['click']}
-        menu={{
-          items: [
-            {
-              key: 'name',
-              label: dict('PC.Components.FilePreview.copyFileName'),
-            },
-            {
-              key: 'directory',
-              label: dict('PC.Components.FilePreview.copyDirectory'),
-              disabled: !directory,
-            },
-          ],
-          onClick: ({ key }) => copy(key === 'name' ? fileName : directory),
-        }}
-      >
-        <Button
-          type="text"
-          size="small"
-          icon={<DownOutlined />}
-          aria-label={dict('PC.Components.FilePreview.copyOptions')}
-        />
-      </Dropdown>
-      {saveState && (
-        <Tooltip title={saveLabel} trigger={['hover', 'focus']}>
-          <span
-            className={cx(styles.saveStatus)}
-            data-state={saveState}
-            role="status"
-            aria-label={saveLabel}
-            tabIndex={0}
-          >
-            <SaveStatusIcon spin={saveState === 'saving'} />
-            <span className={styles.saveStatusText}>{saveLabel}</span>
-          </span>
-        </Tooltip>
-      )}
-      {saveState && onSave && (
-        <Tooltip
-          title={`${dict(
-            'PC.Components.FilePreview.saveFile',
-          )} (${saveShortcut})`}
-          trigger={['hover', 'focus']}
-        >
+      <div className={styles.actions}>
+        <Tooltip title={dict('PC.Components.FilePreview.copyPath')}>
           <Button
             type="text"
             size="small"
-            icon={<SaveOutlined />}
-            aria-label={dict('PC.Components.FilePreview.saveFile')}
-            disabled={saveState === 'saved'}
-            loading={saveState === 'saving'}
-            onClick={() => {
-              void onSave().catch(() =>
-                message.error(
-                  dict('PC.Components.FilePreview.saveState.error'),
-                ),
-              );
-            }}
+            icon={<CopyOutlined />}
+            aria-label={dict('PC.Components.FilePreview.copyPath')}
+            onClick={() => copy(relativePath)}
           />
         </Tooltip>
-      )}
-      {showViewToggle && (
-        <ConfigProvider
-          theme={{
-            components: {
-              Segmented: {
-                itemSelectedBg: '#fff',
-                itemSelectedColor: '#5147FF',
-                itemColor: 'rgba(0, 0, 0, 0.45)',
-                itemHoverColor: 'rgba(0, 0, 0, 0.65)',
-                trackBg: 'rgba(12, 20, 102, 0.04)',
-                trackPadding: 2,
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              {
+                key: 'name',
+                label: dict('PC.Components.FilePreview.copyFileName'),
               },
-            },
+              {
+                key: 'directory',
+                label: dict('PC.Components.FilePreview.copyDirectory'),
+                disabled: !directory,
+              },
+            ],
+            onClick: ({ key }) => copy(key === 'name' ? fileName : directory),
           }}
         >
-          <Segmented
-            className={cx(styles.viewToggle)}
-            value={viewFileType}
-            onChange={(value) => {
-              if (value === 'preview' || value === 'code') {
-                onViewFileTypeChange?.(value);
-              }
-            }}
-            options={[
-              {
-                label: dict('PC.Components.FilePathHeader.preview'),
-                value: 'preview',
-              },
-              {
-                label: dict('PC.Components.FilePathHeader.code'),
-                value: 'code',
-              },
-            ]}
-          />
-        </ConfigProvider>
-      )}
-      {showRefresh && (
-        <Tooltip
-          title={
-            saveState && saveState !== 'saved'
-              ? dict('PC.Components.FilePreview.saveBeforeRefresh')
-              : dict('PC.Components.FilePreview.tooltipRefresh')
-          }
-          trigger={['hover', 'focus']}
-        >
           <Button
             type="text"
             size="small"
-            className={cx(styles.refreshButton)}
-            icon={<ReloadOutlined spin={refreshing} />}
-            disabled={refreshing || !!(saveState && saveState !== 'saved')}
-            aria-label={dict('PC.Components.FilePreview.tooltipRefresh')}
-            onClick={() => {
-              void handleRefresh();
-            }}
+            icon={<DownOutlined />}
+            aria-label={dict('PC.Components.FilePreview.copyOptions')}
           />
-        </Tooltip>
-      )}
+        </Dropdown>
+        {saveState && (
+          <Tooltip title={saveLabel} trigger={['hover', 'focus']}>
+            <span
+              className={cx(styles.saveStatus)}
+              data-state={saveState}
+              role="status"
+              aria-label={saveLabel}
+              tabIndex={0}
+            >
+              <SaveStatusIcon spin={saveState === 'saving'} />
+              <span className={styles.saveStatusText}>{saveLabel}</span>
+            </span>
+          </Tooltip>
+        )}
+        {saveState && onSave && (
+          <Tooltip
+            title={`${dict(
+              'PC.Components.FilePreview.saveFile',
+            )} (${saveShortcut})`}
+            trigger={['hover', 'focus']}
+          >
+            <Button
+              type="text"
+              size="small"
+              icon={<SaveOutlined />}
+              aria-label={dict('PC.Components.FilePreview.saveFile')}
+              disabled={saveState === 'saved'}
+              loading={saveState === 'saving'}
+              onClick={() => {
+                void onSave().catch(() =>
+                  message.error(
+                    dict('PC.Components.FilePreview.saveState.error'),
+                  ),
+                );
+              }}
+            />
+          </Tooltip>
+        )}
+        {showViewToggle && (
+          <ConfigProvider
+            theme={{
+              components: {
+                Segmented: {
+                  itemSelectedBg: '#fff',
+                  itemSelectedColor: '#5147FF',
+                  itemColor: 'rgba(0, 0, 0, 0.45)',
+                  itemHoverColor: 'rgba(0, 0, 0, 0.65)',
+                  trackBg: 'rgba(12, 20, 102, 0.04)',
+                  trackPadding: 2,
+                },
+              },
+            }}
+          >
+            <Segmented
+              className={cx(styles.viewToggle)}
+              vertical={verticalToggle}
+              value={viewFileType}
+              onChange={(value) => {
+                if (value === 'preview' || value === 'code') {
+                  onViewFileTypeChange?.(value);
+                }
+              }}
+              options={[
+                {
+                  label: dict('PC.Components.FilePathHeader.preview'),
+                  value: 'preview',
+                },
+                {
+                  label: dict('PC.Components.FilePathHeader.code'),
+                  value: 'code',
+                },
+              ]}
+            />
+          </ConfigProvider>
+        )}
+        {showRefresh && (
+          <Tooltip
+            title={
+              saveState && saveState !== 'saved'
+                ? dict('PC.Components.FilePreview.saveBeforeRefresh')
+                : dict('PC.Components.FilePreview.tooltipRefresh')
+            }
+            trigger={['hover', 'focus']}
+          >
+            <Button
+              type="text"
+              size="small"
+              className={cx(styles.refreshButton)}
+              icon={<ReloadOutlined spin={refreshing} />}
+              disabled={refreshing || !!(saveState && saveState !== 'saved')}
+              aria-label={dict('PC.Components.FilePreview.tooltipRefresh')}
+              onClick={() => {
+                void handleRefresh();
+              }}
+            />
+          </Tooltip>
+        )}
+      </div>
     </div>
   );
 };

@@ -1,5 +1,11 @@
 import type { FileNode } from '@/types/interfaces/appDev';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import FilePreviewPathBar from './index';
 
@@ -13,6 +19,8 @@ vi.mock('./index.less', () => ({
 afterEach(() => {
   cleanup();
   copy.mockClear();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('文件预览路径复制', () => {
@@ -59,6 +67,60 @@ describe('文件预览路径复制', () => {
       undefined,
       true,
     );
+  });
+
+  it('窄预览区切换为竖排后仍可切换，扩宽时恢复横排', () => {
+    let width = 300;
+    let notifyBar: (() => void) | undefined;
+    vi.spyOn(Element.prototype, 'clientWidth', 'get').mockImplementation(
+      () => width,
+    );
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(private callback: ResizeObserverCallback) {}
+        observe(target: Element) {
+          if (target.classList.contains('pathBar')) {
+            notifyBar = () =>
+              this.callback([], this as unknown as ResizeObserver);
+          }
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const onChange = vi.fn();
+    const fileNode = {
+      id: 'notes.html',
+      name: 'notes.html',
+      type: 'file',
+      content: '<p>hello</p>',
+    } as FileNode;
+    const { rerender } = render(
+      <FilePreviewPathBar onViewFileTypeChange={onChange} />,
+    );
+    rerender(
+      <FilePreviewPathBar
+        fileNode={fileNode}
+        onViewFileTypeChange={onChange}
+      />,
+    );
+    expect(
+      screen.getByRole('radiogroup').getAttribute('aria-orientation'),
+    ).toBe('horizontal');
+    expect(notifyBar).toBeDefined();
+    width = 110;
+    act(() => notifyBar?.());
+    expect(
+      screen.getByRole('radiogroup').getAttribute('aria-orientation'),
+    ).toBe('vertical');
+    fireEvent.click(screen.getByText('PC.Components.FilePathHeader.code'));
+    expect(onChange).toHaveBeenCalledWith('code');
+    width = 300;
+    act(() => notifyBar?.());
+    expect(
+      screen.getByRole('radiogroup').getAttribute('aria-orientation'),
+    ).toBe('horizontal');
   });
 
   it('根目录文件没有可复制的上级目录', async () => {
