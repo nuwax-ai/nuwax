@@ -76,6 +76,8 @@ export default eventBus;
 
 // 定义常用的事件名称常量
 export const EVENT_NAMES = {
+  // 任何新的登录尝试都使之前的认证复核结果失效。
+  AUTH_SESSION_STARTING: 'auth_session_starting',
   // 登出/认证失效后释放菜单中常驻的微应用实例。
   AUTH_SESSION_CLEARED: 'auth_session_cleared',
   // 发送聊天消息事件
