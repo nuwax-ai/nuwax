@@ -47,8 +47,8 @@ import styles from './index.less';
  * 维护 App 端各业务类型的「示例」池；App 端按批展示、点「换一换」取下一批。
  * 四个 Tab 对应四个互不影响的 bizType 池，列表列按业务类型裁剪：
  * - 助理场景 / 灵感 / Bot 场景：名称、提示词
- * - 任务：任务名、指令模板
- * - 轻应用：应用名称（含图标）、一句话描述、提示词
+ * - 任务：名称、指令模板
+ * - 轻应用：名称（含图标）、一句话描述、提示词
  * 排序复用列表拖拽（DragHandle + Row），保存走批量排序接口。
  */
 
@@ -302,7 +302,7 @@ const GuideConfig: React.FC = () => {
         <span className={styles.prompt}>{record.prompt}</span>
       ),
     };
-    /** 名称列文字（任务名 / 应用名称） */
+    /** 名称列文字 */
     const nameTextColumn: ProColumns<GuideConfigItem> = {
       title: dict(
         isTask
@@ -316,7 +316,7 @@ const GuideConfig: React.FC = () => {
         <span className={styles.prompt}>{record.name}</span>
       ),
     };
-    /** 轻应用：应用名称（图标 + 名称） */
+    /** 轻应用：名称（图标 + 名称） */
     const appNameColumn: ProColumns<GuideConfigItem> = {
       title: dict('PC.Pages.SystemConfigGuideConfig.columnAppName'),
       dataIndex: 'name',
