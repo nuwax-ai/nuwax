@@ -36,8 +36,8 @@ interface GuideConfigFormModalProps {
  *
  * 字段按业务类型裁剪（后端 name / prompt 对所有类型必填）：
  * - 助理场景 / 灵感 / Bot 场景：名称 + 提示词 + 分类 + 状态
- * - 任务：任务名 + 指令模板 + 分类 + 状态
- * - 轻应用：图标（选填）+ 应用名称 + 一句话描述 + 提示词 + 分类 + 状态
+ * - 任务：名称 + 指令模板 + 分类 + 状态
+ * - 轻应用：图标（选填）+ 名称 + 一句话描述 + 提示词 + 分类 + 状态
  */
 const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
   open,
@@ -53,7 +53,7 @@ const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
 
   const isTask = bizType === GuideBizTypeEnum.Task;
   const isLightApp = bizType === GuideBizTypeEnum.LightApp;
-  /** 名称对所有业务类型必填（后端校验名称非空），标签按类型区分 */
+  /** 名称对所有业务类型必填（后端校验名称非空） */
   const nameLabelKey = isTask
     ? 'PC.Pages.SystemConfigGuideConfig.taskNameLabel'
     : isLightApp
@@ -145,7 +145,7 @@ const GuideConfigFormModal: React.FC<GuideConfigFormModalProps> = ({
           />
         </div>
       )}
-      {/* 名称所有业务类型必填，标签按类型区分（任务名 / 应用名称 / 名称） */}
+      {/* 名称对所有业务类型必填 */}
       <ProFormText
         name="name"
         label={dict(nameLabelKey)}
