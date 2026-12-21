@@ -79,33 +79,30 @@ export function reduceTerminalEvent(
 
   if (event.eventType === ConversationEventTypeEnum.ERROR) {
     const errorText = typeof event.error === 'string' ? event.error.trim() : '';
-    // FINAL_RESULT.outputText 可能已补齐流式正文缺失的后半段；取更完整的
-    // 正文再追加错误，不能用较短的流式片段覆盖最终回答。
+    // 带工具/过程标签的流式正文与 finalResult.outputText 是两种表示，不能用
+    // 原始字符串长度二选一。分别追加错误，避免标签撑长流式正文后覆盖完整最终回答。
+    const appendError = (base: string): string =>
+      [base, hasTrailingErrorMessage(base, errorText) ? '' : errorText]
+        .filter(Boolean)
+        .join('\n\n');
     const streamedText = closeOpenThinkBlock();
     const finalOutputText = currentMessage.finalResult?.outputText || '';
-    const currentText =
-      finalOutputText.length > streamedText.length
-        ? finalOutputText
-        : streamedText || finalOutputText;
-    // 后端安全错误文本进入既有正文槽；保留流中已输出的回答，而非用错误替换正文。
-    // 同一 ERROR 重投时保留既有错误，避免在正文尾部重复追加。
-    const alreadyAppended = hasTrailingErrorMessage(currentText, errorText);
-    const text = [currentText, alreadyAppended ? '' : errorText]
-      .filter(Boolean)
-      .join('\n\n');
+    // 流式正文为空（且没有过程标签）时才回退到最终回答，保证 V1/旧消费者仍能看到正文。
+    // 同一 ERROR 重投时保留既有错误，避免在各自尾部重复追加。
+    const text = appendError(streamedText || finalOutputText);
     const message = {
       ...currentMessage,
       text,
       thinkingFinished: true,
       status: MessageStatusEnum.Error,
       requestId: event.requestId || currentMessage.requestId,
-      // V2 最终回答优先取 finalResult.outputText；ERROR 追加的安全错误文案要同步进去，
-      // 否则失败轮只会显示到最后一个分片，刚追加的错误原因永远不出现在最终回答区。
+      // V2 最终回答优先取 finalResult.outputText；只在该完整最终回答上追加错误，
+      // 不被流式正文/工具标签覆盖。
       ...(currentMessage.finalResult
         ? {
             finalResult: {
               ...currentMessage.finalResult,
-              outputText: text,
+              outputText: appendError(finalOutputText || streamedText),
             },
           }
         : {}),

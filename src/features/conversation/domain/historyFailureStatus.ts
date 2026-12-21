@@ -10,13 +10,33 @@ const FAILED_FINISH_REASON = 'ERROR';
 const isFailedFinishReason = (finishReason?: string): boolean =>
   (finishReason || '').trim().toUpperCase() === FAILED_FINISH_REASON;
 
+function appendDisplayFailureReason(
+  text: string | undefined,
+  errorMessage: string | undefined,
+): string {
+  const body = text || '';
+  const reason = (errorMessage || '').trim();
+  if (!reason) return body;
+  const trimmed = body.trimEnd();
+  const fenced = `\`\`\`\n${reason}\n\`\`\``;
+  if (
+    trimmed === reason ||
+    trimmed.endsWith(`\n${reason}`) ||
+    trimmed.endsWith(fenced) ||
+    trimmed.endsWith(`\n${fenced}`)
+  ) {
+    return body;
+  }
+  return body ? `${body}\n\n${reason}` : fenced;
+}
+
 /**
  * 历史会话消息恢复失败终态。
  *
- * 平台失败轮把助手消息落库为 `finished=true` + `finishReason="ERROR"`（错误原因已并入
- * `text`，与实时 ERROR 追加口径一致），但历史接口没有流式 `status` / `finalResult`。
+ * 平台失败轮把助手消息落库为 `finished=true` + `finishReason="ERROR"`，展示用错误原因
+ * 单独放在 `errorMessage`（不污染模型上下文），但历史接口没有流式 `status` / `finalResult`。
  * 不恢复时 RunOver/projectConversation 会把失败轮当“运行完毕”。这里只依据显式失败
- * 标记补 `status=Error` 与最小 `finalResult(success=false)`：
+ * 标记把展示原因补回正文并补 `status=Error` 与最小 `finalResult(success=false)`：
  * - 成功轮（无 finishReason）与取消轮（无 ERROR 标记）不受影响；
  * - 只有缺少 `status` 的历史消息才补，实时消息已有终态时保持原对象。
  */
@@ -33,8 +53,11 @@ export function hydrateHistoryFailureStatus(
       return message;
     }
     changed = true;
+    const reason = (message.errorMessage || '').trim();
+    const text = appendDisplayFailureReason(message.text, reason);
     return {
       ...message,
+      text,
       status: MessageStatusEnum.Error,
       ...(message.finalResult
         ? {}
@@ -44,8 +67,8 @@ export function hydrateHistoryFailureStatus(
             // 不补 startTime/endTime，避免把按工具记录估算的耗时覆盖成 0。
             finalResult: {
               success: false,
-              error: '',
-              outputText: message.text || '',
+              error: reason,
+              outputText: text,
             } as ConversationFinalResult,
           }),
     };

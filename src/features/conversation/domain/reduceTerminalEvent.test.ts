@@ -273,7 +273,7 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     expect(result.message?.status).toBe(MessageStatusEnum.Error);
   });
 
-  it('流式正文只有开头时保留 FINAL_RESULT.outputText 的完整后半段并追加一次错误', () => {
+  it('流式正文只有开头时分别更新流式正文和完整最终回答，各自只追加一次错误', () => {
     const limitError =
       '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
     const message = {
@@ -293,11 +293,39 @@ describe('reduceTerminalEvent ERROR 合同', () => {
       { ...event, error: limitError },
       (current) => current,
     );
-    expect(result.message?.text).toBe(
-      `前半段，已补齐的后半段完整正文\n\n${limitError}`,
-    );
+    expect(result.message?.text).toBe(`前半段\n\n${limitError}`);
     expect(result.message?.finalResult?.outputText).toBe(
       `前半段，已补齐的后半段完整正文\n\n${limitError}`,
+    );
+    expect(result.message?.status).toBe(MessageStatusEnum.Error);
+  });
+
+  it('工具标签撑长流式正文时仍保留 complete FINAL_RESULT.outputText 不被覆盖', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const streamed = `已生成的${toolTag}`;
+    const message = {
+      ...currentMessage(),
+      text: streamed,
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '已生成的完整回答',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(`${streamed}\n\n${limitError}`);
+    expect(result.message?.finalResult?.outputText).toBe(
+      `已生成的完整回答\n\n${limitError}`,
     );
     expect(result.message?.status).toBe(MessageStatusEnum.Error);
   });
