@@ -410,10 +410,26 @@ const preserveFinalizedMessagePresentation = (
       local.text,
       snapshotFailureReason,
     );
+    const localFinalVisible = hasVisibleDisplayText(
+      local.finalResult?.outputText,
+    );
+    const localTextVisible = hasVisibleDisplayText(local.text);
+    const incomingVisibleText = hasVisibleDisplayText(
+      incoming.finalResult?.outputText,
+    )
+      ? incoming.finalResult?.outputText || ''
+      : hasVisibleDisplayText(incoming.text)
+      ? incoming.text || ''
+      : '';
     if (local.finalResult) {
-      const outputBase = hasVisibleDisplayText(local.finalResult.outputText)
+      const outputBase = localFinalVisible
         ? local.finalResult.outputText
-        : local.text || local.finalResult.outputText || '';
+        : localTextVisible
+        ? local.text || ''
+        : incomingVisibleText ||
+          local.finalResult.outputText ||
+          local.text ||
+          '';
       preservedFinalResult = {
         ...local.finalResult,
         error: local.finalResult.error || snapshotFailureReason,
@@ -422,6 +438,15 @@ const preserveFinalizedMessagePresentation = (
           snapshotFailureReason,
         ),
       };
+    } else if (!localTextVisible && incomingVisibleText) {
+      preservedFinalResult = {
+        success: false,
+        error: snapshotFailureReason,
+        outputText: appendDisplayFailureReason(
+          incomingVisibleText,
+          snapshotFailureReason,
+        ),
+      } as NonNullable<MessageInfo['finalResult']>;
     }
   }
 

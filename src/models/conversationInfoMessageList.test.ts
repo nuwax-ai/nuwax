@@ -1024,6 +1024,57 @@ describe('preserveOptimisticMessageTail', () => {
       },
     });
   });
+
+  it('本地最终回答和流式正文都无可见内容时，用失败快照的可见回答补最终回答并保留本地工具轨迹', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: toolTag,
+        status: MessageStatusEnum.Error,
+        finalResult: {
+          success: false,
+          error: limitError,
+          outputText: ' \n',
+        } as MessageInfo['finalResult'],
+      }),
+    );
+    const incoming = [
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '快照中已落库的完整回答',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ];
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `${toolTag}\n\n${limitError}`,
+      errorMessage: limitError,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `快照中已落库的完整回答\n\n${limitError}`,
+      },
+    });
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(`${toolTag}\n\n${limitError}`);
+    expect(repeated[1].finalResult?.outputText).toBe(
+      `快照中已落库的完整回答\n\n${limitError}`,
+    );
+  });
 });
 
 describe('findCurrentRoundStart 轮次边界', () => {
