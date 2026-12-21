@@ -1161,6 +1161,14 @@ describe('preserveOptimisticMessageTail', () => {
         outputText: `快照已落库的完整回答\n\n${limitError}`,
       },
     });
+    // 同一失败快照再次到达时，V1 正文与最终回答都不重复追加正文或错误原因。
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(
+      `${toolTag}\n\n快照已落库的完整回答\n\n${limitError}`,
+    );
+    expect(repeated[1].finalResult?.outputText).toBe(
+      `快照已落库的完整回答\n\n${limitError}`,
+    );
   });
 });
 
