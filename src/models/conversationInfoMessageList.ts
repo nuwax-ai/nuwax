@@ -1,4 +1,7 @@
-import { hasVisibleDisplayText } from '@/features/conversation/domain/displayText';
+import {
+  hasVisibleDisplayText,
+  stripProcessTagsDuplicatedIn,
+} from '@/features/conversation/domain/displayText';
 import {
   appendDisplayFailureReason,
   stripDisplayFailureReason,
@@ -374,6 +377,7 @@ const preserveFinalizedMessagePresentation = (
       local.text || '',
     );
     let recoveredText = incoming.text;
+    let recoveredFinalOutput: string | undefined;
     if (hasLocalTrajectoryTags) {
       const localTrajectory = stripDisplayFailureReason(
         local.text,
@@ -384,10 +388,21 @@ const preserveFinalizedMessagePresentation = (
         incoming.finalResult?.outputText || incoming.text,
         recoveryReason,
       );
-      if (!localHasVisibleBody && hasVisibleDisplayText(snapshotBody)) {
+      // 快照正文可能带着本地已有的工具卡标签；V2 按 executeId 保留最后一次出现，
+      // 直接拼接会把这些卡挪到轨迹末尾，所以先去掉重复的卡，只接入快照里多出来的内容。
+      const snapshotOnlyBody = stripProcessTagsDuplicatedIn(
+        snapshotBody,
+        localTrajectory,
+      ).trimEnd();
+      if (!localHasVisibleBody && hasVisibleDisplayText(snapshotOnlyBody)) {
         // V1/V1 回退只读 message.text：保留本地标签轨迹，再接上快照正文与一次失败原因。
         recoveredText = appendDisplayFailureReason(
-          `${localTrajectory.trimEnd()}\n\n${snapshotBody.trimEnd()}`,
+          `${localTrajectory.trimEnd()}\n\n${snapshotOnlyBody}`,
+          recoveryReason,
+        );
+        // V2 的最终回答取 finalResult.outputText，同样不能再带一份本地已有的工具卡。
+        recoveredFinalOutput = appendDisplayFailureReason(
+          snapshotOnlyBody,
           recoveryReason,
         );
       } else {
@@ -400,6 +415,14 @@ const preserveFinalizedMessagePresentation = (
       requestId: incoming.requestId || local.requestId,
       // 保留本地工具/过程轨迹，最终回答由快照的 finalResult 提供。
       text: recoveredText,
+      ...(incoming.finalResult && recoveredFinalOutput !== undefined
+        ? {
+            finalResult: {
+              ...incoming.finalResult,
+              outputText: recoveredFinalOutput,
+            },
+          }
+        : {}),
       // 思考和本地附件可能只在流中出现，持久化终稿缺省时仍需保留。
       think: incoming.think || local.think,
       thinkBlocks: incoming.thinkBlocks?.length

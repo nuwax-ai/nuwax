@@ -1170,6 +1170,46 @@ describe('preserveOptimisticMessageTail', () => {
       `快照已落库的完整回答\n\n${limitError}`,
     );
   });
+
+  it('漏收 FINAL_RESULT：本地两张工具卡而快照只含第一张卡时，恢复不重复也不重排轨迹', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}\n\n${limitError}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 断连后落库的快照只带第一张卡和完整回答，第二张卡只在本地流式轨迹里。
+        text: `${card('e1')}\n\n快照完整回答`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    // e1 只出现一次且仍在 e2 之前；e2 保留；快照里本地没有的内容（完整回答）接在轨迹之后。
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card('e2')}\n\n快照完整回答\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `快照完整回答\n\n${limitError}`,
+    );
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(merged[1].text);
+  });
 });
 
 describe('findCurrentRoundStart 轮次边界', () => {

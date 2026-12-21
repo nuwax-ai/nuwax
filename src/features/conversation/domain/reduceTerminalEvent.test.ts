@@ -544,4 +544,30 @@ describe('reduceTerminalEvent ERROR 合同', () => {
       `&#60;br&#62;\n\n${limitError}`,
     );
   });
+
+  it('零宽实体夹住真实 <br> 的终稿按不可见处理，回退已流出的回答', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: '已流出的回答',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '&#8203;<br>&#8203;',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(`已流出的回答\n\n${limitError}`);
+    expect(result.message?.finalResult?.outputText).toBe(
+      `已流出的回答\n\n${limitError}`,
+    );
+  });
 });
