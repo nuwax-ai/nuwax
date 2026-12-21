@@ -972,6 +972,58 @@ describe('preserveOptimisticMessageTail', () => {
       thinkingFinished: true,
     });
   });
+
+  it('漏收 ERROR 后，同一失败快照补入 errorMessage 且保留本地正文与 finalResult', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: '本地已收到的部分正文',
+        status: MessageStatusEnum.Error,
+        finalResult: {
+          success: false,
+          error: limitError,
+          outputText: '本地已收到的部分正文',
+        } as MessageInfo['finalResult'],
+      }),
+    );
+    const incoming = [
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '本地已收到的部分正文',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ];
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `本地已收到的部分正文\n\n${limitError}`,
+      errorMessage: limitError,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `本地已收到的部分正文\n\n${limitError}`,
+      },
+    });
+    // 再次收到同一失败快照不重复追加错误原因。
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1]).toMatchObject({
+      text: `本地已收到的部分正文\n\n${limitError}`,
+      finalResult: {
+        outputText: `本地已收到的部分正文\n\n${limitError}`,
+      },
+    });
+  });
 });
 
 describe('findCurrentRoundStart 轮次边界', () => {

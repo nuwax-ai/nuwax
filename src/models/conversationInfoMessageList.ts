@@ -1,3 +1,5 @@
+import { hasVisibleDisplayText } from '@/features/conversation/domain/displayText';
+import { appendDisplayFailureReason } from '@/features/conversation/domain/historyFailureStatus';
 import { resolveTerminalTaskStatus } from '@/features/conversation/domain/taskStatus';
 import { AssistantRoleEnum, MessageTypeEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
@@ -392,18 +394,50 @@ const preserveFinalizedMessagePresentation = (
     return incoming;
   }
 
+  // 同一消息的历史快照已带失败原因，但本地刚收到 FINAL_RESULT 尚未收到 ERROR 时，
+  // 保留本地已渲染正文/finalResult，同时把快照中的展示用失败原因补入两者。
+  const snapshotFailureReason = (
+    incoming.errorMessage ||
+    (incoming.finishReason?.trim().toUpperCase() === 'ERROR'
+      ? incoming.finalResult?.error
+      : '') ||
+    ''
+  ).trim();
+  let preservedText = local.text;
+  let preservedFinalResult = local.finalResult;
+  if (snapshotFailureReason) {
+    preservedText = appendDisplayFailureReason(
+      local.text,
+      snapshotFailureReason,
+    );
+    if (local.finalResult) {
+      const outputBase = hasVisibleDisplayText(local.finalResult.outputText)
+        ? local.finalResult.outputText
+        : local.text || local.finalResult.outputText || '';
+      preservedFinalResult = {
+        ...local.finalResult,
+        error: local.finalResult.error || snapshotFailureReason,
+        outputText: appendDisplayFailureReason(
+          outputBase,
+          snapshotFailureReason,
+        ),
+      };
+    }
+  }
+
   return {
     ...incoming,
     clientRenderKey: local.clientRenderKey,
-    text: local.text,
+    text: preservedText,
     think: local.think,
     thinkBlocks: local.thinkBlocks,
     attachments: local.attachments,
     requestId: local.requestId,
-    status: local.status,
+    status: snapshotFailureReason ? MessageStatusEnum.Error : local.status,
     thinkingFinished: local.thinkingFinished,
-    finalResult: local.finalResult,
+    finalResult: preservedFinalResult,
     processingList: local.processingList,
+    ...(snapshotFailureReason ? { errorMessage: snapshotFailureReason } : {}),
   };
 };
 

@@ -329,4 +329,65 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     );
     expect(result.message?.status).toBe(MessageStatusEnum.Error);
   });
+
+  it.each([
+    ' \n',
+    '\n<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>\n',
+  ])(
+    '最终回答只有空白或展示标签（%j）时回退已流出的可见正文并保留原始排版',
+    (blankFinalOutput) => {
+      const limitError =
+        '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+      const streamed = '  已流出的正文\n  第二行保留缩进  ';
+      const message = {
+        ...currentMessage(),
+        text: streamed,
+        status: MessageStatusEnum.Complete,
+        finalResult: {
+          ...finalResultEvent().data,
+          success: false,
+          error: limitError,
+          outputText: blankFinalOutput,
+        } as ConversationFinalResult,
+      };
+      const result = reduceTerminalEvent(
+        [message],
+        'm1',
+        { ...event, error: limitError },
+        (current) => current,
+      );
+      expect(result.message?.text).toBe(`${streamed}\n\n${limitError}`);
+      expect(result.message?.finalResult?.outputText).toBe(
+        `${streamed}\n\n${limitError}`,
+      );
+      expect(result.message?.status).toBe(MessageStatusEnum.Error);
+    },
+  );
+
+  it('最终回答有可见正文时保留其原始空白排版再追加错误', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const finalOutput = '  第一行保留缩进\n  第二行  ';
+    const message = {
+      ...currentMessage(),
+      text: '流式短正文',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: finalOutput,
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.finalResult?.outputText).toBe(
+      `${finalOutput}\n\n${limitError}`,
+    );
+    expect(result.message?.text).toBe(`流式短正文\n\n${limitError}`);
+  });
 });

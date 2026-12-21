@@ -5,6 +5,7 @@ import type {
   ConversationFinalResult,
   MessageInfo,
 } from '@/types/interfaces/conversationInfo';
+import { hasVisibleDisplayText } from './displayText';
 import { resolveTerminalTaskStatus } from './taskStatus';
 
 export type FinalMessageReconciler = (
@@ -87,9 +88,21 @@ export function reduceTerminalEvent(
         .join('\n\n');
     const streamedText = closeOpenThinkBlock();
     const finalOutputText = currentMessage.finalResult?.outputText || '';
-    // 流式正文为空（且没有过程标签）时才回退到最终回答，保证 V1/旧消费者仍能看到正文。
+    const streamedVisible = hasVisibleDisplayText(streamedText);
+    const finalVisible = hasVisibleDisplayText(finalOutputText);
+    // 以去掉空白/展示标签后的可见正文决定是否回退；选中哪份就保留其原始换行和空白。
+    const textBase = streamedVisible
+      ? streamedText
+      : finalVisible
+      ? finalOutputText
+      : streamedText || finalOutputText;
+    const finalAnswerBase = finalVisible
+      ? finalOutputText
+      : streamedVisible
+      ? streamedText
+      : finalOutputText || streamedText;
     // 同一 ERROR 重投时保留既有错误，避免在各自尾部重复追加。
-    const text = appendError(streamedText || finalOutputText);
+    const text = appendError(textBase);
     const message = {
       ...currentMessage,
       text,
@@ -102,7 +115,7 @@ export function reduceTerminalEvent(
         ? {
             finalResult: {
               ...currentMessage.finalResult,
-              outputText: appendError(finalOutputText || streamedText),
+              outputText: appendError(finalAnswerBase),
             },
           }
         : {}),

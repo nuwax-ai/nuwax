@@ -10,7 +10,7 @@ const FAILED_FINISH_REASON = 'ERROR';
 const isFailedFinishReason = (finishReason?: string): boolean =>
   (finishReason || '').trim().toUpperCase() === FAILED_FINISH_REASON;
 
-function appendDisplayFailureReason(
+export function appendDisplayFailureReason(
   text: string | undefined,
   errorMessage: string | undefined,
 ): string {
