@@ -30,6 +30,26 @@ export function appendDisplayFailureReason(
   return body ? `${body}\n\n${reason}` : fenced;
 }
 
+/** 去掉尾部已追加的展示失败原因，便于判断正文本身是否仍有可见内容。 */
+export function stripDisplayFailureReason(
+  text: string | undefined,
+  errorMessage: string | undefined,
+): string {
+  const body = text || '';
+  const reason = (errorMessage || '').trim();
+  if (!reason) return body;
+  const trimmed = body.trimEnd();
+  const fenced = `\`\`\`\n${reason}\n\`\`\``;
+  if (trimmed === reason || trimmed === fenced) return '';
+  if (trimmed.endsWith(`\n${reason}`)) {
+    return trimmed.slice(0, -(reason.length + 1));
+  }
+  if (trimmed.endsWith(`\n${fenced}`)) {
+    return trimmed.slice(0, -(fenced.length + 1));
+  }
+  return body;
+}
+
 /**
  * 历史会话消息恢复失败终态。
  *

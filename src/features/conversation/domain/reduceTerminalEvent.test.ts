@@ -333,6 +333,9 @@ describe('reduceTerminalEvent ERROR 合同', () => {
   it.each([
     ' \n',
     '\n<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>\n',
+    '\u200B',
+    '<p>&#x200B;</p>',
+    '<p>&#8203;</p>',
   ])(
     '最终回答只有空白或展示标签（%j）时回退已流出的可见正文并保留原始排版',
     (blankFinalOutput) => {

@@ -1,5 +1,8 @@
 import { hasVisibleDisplayText } from '@/features/conversation/domain/displayText';
-import { appendDisplayFailureReason } from '@/features/conversation/domain/historyFailureStatus';
+import {
+  appendDisplayFailureReason,
+  stripDisplayFailureReason,
+} from '@/features/conversation/domain/historyFailureStatus';
 import { resolveTerminalTaskStatus } from '@/features/conversation/domain/taskStatus';
 import { AssistantRoleEnum, MessageTypeEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
@@ -410,10 +413,17 @@ const preserveFinalizedMessagePresentation = (
       local.text,
       snapshotFailureReason,
     );
+    // ERROR 可能已把失败原因追加到本地正文；先剥掉同一原因再判断正文本身是否可见，
+    // 否则只有工具标签/空白正文的本地状态会被错误提示误判为已有完整回答。
     const localFinalVisible = hasVisibleDisplayText(
-      local.finalResult?.outputText,
+      stripDisplayFailureReason(
+        local.finalResult?.outputText,
+        snapshotFailureReason,
+      ),
     );
-    const localTextVisible = hasVisibleDisplayText(local.text);
+    const localTextVisible = hasVisibleDisplayText(
+      stripDisplayFailureReason(local.text, snapshotFailureReason),
+    );
     const incomingVisibleText = hasVisibleDisplayText(
       incoming.finalResult?.outputText,
     )

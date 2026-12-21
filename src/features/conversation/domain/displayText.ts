@@ -6,6 +6,11 @@ const TRAILING_HTML_SPACING = new RegExp('(?:' + HTML_SPACING + '\\s*)+$', 'i');
 function hasVisibleText(text: string): boolean {
   return Boolean(
     text
+      .replace(
+        /&(?:nbsp|#160|#x0*a0|#8203|#x0*200b|#x0*200c|#x0*200d|#x0*2060|#x0*feff|ZeroWidthSpace);/gi,
+        ' ',
+      )
+      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .replace(LEADING_HTML_SPACING, '')
       .replace(TRAILING_HTML_SPACING, '')
       .trim(),
