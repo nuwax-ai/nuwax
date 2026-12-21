@@ -195,4 +195,110 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     );
     expect(result.message?.requestId).toBe('req-existing');
   });
+
+  it('FINAL_RESULT 失败后 ERROR 只追加一次错误文案，保留已生成内容并同步最终回答', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const failedFinal: ConversationChatResponse = {
+      completed: true,
+      eventType: ConversationEventTypeEnum.FINAL_RESULT,
+      data: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '已生成的回答',
+      } as ConversationFinalResult,
+      error: '',
+      requestId: 'req-limit',
+    };
+    const passthrough = (message: MessageInfo) => message;
+    const afterFinal = reduceTerminalEvent(
+      [{ ...currentMessage(), text: '已生成的回答' }],
+      'm1',
+      failedFinal,
+      passthrough,
+    );
+    expect(afterFinal.message?.status).toBe(MessageStatusEnum.Error);
+
+    const errored = reduceTerminalEvent(
+      afterFinal.messages,
+      'm1',
+      { ...event, requestId: 'req-limit', error: limitError },
+      passthrough,
+    );
+    // 保留已生成内容，错误文案只追加一次；V2 最终回答优先取 outputText，需同步。
+    expect(errored.message?.text).toBe(`已生成的回答\n\n${limitError}`);
+    expect(errored.message?.finalResult?.outputText).toBe(
+      `已生成的回答\n\n${limitError}`,
+    );
+    expect(errored.message?.status).toBe(MessageStatusEnum.Error);
+  });
+
+  it('平台已以 finished=true 代码块下发过的错误，ERROR 不再重复追加', () => {
+    const message = {
+      ...currentMessage(),
+      text: `已生成的回答\n\`\`\`\n${safeError}\n\`\`\``,
+      status: MessageStatusEnum.Complete,
+    };
+    const result = reduceTerminalEvent([message], 'm1', event, stubReconciler);
+    expect(result.message?.text).toBe(
+      `已生成的回答\n\`\`\`\n${safeError}\n\`\`\``,
+    );
+    expect(result.message?.status).toBe(MessageStatusEnum.Error);
+  });
+
+  it('流式正文为空时从 FINAL_RESULT.outputText 保留已生成内容再追加一次错误', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: '',
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '已生成的最终回答',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(`已生成的最终回答\n\n${limitError}`);
+    expect(result.message?.finalResult?.outputText).toBe(
+      `已生成的最终回答\n\n${limitError}`,
+    );
+    expect(result.message?.status).toBe(MessageStatusEnum.Error);
+  });
+
+  it('流式正文只有开头时保留 FINAL_RESULT.outputText 的完整后半段并追加一次错误', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: '前半段',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '前半段，已补齐的后半段完整正文',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(
+      `前半段，已补齐的后半段完整正文\n\n${limitError}`,
+    );
+    expect(result.message?.finalResult?.outputText).toBe(
+      `前半段，已补齐的后半段完整正文\n\n${limitError}`,
+    );
+    expect(result.message?.status).toBe(MessageStatusEnum.Error);
+  });
 });

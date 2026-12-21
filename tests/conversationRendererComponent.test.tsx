@@ -1933,3 +1933,29 @@ describe('ConversationRendererV2 · 回答与异常', () => {
     expect(consoleError).toHaveBeenCalled();
   });
 });
+
+describe('ConversationRendererV2 · 历史失败轮状态兜底', () => {
+  it('缺临时 status 且 finalResult.success=false 时 RunOver 为错误态且保留已生成内容', () => {
+    renderV2([
+      msg({ id: 'u-fail', role: AssistantRoleEnum.USER, text: '任务' }),
+      msg({
+        id: 'a-fail',
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '已生成内容',
+        status: undefined,
+        finalResult: {
+          success: false,
+          error: '模型输出达到上限',
+          outputText: '已生成内容',
+        } as MessageInfo['finalResult'],
+      }),
+    ]);
+
+    expect(screen.getByTestId('run-over').getAttribute('data-status')).toBe(
+      MessageStatusEnum.Error,
+    );
+    expect(screen.getByTestId('v2-final-answer')).toHaveTextContent(
+      '已生成内容',
+    );
+  });
+});

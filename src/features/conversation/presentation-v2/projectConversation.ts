@@ -348,10 +348,15 @@ const projectTurn = (
   const lastAssistantRoleMessage = [...assistantMessages]
     .reverse()
     .find((message) => message.role === AssistantRoleEnum.ASSISTANT);
+  const assistantStatus = lastAssistantRoleMessage?.status;
   const terminalStatus: ConversationTurnPresentationV2['terminalStatus'] =
-    lastAssistantRoleMessage?.status === MessageStatusEnum.Error
+    assistantStatus === MessageStatusEnum.Error ||
+    // 历史快照消息可能不带临时 status：与 ConversationStatus 同口径，success=false 视为失败，
+    // 不能把历史失败轮投影成“运行完毕”。
+    (!assistantStatus &&
+      lastAssistantRoleMessage?.finalResult?.success === false)
       ? 'error'
-      : lastAssistantRoleMessage?.status === MessageStatusEnum.Stopped
+      : assistantStatus === MessageStatusEnum.Stopped
       ? 'stopped'
       : 'complete';
 

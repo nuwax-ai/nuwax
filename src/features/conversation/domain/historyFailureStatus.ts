@@ -1,0 +1,54 @@
+import { AssistantRoleEnum } from '@/types/enums/agent';
+import { MessageStatusEnum } from '@/types/enums/common';
+import type {
+  ConversationFinalResult,
+  MessageInfo,
+} from '@/types/interfaces/conversationInfo';
+
+const FAILED_FINISH_REASON = 'ERROR';
+
+const isFailedFinishReason = (finishReason?: string): boolean =>
+  (finishReason || '').trim().toUpperCase() === FAILED_FINISH_REASON;
+
+/**
+ * 历史会话消息恢复失败终态。
+ *
+ * 平台失败轮把助手消息落库为 `finished=true` + `finishReason="ERROR"`（错误原因已并入
+ * `text`，与实时 ERROR 追加口径一致），但历史接口没有流式 `status` / `finalResult`。
+ * 不恢复时 RunOver/projectConversation 会把失败轮当“运行完毕”。这里只依据显式失败
+ * 标记补 `status=Error` 与最小 `finalResult(success=false)`：
+ * - 成功轮（无 finishReason）与取消轮（无 ERROR 标记）不受影响；
+ * - 只有缺少 `status` 的历史消息才补，实时消息已有终态时保持原对象。
+ */
+export function hydrateHistoryFailureStatus(
+  messageList: MessageInfo[] = [],
+): MessageInfo[] {
+  let changed = false;
+  const hydrated = messageList.map((message) => {
+    if (
+      message.role !== AssistantRoleEnum.ASSISTANT ||
+      message.status ||
+      !isFailedFinishReason(message.finishReason)
+    ) {
+      return message;
+    }
+    changed = true;
+    return {
+      ...message,
+      status: MessageStatusEnum.Error,
+      ...(message.finalResult
+        ? {}
+        : {
+            // V2 最终回答优先取 finalResult.outputText；历史失败轮补一份最小终态，
+            // 让已生成的整段正文（含工具过程前的说明）仍是最终回答而不是只剩末段。
+            // 不补 startTime/endTime，避免把按工具记录估算的耗时覆盖成 0。
+            finalResult: {
+              success: false,
+              error: '',
+              outputText: message.text || '',
+            } as ConversationFinalResult,
+          }),
+    };
+  });
+  return changed ? hydrated : messageList;
+}

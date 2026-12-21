@@ -13,6 +13,7 @@ import ChatView from '@/components/ChatView';
 import RunOver from '@/components/ChatView/RunOver';
 import { useConversationRendererPreference } from '@/hooks/useConversationRendererPreference';
 import { AssistantRoleEnum } from '@/types/enums/agent';
+import { MessageStatusEnum } from '@/types/enums/common';
 import type {
   MessageInfo,
   RoleInfo,
@@ -119,6 +120,19 @@ const TurnBlock: React.FC<{
   const lastAssistant = [...turn.assistantMessages]
     .reverse()
     .find((message) => message.role === AssistantRoleEnum.ASSISTANT);
+  // 历史快照可能没有临时 status：与 ConversationStatus 同口径兜底，
+  // 明确失败（success=false）显示“运行出错”，不能被当成运行完毕绿勾。
+  const statusMessage = lastAssistant
+    ? lastAssistant.status
+      ? lastAssistant
+      : {
+          ...lastAssistant,
+          status:
+            lastAssistant.finalResult?.success === false
+              ? MessageStatusEnum.Error
+              : MessageStatusEnum.Complete,
+        }
+    : undefined;
   // 轨迹条只在确有节点行（非 narration）或运行中时出现；
   // 仅剩 narration（无工具无思考）的终态轮直接以正文展示，不套空轨迹条
   const narrationOnly = turn.nodes.some((node) => node.kind === 'narration');
@@ -138,10 +152,10 @@ const TurnBlock: React.FC<{
           }}
         />
         <div className={cx(styles['author'])}>{roleInfo?.assistant?.name}</div>
-        {lastAssistant && (
+        {statusMessage && (
           <div className={cx(styles['run-over'])}>
             <RunOver
-              messageInfo={lastAssistant}
+              messageInfo={statusMessage}
               showStatusDesc={showStatusDesc !== false}
             />
           </div>

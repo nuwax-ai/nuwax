@@ -1077,6 +1077,42 @@ describe('projectConversation · 终态参考消息（验收返工自查）', ()
     ]).turns[0];
     expect(turn.terminalStatus).toBe('error');
   });
+
+  it('历史失败消息缺临时 status 时，finalResult.success=false 仍投影为 error', () => {
+    const turn = projectConversation([
+      msg({ id: 'u1', role: AssistantRoleEnum.USER, text: '任务' }),
+      msg({
+        id: 'a1',
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '已生成内容',
+        status: undefined,
+        finalResult: {
+          success: false,
+          error: '模型输出达到上限',
+          outputText: '已生成内容',
+        } as MessageInfo['finalResult'],
+      }),
+    ]).turns[0];
+    expect(turn.terminalStatus).toBe('error');
+  });
+
+  it('历史失败消息 status 为 null 时，finalResult.success=false 同样投影为 error', () => {
+    const turn = projectConversation([
+      msg({ id: 'u1', role: AssistantRoleEnum.USER, text: '任务' }),
+      msg({
+        id: 'a1',
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '已生成内容',
+        status: null as unknown as MessageInfo['status'],
+        finalResult: {
+          success: false,
+          error: '模型输出达到上限',
+          outputText: '已生成内容',
+        } as MessageInfo['finalResult'],
+      }),
+    ]).turns[0];
+    expect(turn.terminalStatus).toBe('error');
+  });
 });
 
 describe('projectConversation · 运行态轮末非候选消息回退（评审边界）', () => {

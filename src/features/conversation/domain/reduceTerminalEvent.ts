@@ -20,6 +20,22 @@ export type ThinkBlockFinalizer = (
 
 const silentThinkFinalizer: ThinkBlockFinalizer = (text) => text;
 
+/**
+ * 安全错误文案是否已经在正文尾部展示（含平台错误正文的 markdown 代码块形态）。
+ * 平台部分错误路径会先把文案包进 ``` 代码块经 MESSAGE 下发，ERROR 事件又只带裸文案；
+ * 两处是同一份错误，不能重复追加。
+ */
+function hasTrailingErrorMessage(
+  currentText: string,
+  errorText: string,
+): boolean {
+  if (!errorText) return false;
+  const text = currentText.trimEnd();
+  if (text === errorText || text.endsWith(`\n\n${errorText}`)) return true;
+  const fenced = `\`\`\`\n${errorText}\n\`\`\``;
+  return text.endsWith(fenced) || text.endsWith(`\n${fenced}`);
+}
+
 export interface TerminalEventReduction {
   messages: MessageInfo[];
   message?: MessageInfo;
@@ -63,12 +79,17 @@ export function reduceTerminalEvent(
 
   if (event.eventType === ConversationEventTypeEnum.ERROR) {
     const errorText = typeof event.error === 'string' ? event.error.trim() : '';
-    const currentText = closeOpenThinkBlock();
+    // FINAL_RESULT.outputText 可能已补齐流式正文缺失的后半段；取更完整的
+    // 正文再追加错误，不能用较短的流式片段覆盖最终回答。
+    const streamedText = closeOpenThinkBlock();
+    const finalOutputText = currentMessage.finalResult?.outputText || '';
+    const currentText =
+      finalOutputText.length > streamedText.length
+        ? finalOutputText
+        : streamedText || finalOutputText;
     // 后端安全错误文本进入既有正文槽；保留流中已输出的回答，而非用错误替换正文。
     // 同一 ERROR 重投时保留既有错误，避免在正文尾部重复追加。
-    const alreadyAppended =
-      currentMessage.status === MessageStatusEnum.Error &&
-      (currentText === errorText || currentText.endsWith(`\n\n${errorText}`));
+    const alreadyAppended = hasTrailingErrorMessage(currentText, errorText);
     const text = [currentText, alreadyAppended ? '' : errorText]
       .filter(Boolean)
       .join('\n\n');
@@ -78,6 +99,16 @@ export function reduceTerminalEvent(
       thinkingFinished: true,
       status: MessageStatusEnum.Error,
       requestId: event.requestId || currentMessage.requestId,
+      // V2 最终回答优先取 finalResult.outputText；ERROR 追加的安全错误文案要同步进去，
+      // 否则失败轮只会显示到最后一个分片，刚追加的错误原因永远不出现在最终回答区。
+      ...(currentMessage.finalResult
+        ? {
+            finalResult: {
+              ...currentMessage.finalResult,
+              outputText: text,
+            },
+          }
+        : {}),
     };
     messages.splice(currentIndex, 1, message);
     return {
