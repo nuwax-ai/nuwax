@@ -363,10 +363,25 @@ const preserveFinalizedMessagePresentation = (
       local.requestId === incoming.requestId) &&
     Boolean((incoming.text || incoming.finalResult?.outputText || '').trim());
   if (canRecoverInterruptedAnswer) {
+    const recoveryReason = (
+      incoming.errorMessage ||
+      (incoming.finishReason?.trim().toUpperCase() === 'ERROR'
+        ? incoming.finalResult?.error
+        : '') ||
+      ''
+    ).trim();
+    const hasLocalTrajectoryTags = /<markdown-custom-(?:process|think)\b/.test(
+      local.text || '',
+    );
+    const recoveredText = hasLocalTrajectoryTags
+      ? appendDisplayFailureReason(local.text, recoveryReason)
+      : incoming.text;
     return {
       ...incoming,
       clientRenderKey: local.clientRenderKey,
       requestId: incoming.requestId || local.requestId,
+      // 保留本地工具/过程轨迹，最终回答由快照的 finalResult 提供。
+      text: recoveredText,
       // 思考和本地附件可能只在流中出现，持久化终稿缺省时仍需保留。
       think: incoming.think || local.think,
       thinkBlocks: incoming.thinkBlocks?.length

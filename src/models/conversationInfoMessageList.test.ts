@@ -1,3 +1,4 @@
+import { hydrateHistoryFailureStatus } from '@/features/conversation/domain/historyFailureStatus';
 import { AssistantRoleEnum, MessageTypeEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
 import type { MessageInfo } from '@/types/interfaces/conversationInfo';
@@ -1118,6 +1119,46 @@ describe('preserveOptimisticMessageTail', () => {
         success: false,
         error: limitError,
         outputText: `快照中已落库的完整回答\n\n${limitError}`,
+      },
+    });
+  });
+
+  it('漏收 FINAL_RESULT：PROCESSING/ERROR 后空最终结果合并快照保留本地工具轨迹并补最终回答', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${toolTag}\n\n${limitError}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '快照已落库的完整回答',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `${toolTag}\n\n${limitError}`,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `快照已落库的完整回答\n\n${limitError}`,
       },
     });
   });

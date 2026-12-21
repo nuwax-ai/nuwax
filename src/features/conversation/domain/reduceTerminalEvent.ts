@@ -6,6 +6,7 @@ import type {
   MessageInfo,
 } from '@/types/interfaces/conversationInfo';
 import { hasVisibleDisplayText } from './displayText';
+import { hasTrailingDisplayFailureReason } from './historyFailureStatus';
 import { resolveTerminalTaskStatus } from './taskStatus';
 
 export type FinalMessageReconciler = (
@@ -30,11 +31,7 @@ function hasTrailingErrorMessage(
   currentText: string,
   errorText: string,
 ): boolean {
-  if (!errorText) return false;
-  const text = currentText.trimEnd();
-  if (text === errorText || text.endsWith(`\n\n${errorText}`)) return true;
-  const fenced = `\`\`\`\n${errorText}\n\`\`\``;
-  return text.endsWith(fenced) || text.endsWith(`\n${fenced}`);
+  return hasTrailingDisplayFailureReason(currentText, errorText);
 }
 
 export interface TerminalEventReduction {

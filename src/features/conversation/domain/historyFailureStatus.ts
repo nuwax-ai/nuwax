@@ -10,6 +10,34 @@ const FAILED_FINISH_REASON = 'ERROR';
 const isFailedFinishReason = (finishReason?: string): boolean =>
   (finishReason || '').trim().toUpperCase() === FAILED_FINISH_REASON;
 
+const TRAILING_FENCED_BLOCK = /```\n([\s\S]*?)\n```$/;
+
+function matchesTrailingFencedReason(
+  trimmedText: string,
+  reason: string,
+): boolean {
+  const match = TRAILING_FENCED_BLOCK.exec(trimmedText);
+  return Boolean(match && match[1].trim() === reason);
+}
+
+export function hasTrailingDisplayFailureReason(
+  text: string | undefined,
+  errorMessage: string | undefined,
+): boolean {
+  const body = text || '';
+  const reason = (errorMessage || '').trim();
+  if (!reason) return false;
+  const trimmed = body.trimEnd();
+  if (
+    trimmed === reason ||
+    trimmed.endsWith(`\n${reason}`) ||
+    trimmed.endsWith(`\n\n${reason}`)
+  ) {
+    return true;
+  }
+  return matchesTrailingFencedReason(trimmed, reason);
+}
+
 export function appendDisplayFailureReason(
   text: string | undefined,
   errorMessage: string | undefined,
@@ -17,17 +45,8 @@ export function appendDisplayFailureReason(
   const body = text || '';
   const reason = (errorMessage || '').trim();
   if (!reason) return body;
-  const trimmed = body.trimEnd();
-  const fenced = `\`\`\`\n${reason}\n\`\`\``;
-  if (
-    trimmed === reason ||
-    trimmed.endsWith(`\n${reason}`) ||
-    trimmed.endsWith(fenced) ||
-    trimmed.endsWith(`\n${fenced}`)
-  ) {
-    return body;
-  }
-  return body ? `${body}\n\n${reason}` : fenced;
+  if (hasTrailingDisplayFailureReason(body, reason)) return body;
+  return body ? `${body}\n\n${reason}` : `\`\`\`\n${reason}\n\`\`\``;
 }
 
 /** 去掉尾部已追加的展示失败原因，便于判断正文本身是否仍有可见内容。 */
@@ -39,13 +58,13 @@ export function stripDisplayFailureReason(
   const reason = (errorMessage || '').trim();
   if (!reason) return body;
   const trimmed = body.trimEnd();
-  const fenced = `\`\`\`\n${reason}\n\`\`\``;
-  if (trimmed === reason || trimmed === fenced) return '';
+  if (trimmed === reason) return '';
+  const fenced = TRAILING_FENCED_BLOCK.exec(trimmed);
+  if (fenced && fenced[1].trim() === reason) {
+    return trimmed.slice(0, fenced.index);
+  }
   if (trimmed.endsWith(`\n${reason}`)) {
     return trimmed.slice(0, -(reason.length + 1));
-  }
-  if (trimmed.endsWith(`\n${fenced}`)) {
-    return trimmed.slice(0, -(fenced.length + 1));
   }
   return body;
 }

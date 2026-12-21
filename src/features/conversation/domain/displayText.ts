@@ -3,13 +3,30 @@ const HTML_SPACING = /(?:<\/?(?:div|p)>|<br\s*\/?>|&(?:nbsp|#160|#xa0);)/
 const LEADING_HTML_SPACING = new RegExp('^(?:\\s*' + HTML_SPACING + ')+', 'i');
 const TRAILING_HTML_SPACING = new RegExp('(?:' + HTML_SPACING + '\\s*)+$', 'i');
 
+function decodeEntitiesForVisibility(text: string): string {
+  return text
+    .replace(/&nbsp;/gi, '\u00A0')
+    .replace(/&ZeroWidthSpace;/gi, '\u200B')
+    .replace(
+      /&#(x?)([0-9a-f]+);/gi,
+      (match, prefix: string, digits: string) => {
+        if (prefix) {
+          if (!/^[0-9a-f]+$/i.test(digits)) return match;
+          const codePoint = parseInt(digits, 16);
+          return codePoint <= 0x10ffff
+            ? String.fromCodePoint(codePoint)
+            : match;
+        }
+        if (!/^\d+$/.test(digits)) return match;
+        const codePoint = parseInt(digits, 10);
+        return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
+      },
+    );
+}
+
 function hasVisibleText(text: string): boolean {
   return Boolean(
-    text
-      .replace(
-        /&(?:nbsp|#160|#x0*a0|#8203|#x0*200b|#x0*200c|#x0*200d|#x0*2060|#x0*feff|ZeroWidthSpace);/gi,
-        ' ',
-      )
+    decodeEntitiesForVisibility(text)
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .replace(LEADING_HTML_SPACING, '')
       .replace(TRAILING_HTML_SPACING, '')

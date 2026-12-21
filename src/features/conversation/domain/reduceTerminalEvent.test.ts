@@ -334,8 +334,16 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     ' \n',
     '\n<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>\n',
     '\u200B',
+    '\u200C',
     '<p>&#x200B;</p>',
+    '<p>&#x200C;</p>',
     '<p>&#8203;</p>',
+    '&#8204;',
+    '&#8205;',
+    '&#8288;',
+    '&#65279;',
+    '&#08203;',
+    '&#x200C;',
   ])(
     '最终回答只有空白或展示标签（%j）时回退已流出的可见正文并保留原始排版',
     (blankFinalOutput) => {
@@ -447,5 +455,50 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     expect(result.message?.finalResult?.outputText).toBe(
       `${finalOutput}\n\n${limitError}`,
     );
+  });
+
+  it('最终回答是可见数字实体时按解码结果判定可见，并保留原始实体排版', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: '流式短正文',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '&#65;',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.finalResult?.outputText).toBe(
+      `&#65;\n\n${limitError}`,
+    );
+  });
+
+  it('已下发代码块内异常文案带尾随换行时 ERROR 不再重复追加裸文案', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: `已生成的回答\n\n\`\`\`\n${limitError}\n\n\`\`\``,
+      status: MessageStatusEnum.Complete,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(
+      `已生成的回答\n\n\`\`\`\n${limitError}\n\n\`\`\``,
+    );
+    expect(result.message?.status).toBe(MessageStatusEnum.Error);
   });
 });
