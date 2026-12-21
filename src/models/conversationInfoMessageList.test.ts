@@ -1210,6 +1210,46 @@ describe('preserveOptimisticMessageTail', () => {
     const repeated = reconcileConversationSnapshotMessages(merged, incoming);
     expect(repeated[1].text).toBe(merged[1].text);
   });
+
+  it('漏收 FINAL_RESULT：去掉快照里重复的工具卡后保留块边界，列表仍从独立行开始', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 快照正文：说明段、本地已有的 e1 卡、紧跟一个列表。
+        text: `已有说明\n\n${card('e1')}\n\n- 列表正文`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    // 删除重复卡不能把说明段和列表粘成一行。
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card(
+        'e2',
+      )}\n\n已有说明\n\n- 列表正文\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `已有说明\n\n- 列表正文\n\n${limitError}`,
+    );
+  });
 });
 
 describe('findCurrentRoundStart 轮次边界', () => {

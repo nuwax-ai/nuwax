@@ -107,7 +107,9 @@ export function stripProcessTagsDuplicatedIn(
   return text
     .replace(PROCESS_TAG, (match, attributes: string) => {
       const id = executeIdOf(attributes ?? '');
-      return id && referenceIds.has(id) ? '' : match;
+      // 卡片是块级元素，连同一侧的空白一起被吃掉会让后面的列表粘回上一段；
+      // 用空行顶替，保持原有的块边界。
+      return id && referenceIds.has(id) ? '\n\n' : match;
     })
     .replace(/\n{3,}/g, '\n\n')
     .trim();
