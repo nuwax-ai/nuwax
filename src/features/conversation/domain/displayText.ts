@@ -78,8 +78,9 @@ export function stripCustomDisplayTags(
   return hasVisibleText(stripped) ? stripped : '';
 }
 
+// 匹配区间止于标签/包装边界：不吞后面的空白，下一行的缩进由调用方按需跳过空行来保留。
 const PROCESS_TAG =
-  /(?:\s*<(?:div|p)>\s*)?<markdown-custom-process\b([^>]*)>(?:\s*<\/markdown-custom-process>)?(?:\s*<\/(?:div|p)>\s*)?/g;
+  /(?:\s*<(?:div|p)>\s*)?<markdown-custom-process\b([^>]*)>(?:\s*<\/markdown-custom-process>)?(?:\s*<\/(?:div|p)>)?/g;
 const PROCESS_TAG_ATTRS = /<markdown-custom-process\b([^>]*)>/g;
 const EXECUTE_ID = /\bexecuteId\s*=\s*(?:"([^"]*)"|'([^']*)')/;
 
@@ -104,14 +105,22 @@ export function stripProcessTagsDuplicatedIn(
     if (id) referenceIds.add(id);
   }
   if (!referenceIds.size) return text;
-  return text
-    .replace(PROCESS_TAG, (match, attributes: string, offset: number) => {
-      const id = executeIdOf(attributes ?? '');
-      if (!id || !referenceIds.has(id)) return match;
-      // 卡片是块级元素，连同一侧的空白一起被吃掉会让后面的列表粘回上一段；
-      // 用空行顶替，保持原有的块边界。只动命中的卡片区间：不做全局空行压缩，
-      // 正文里（含代码块）的空行原样保留。
-      return offset === 0 ? '' : '\n\n';
-    })
-    .replace(/^\s+/, '');
+  // 只替换命中的卡片区间，其余正文（含代码块里的空行与缩进）原样保留；
+  // 没有任何命中时返回原字符串。
+  let output = '';
+  let copiedUntil = 0;
+  let removed = false;
+  for (const match of text.matchAll(PROCESS_TAG)) {
+    const id = executeIdOf(match[1] ?? '');
+    if (!id || !referenceIds.has(id)) continue;
+    output += text.slice(copiedUntil, match.index);
+    // 卡片是块级元素：前后各留一个空行作为块边界（开头不留）。
+    output += match.index === 0 ? '' : '\n\n';
+    copiedUntil = match.index + match[0].length;
+    // 跳过卡片后面的空行，但保留下一行内容自身的缩进。
+    const blankLines = /^(?:[ \t]*\r?\n)+/.exec(text.slice(copiedUntil));
+    if (blankLines) copiedUntil += blankLines[0].length;
+    removed = true;
+  }
+  return removed ? output + text.slice(copiedUntil) : text;
 }
