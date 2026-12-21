@@ -105,12 +105,13 @@ export function stripProcessTagsDuplicatedIn(
   }
   if (!referenceIds.size) return text;
   return text
-    .replace(PROCESS_TAG, (match, attributes: string) => {
+    .replace(PROCESS_TAG, (match, attributes: string, offset: number) => {
       const id = executeIdOf(attributes ?? '');
+      if (!id || !referenceIds.has(id)) return match;
       // 卡片是块级元素，连同一侧的空白一起被吃掉会让后面的列表粘回上一段；
-      // 用空行顶替，保持原有的块边界。
-      return id && referenceIds.has(id) ? '\n\n' : match;
+      // 用空行顶替，保持原有的块边界。只动命中的卡片区间：不做全局空行压缩，
+      // 正文里（含代码块）的空行原样保留。
+      return offset === 0 ? '' : '\n\n';
     })
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+    .replace(/^\s+/, '');
 }

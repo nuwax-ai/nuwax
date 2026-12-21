@@ -1250,6 +1250,44 @@ describe('preserveOptimisticMessageTail', () => {
       `已有说明\n\n- 列表正文\n\n${limitError}`,
     );
   });
+
+  it('漏收 FINAL_RESULT：去掉重复工具卡只动卡片区间，后面代码块里的空行原样保留', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const codeBlock = '```python\na = 1\n\n\n\nb = 2\n```';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 快照以重复卡开头，后面正文里的代码块带有多个连续空行。
+        text: `${card('e1')}\n\n说明\n\n${codeBlock}`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card('e2')}\n\n说明\n\n${codeBlock}\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `说明\n\n${codeBlock}\n\n${limitError}`,
+    );
+  });
 });
 
 describe('findCurrentRoundStart 轮次边界', () => {
