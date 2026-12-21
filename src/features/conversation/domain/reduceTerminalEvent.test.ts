@@ -418,4 +418,31 @@ describe('reduceTerminalEvent ERROR 合同', () => {
       `最终回答正文\n\n${limitError}`,
     );
   });
+
+  it('流式正文只有空白而最终回答可见时，message.text 回退可见最终回答并保留原始排版', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const finalOutput = '  最终回答保留缩进\n  第二行  ';
+    const message = {
+      ...currentMessage(),
+      text: ' \n\t ',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: finalOutput,
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(`${finalOutput}\n\n${limitError}`);
+    expect(result.message?.finalResult?.outputText).toBe(
+      `${finalOutput}\n\n${limitError}`,
+    );
+  });
 });

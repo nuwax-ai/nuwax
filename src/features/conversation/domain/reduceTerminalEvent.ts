@@ -90,8 +90,17 @@ export function reduceTerminalEvent(
     const finalOutputText = currentMessage.finalResult?.outputText || '';
     const streamedVisible = hasVisibleDisplayText(streamedText);
     const finalVisible = hasVisibleDisplayText(finalOutputText);
-    // message.text 是流式轨迹原文：只要非空就保留过程标签与原始排版，仅空时回退最终回答。
-    const textBase = streamedText || finalOutputText;
+    // message.text 只要含过程/思考展示标签就保留轨迹原文；纯空白且最终回答可见时回退，
+    // 避免旧渲染只显示空白和错误文案。
+    const streamedHasDisplayTag = /<markdown-custom-(?:process|think)\b/.test(
+      streamedText,
+    );
+    const textBase =
+      streamedVisible || (streamedText && streamedHasDisplayTag)
+        ? streamedText
+        : finalVisible
+        ? finalOutputText
+        : streamedText || finalOutputText;
     // 最终回答按去掉空白/展示标签后的可见正文决定是否回退，并保留选中原文的原始排版。
     const finalAnswerBase = finalVisible
       ? finalOutputText
