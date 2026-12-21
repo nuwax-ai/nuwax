@@ -2480,6 +2480,15 @@ index ecbda871..adeed008 100644
    | 'search'
    | 'pin'
    | 'announcement'
+@@ -52,4 +53,8 @@ export type TopTabKey =
+ export interface TopTabDef {
++  /** 任务服务可用时才显示此标签。 */
++  requiresTasksProvider?: boolean;
++  /** 默认不添加，由用户选择。 */
++  optional?: boolean;
+   key: TopTabKey;
+   /** 标签上显示的字（照飞书用短词，不用"查看成员"这种动词短语）。 */
+   label: string;
 @@ -337,6 +338,8 @@ export const TOP_TABS: readonly TopTabDef[] = [
    //   空串=清空），读则来自会话详情里的 {@code notice}。所以它是真功能，不是占位。
    { key: 'announcement', label: '群公告', ready: true, removable: true, groupOnly: true },
