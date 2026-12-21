@@ -25,11 +25,16 @@ function decodeEntitiesForVisibility(text: string): string {
 }
 
 function hasVisibleText(text: string): boolean {
+  // 先剥离真实 HTML 包装，再解码实体：&#60;br&#62; 解码出的 <br> 是字面正文，
+  // 不能二次当作空白标签剥掉。
+  const withoutHtmlSpacing = text
+    .replace(LEADING_HTML_SPACING, '')
+    .replace(TRAILING_HTML_SPACING, '')
+    .trim();
+  if (!withoutHtmlSpacing) return false;
   return Boolean(
-    decodeEntitiesForVisibility(text)
+    decodeEntitiesForVisibility(withoutHtmlSpacing)
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
-      .replace(LEADING_HTML_SPACING, '')
-      .replace(TRAILING_HTML_SPACING, '')
       .trim(),
   );
 }

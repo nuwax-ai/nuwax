@@ -501,4 +501,47 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     );
     expect(result.message?.status).toBe(MessageStatusEnum.Error);
   });
+
+  it('错误块前存在普通代码块时只比较最后一个独立围栏，不重复追加错误文案', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const original = `已生成的回答\n\n\`\`\`\nconsole.log(1)\n\`\`\`\n\n\`\`\`\n${limitError}\n\`\`\``;
+    const message = {
+      ...currentMessage(),
+      text: original,
+      status: MessageStatusEnum.Complete,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(original);
+  });
+
+  it('转义的 HTML 示例 &#60;br&#62; 按字面正文判定可见并保留原实体', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const message = {
+      ...currentMessage(),
+      text: '流式短正文',
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '&#60;br&#62;',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.finalResult?.outputText).toBe(
+      `&#60;br&#62;\n\n${limitError}`,
+    );
+  });
 });

@@ -10,7 +10,7 @@ const FAILED_FINISH_REASON = 'ERROR';
 const isFailedFinishReason = (finishReason?: string): boolean =>
   (finishReason || '').trim().toUpperCase() === FAILED_FINISH_REASON;
 
-const TRAILING_FENCED_BLOCK = /```\n([\s\S]*?)\n```$/;
+const TRAILING_FENCED_BLOCK = /```\n((?:(?!```)[\s\S])*?)\n```$/;
 
 function matchesTrailingFencedReason(
   trimmedText: string,

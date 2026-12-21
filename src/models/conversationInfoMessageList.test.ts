@@ -1154,7 +1154,7 @@ describe('preserveOptimisticMessageTail', () => {
     expect(merged[1]).toMatchObject({
       clientRenderKey: optimisticAsstId,
       status: MessageStatusEnum.Error,
-      text: `${toolTag}\n\n${limitError}`,
+      text: `${toolTag}\n\n快照已落库的完整回答\n\n${limitError}`,
       finalResult: {
         success: false,
         error: limitError,

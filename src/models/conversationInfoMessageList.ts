@@ -373,9 +373,27 @@ const preserveFinalizedMessagePresentation = (
     const hasLocalTrajectoryTags = /<markdown-custom-(?:process|think)\b/.test(
       local.text || '',
     );
-    const recoveredText = hasLocalTrajectoryTags
-      ? appendDisplayFailureReason(local.text, recoveryReason)
-      : incoming.text;
+    let recoveredText = incoming.text;
+    if (hasLocalTrajectoryTags) {
+      const localTrajectory = stripDisplayFailureReason(
+        local.text,
+        recoveryReason,
+      );
+      const localHasVisibleBody = hasVisibleDisplayText(localTrajectory);
+      const snapshotBody = stripDisplayFailureReason(
+        incoming.finalResult?.outputText || incoming.text,
+        recoveryReason,
+      );
+      if (!localHasVisibleBody && hasVisibleDisplayText(snapshotBody)) {
+        // V1/V1 回退只读 message.text：保留本地标签轨迹，再接上快照正文与一次失败原因。
+        recoveredText = appendDisplayFailureReason(
+          `${localTrajectory.trimEnd()}\n\n${snapshotBody.trimEnd()}`,
+          recoveryReason,
+        );
+      } else {
+        recoveredText = appendDisplayFailureReason(local.text, recoveryReason);
+      }
+    }
     return {
       ...incoming,
       clientRenderKey: local.clientRenderKey,
