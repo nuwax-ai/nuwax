@@ -390,4 +390,32 @@ describe('reduceTerminalEvent ERROR 合同', () => {
     );
     expect(result.message?.text).toBe(`流式短正文\n\n${limitError}`);
   });
+
+  it('流式正文只有工具标签而最终回答可见时，message.text 保留轨迹标签且最终回答正常追加错误', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const message = {
+      ...currentMessage(),
+      text: toolTag,
+      status: MessageStatusEnum.Complete,
+      finalResult: {
+        ...finalResultEvent().data,
+        success: false,
+        error: limitError,
+        outputText: '最终回答正文',
+      } as ConversationFinalResult,
+    };
+    const result = reduceTerminalEvent(
+      [message],
+      'm1',
+      { ...event, error: limitError },
+      (current) => current,
+    );
+    expect(result.message?.text).toBe(`${toolTag}\n\n${limitError}`);
+    expect(result.message?.finalResult?.outputText).toBe(
+      `最终回答正文\n\n${limitError}`,
+    );
+  });
 });

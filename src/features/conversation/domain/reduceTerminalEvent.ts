@@ -90,12 +90,9 @@ export function reduceTerminalEvent(
     const finalOutputText = currentMessage.finalResult?.outputText || '';
     const streamedVisible = hasVisibleDisplayText(streamedText);
     const finalVisible = hasVisibleDisplayText(finalOutputText);
-    // 以去掉空白/展示标签后的可见正文决定是否回退；选中哪份就保留其原始换行和空白。
-    const textBase = streamedVisible
-      ? streamedText
-      : finalVisible
-      ? finalOutputText
-      : streamedText || finalOutputText;
+    // message.text 是流式轨迹原文：只要非空就保留过程标签与原始排版，仅空时回退最终回答。
+    const textBase = streamedText || finalOutputText;
+    // 最终回答按去掉空白/展示标签后的可见正文决定是否回退，并保留选中原文的原始排版。
     const finalAnswerBase = finalVisible
       ? finalOutputText
       : streamedVisible
