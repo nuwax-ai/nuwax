@@ -7,6 +7,8 @@ const h = vi.hoisted(() => ({
   send: vi.fn(),
   refresh: vi.fn(),
   selection: vi.fn(),
+  runtimeSend: vi.fn(),
+  runtimeEnabled: false,
   model: {} as Record<string, unknown>,
   computers: {} as Record<string, unknown>,
 }));
@@ -60,7 +62,10 @@ vi.mock('@/pages/Chat/hooks/useAutoPreviewFile', () => ({
   useAutoPreviewFile: () => ({ handleAutoPreviewLastFile: vi.fn() }),
 }));
 vi.mock('@/features/conversation/react/useConversationRuntimeSession', () => ({
-  useConversationRuntimeSession: () => null,
+  useConversationRuntimeSession: () =>
+    h.runtimeEnabled
+      ? { conversationProps: { onSendMessage: h.runtimeSend }, messageList: [] }
+      : null,
 }));
 vi.mock('@/services/agentConfig', () => ({ apiAgentConfigInfo: vi.fn() }));
 vi.mock('@/services/i18nRuntime', () => ({ dict: (key: string) => key }));
@@ -84,6 +89,7 @@ const renderPreview = () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.runtimeEnabled = false;
   const f = vi.fn();
   h.model = {
     conversationInfo: { id: 1, sandboxServerId: '-1', agent: {} },
@@ -155,5 +161,41 @@ describe('预览默认电脑与刷子', () => {
     await waitFor(() => expect(h.refresh).toHaveBeenCalled());
     expect(h.send).not.toHaveBeenCalled();
     expect(h.create).not.toHaveBeenCalled();
+  });
+
+  it('V2 发送后列表发生变化时保留当前会话电脑，刷子仍可切到个人电脑', async () => {
+    h.runtimeEnabled = true;
+    h.computers.rawComputerList = [{ id: '-1', name: '云电脑' }];
+    const view = renderPreview();
+    await waitFor(() =>
+      expect(screen.getByTestId('computer')).toHaveTextContent('-1'),
+    );
+    fireEvent.click(screen.getByText('发送'));
+    await waitFor(() => expect(h.runtimeSend).toHaveBeenCalledWith('hello'));
+
+    h.computers.rawComputerList = [{ id: '435', name: '个人电脑' }];
+    view.rerender(
+      <PreviewAndDebug
+        agentId={7}
+        agentConfigInfo={
+          {
+            id: 7,
+            type: 'TaskAgent',
+            name: '测试',
+            devConversationId: 1,
+          } as any
+        }
+        onAgentConfigInfo={noop}
+        onPressDebug={noop}
+        onChangeSelectedComputerId={h.selection}
+      />,
+    );
+    expect(screen.getByTestId('computer')).toHaveTextContent('-1');
+    fireEvent.click(screen.getByText('清空'));
+    await waitFor(() =>
+      expect(h.create).toHaveBeenCalledWith(
+        expect.objectContaining({ sandboxId: 435 }),
+      ),
+    );
   });
 });

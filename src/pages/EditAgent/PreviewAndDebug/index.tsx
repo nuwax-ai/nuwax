@@ -858,7 +858,15 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
                         );
                         return false;
                       }
-                      return ensureComputerReady();
+                      if (!ensureComputerReady()) return false;
+                      // V2 直接调用 runtime 的发送函数，不经过 handleMessageSend。
+                      // 在发送前固定当前电脑，防止列表刷新把运行中的会话切走。
+                      if (!selectedComputerId) {
+                        setSelectedComputerId(effectiveSandboxId);
+                        onChangeSelectedComputerId?.(effectiveSandboxId);
+                      }
+                      setHasUserSentMessage(true);
+                      return true;
                     }
                   : undefined
               }
