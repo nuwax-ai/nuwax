@@ -1,8 +1,8 @@
 import { UnifiedChatSession } from '@/components/business-component';
 import { type AgentMode } from '@/components/business-component/AgentIntervention';
+import { useComputerList } from '@/components/ChatInputHome/ComputerTypeSelector/useComputerList';
 import { EVENT_TYPE } from '@/constants/event.constants';
 import { GLOBAL_POLLING_INTERVAL } from '@/constants/home.constants';
-import { CLOUD_SANDBOX_ID } from '@/constants/workspaceDirPolicy.constants';
 import { canOpenDesktopFromEvent } from '@/features/conversation/react/openDesktopEvent';
 import { useConversationRuntimeSession } from '@/features/conversation/react/useConversationRuntimeSession';
 import useConversation from '@/hooks/useConversation';
@@ -12,6 +12,7 @@ import { useAutoPreviewFile } from '@/pages/Chat/hooks/useAutoPreviewFile';
 import { apiAgentConfigInfo } from '@/services/agentConfig';
 import { dict } from '@/services/i18nRuntime';
 import {
+  AssistantRoleEnum,
   ExpandPageAreaEnum,
   HideDesktopEnum,
   TaskStatus,
@@ -26,7 +27,10 @@ import {
   SendMessageParams,
 } from '@/types/interfaces/conversationInfo';
 import { arraysContainSameItems } from '@/utils/common';
-import { resolveEffectiveSandboxId } from '@/utils/effectiveSandbox';
+import {
+  isRealAgentSandboxBinding,
+  normalizeSandboxIdValue,
+} from '@/utils/effectiveSandbox';
 import eventBus from '@/utils/eventBus';
 import { Form, message } from 'antd';
 import classNames from 'classnames';
@@ -41,6 +45,7 @@ import React, {
 import { useLocation, useModel, useRequest } from 'umi';
 import styles from './index.less';
 import PreviewAndDebugHeader from './PreviewAndDebugHeader';
+import { resolvePreviewSandbox } from './resolvePreviewSandbox';
 
 const cx = classNames.bind(styles);
 
@@ -375,8 +380,79 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     };
   }, []);
 
+  const {
+    rawComputerList,
+    agentSelectedMap,
+    initialized: computersInitialized,
+    refresh: refreshComputers,
+  } = useComputerList(
+    true,
+    true,
+    agentConfigInfo?.type === AgentTypeEnum.TaskAgent,
+  );
+  const previewSandbox = resolvePreviewSandbox({
+    selectedComputerId,
+    agentSandboxId: conversationInfo?.agent?.sandboxId,
+    sessionSandboxId: conversationInfo?.sandboxServerId,
+    hasUserMessage:
+      hasUserSentMessage ||
+      !!messageList?.some(
+        (item: MessageInfo) => item.role === AssistantRoleEnum.USER,
+      ),
+    initialized: computersInitialized,
+    computers: rawComputerList,
+    agentId,
+    agentSelectedMap,
+  });
+  const effectiveSandboxId = previewSandbox.active;
+  useEffect(() => {
+    if (
+      isConversationTransitioning ||
+      !computersInitialized ||
+      selectedComputerId ||
+      hasUserSentMessage ||
+      messageList?.some(
+        (item: MessageInfo) => item.role === AssistantRoleEnum.USER,
+      ) ||
+      !conversationInfo?.id ||
+      conversationInfo.id !== agentConfigInfo?.devConversationId ||
+      isRealAgentSandboxBinding(conversationInfo?.agent?.sandboxId) ||
+      isRealAgentSandboxBinding(conversationInfo?.sandboxServerId) ||
+      effectiveSandboxId === '-1'
+    )
+      return;
+    setSelectedComputerId(effectiveSandboxId);
+    onChangeSelectedComputerId?.(effectiveSandboxId);
+  }, [
+    isConversationTransitioning,
+    computersInitialized,
+    selectedComputerId,
+    hasUserSentMessage,
+    messageList,
+    conversationInfo?.id,
+    conversationInfo?.agent?.sandboxId,
+    conversationInfo?.sandboxServerId,
+    agentConfigInfo?.devConversationId,
+    effectiveSandboxId,
+    onChangeSelectedComputerId,
+  ]);
+  const waitingForComputer =
+    agentConfigInfo?.type === AgentTypeEnum.TaskAgent &&
+    !computersInitialized &&
+    !selectedComputerId &&
+    !isRealAgentSandboxBinding(conversationInfo?.agent?.sandboxId) &&
+    !isRealAgentSandboxBinding(conversationInfo?.sandboxServerId);
+
+  const ensureComputerReady = useCallback(() => {
+    if (!waitingForComputer) return true;
+    refreshComputers();
+    message.warning(dict('PC.Components.ComputerTypeSelector.selectComputer'));
+    return false;
+  }, [refreshComputers, waitingForComputer]);
+
   // 清空会话记录，实际上是创建新的会话
   const handleClear = useCallback(async () => {
+    if (!ensureComputerReady()) return;
     // 在创建请求发出前立刻遮罩会话区域，避免旧会话的开场信息重新渲染。
     // 破坏性清理延后至创建成功，失败时仍可恢复原会话内容。
     setIsConversationTransitioning(true);
@@ -389,12 +465,7 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
       const { success, data } = await runAsyncConversationCreate({
         agentId,
         devMode: true,
-        sandboxId: Number(
-          resolveEffectiveSandboxId({
-            selectedComputerId,
-            agentSandboxId: conversationInfo?.agent?.sandboxId,
-          }) || CLOUD_SANDBOX_ID,
-        ),
+        sandboxId: normalizeSandboxIdValue(previewSandbox.next),
       });
 
       if (success) {
@@ -412,6 +483,8 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
         }
 
         const id = data?.id;
+        setSelectedComputerId(previewSandbox.next);
+        onChangeSelectedComputerId?.(previewSandbox.next);
         // 重置对话设置和旧会话数据；此时新会话尚在 Loading，不会出现空态闪烁。
         form.resetFields();
         setFinalResult(null);
@@ -444,13 +517,14 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     agentId,
     agentConfigInfo,
     clearFilePanelInfo,
-    conversationInfo?.agent?.sandboxId,
+    ensureComputerReady,
     form,
     handleClearSideEffect,
     hidePagePreview,
     onAgentConfigInfo,
+    onChangeSelectedComputerId,
+    previewSandbox.next,
     runAsyncConversationCreate,
-    selectedComputerId,
     setFinalResult,
     setIsLoadingConversation,
     setIsLoadingOtherInterface,
@@ -458,27 +532,6 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     setMessageList,
     showPagePreview,
   ]);
-
-  /**
-   * 当前生效的沙箱 ID（bug 2451 修复）：手动选择最优先，其次智能体绑定，
-   * 最后共享电脑——与 Chat 页 useChatSandbox、模型层 OPEN_DESKTOP gate
-   * （64db47a9d）同序（四级链单源见 src/utils/effectiveSandbox.ts）。
-   * 旧实现把手动选择排第三，智能体存了云端记忆（sandboxId='-1'）时，
-   * 手动选个人电脑发送仍走云电脑，即本入口的 2451 根因。
-   */
-  const effectiveSandboxId = useMemo(
-    () =>
-      resolveEffectiveSandboxId({
-        selectedComputerId,
-        agentSandboxId: conversationInfo?.agent?.sandboxId,
-        sandboxServerId: conversationInfo?.sandboxServerId,
-      }) || CLOUD_SANDBOX_ID,
-    [
-      selectedComputerId,
-      conversationInfo?.agent?.sandboxId,
-      conversationInfo?.sandboxServerId,
-    ],
-  );
 
   /**
    * 会话共享电脑不参与锁选（bug 2490 收尾，2026-09-23 走查实证）：空会话
@@ -795,6 +848,20 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
                 allowChooseMode: agentConfigInfo?.allowChooseMode,
               }}
               onSendMessage={handleMessageSend}
+              beforeSend={
+                agentConfigInfo?.type === AgentTypeEnum.TaskAgent
+                  ? async () => {
+                      if (wholeDisabled) {
+                        void form.validateFields().catch(() => {});
+                        message.warning(
+                          dict('PC.Pages.PreviewAndDebug.fillRequiredParams'),
+                        );
+                        return false;
+                      }
+                      return ensureComputerReady();
+                    }
+                  : undefined
+              }
               onClear={handleClear}
               onLoadMoreMessage={handleLoadMoreMessage}
               selectedModelId={undefined}
@@ -808,7 +875,7 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
               userFillVariables={userFillVariables}
               isVariablesFilled={true}
               clearLoading={isConversationTransitioning}
-              chatInputDisabled={isConversationTransitioning}
+              chatInputDisabled={isConversationTransitioning || wholeDisabled}
               // 共享绑定不锁选（见上方口径注释）：空会话必须可改选电脑，
               // 有消息后由 UnifiedChatSession 进度锁（messageList/hasUserSentMessage）接管
               isSelectionLocked={false}
