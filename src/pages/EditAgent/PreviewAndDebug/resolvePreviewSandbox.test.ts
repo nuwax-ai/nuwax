@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { resolvePreviewSandbox } from './resolvePreviewSandbox';
+import {
+  isCloudNotConfiguredError,
+  lastPreviewMessageHasCloudFailure,
+  resolvePreviewCloudRecovery,
+  resolvePreviewSandbox,
+} from './resolvePreviewSandbox';
 
 const local = { id: '435', name: '个人电脑' };
 const cloud = { id: '-1', name: '云电脑' };
@@ -69,5 +74,63 @@ describe('预览会话电脑与清空后的新会话', () => {
         agentSelectedMap: { '7': '444' },
       }),
     ).toEqual({ active: '444', next: '444' });
+  });
+});
+
+describe('云电脑未配置时的刷子恢复', () => {
+  it('仅识别最后一条助手终态的明确云端未配置错误', () => {
+    const failure = {
+      role: 'ASSISTANT',
+      finalResult: { success: false, error: 'Agent computer not configured' },
+    };
+    expect(lastPreviewMessageHasCloudFailure([failure] as any)).toBe(true);
+    expect(
+      lastPreviewMessageHasCloudFailure([
+        failure,
+        { role: 'ASSISTANT', finalResult: { success: true } },
+      ] as any),
+    ).toBe(false);
+    expect(
+      lastPreviewMessageHasCloudFailure([
+        { role: 'ASSISTANT', text: 'Agent computer not configured' },
+      ] as any),
+    ).toBe(false);
+    expect(
+      isCloudNotConfiguredError({
+        info: { message: 'Agent computer not configured' },
+      }),
+    ).toBe(true);
+    expect(isCloudNotConfiguredError({ info: { message: '其他错误' } })).toBe(
+      false,
+    );
+  });
+
+  it('列表含云端哨兵时仍可按个人电脑记忆回退，且不覆盖显式绑定', () => {
+    const params = {
+      targetSandboxId: '-1',
+      initialized: true,
+      computers: [cloud, local, { id: '444', name: '另一台' }],
+      agentId: 7,
+      agentSelectedMap: { '7': '444' },
+    };
+    expect(resolvePreviewCloudRecovery(params)).toBe('444');
+    expect(
+      resolvePreviewCloudRecovery({
+        ...params,
+        agentSelectedMap: { '7': '-1' },
+      }),
+    ).toBe('435');
+    expect(
+      resolvePreviewCloudRecovery({ ...params, targetSandboxId: '435' }),
+    ).toBeUndefined();
+    expect(
+      resolvePreviewCloudRecovery({ ...params, agentSandboxId: '377' }),
+    ).toBeUndefined();
+    expect(
+      resolvePreviewCloudRecovery({ ...params, initialized: false }),
+    ).toBeUndefined();
+    expect(
+      resolvePreviewCloudRecovery({ ...params, computers: [cloud] }),
+    ).toBeUndefined();
   });
 });
