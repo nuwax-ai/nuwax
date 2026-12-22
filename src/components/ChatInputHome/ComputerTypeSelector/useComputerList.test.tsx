@@ -63,6 +63,23 @@ function commercialHost() {
 }
 
 describe('useComputerList 请求生命周期', () => {
+  it('入口未启用时不请求，启用后获取列表，关闭时清除状态', async () => {
+    const { result, rerender } = renderHook(
+      ({ enabled }) => useComputerList(true, true, enabled),
+      { initialProps: { enabled: false } },
+    );
+    expect(fetchList).not.toHaveBeenCalled();
+    rerender({ enabled: true });
+    await settle();
+    expect(result.current.initialized).toBe(true);
+    expect(result.current.rawComputerList.map((item) => item.id)).toEqual([
+      '-1',
+    ]);
+    rerender({ enabled: false });
+    expect(result.current.initialized).toBe(false);
+    expect(result.current.rawComputerList).toEqual([]);
+  });
+
   it('未启用本机置顶的入口保留后端顺序', async () => {
     commercialHost();
     handleComputerServiceStatePayload({ phase: 'ready', sandboxId: '366' });
