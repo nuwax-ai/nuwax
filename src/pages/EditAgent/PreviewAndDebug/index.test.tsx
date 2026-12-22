@@ -9,6 +9,7 @@ const h = vi.hoisted(() => ({
   selection: vi.fn(),
   runtimeSend: vi.fn(),
   runtimeEnabled: false,
+  runtimeMessages: [] as any[],
   model: {} as Record<string, unknown>,
   computers: {} as Record<string, unknown>,
 }));
@@ -64,7 +65,10 @@ vi.mock('@/pages/Chat/hooks/useAutoPreviewFile', () => ({
 vi.mock('@/features/conversation/react/useConversationRuntimeSession', () => ({
   useConversationRuntimeSession: () =>
     h.runtimeEnabled
-      ? { conversationProps: { onSendMessage: h.runtimeSend }, messageList: [] }
+      ? {
+          conversationProps: { onSendMessage: h.runtimeSend },
+          messageList: h.runtimeMessages,
+        }
       : null,
 }));
 vi.mock('@/services/agentConfig', () => ({ apiAgentConfigInfo: vi.fn() }));
@@ -90,11 +94,12 @@ const renderPreview = () =>
 beforeEach(() => {
   vi.clearAllMocks();
   h.runtimeEnabled = false;
+  h.runtimeMessages = [];
   const f = vi.fn();
   h.model = {
     conversationInfo: { id: 1, sandboxServerId: '-1', agent: {} },
     messageList: [],
-    setMessageList: f,
+    setMessageList: vi.fn(),
     resetInit: f,
     setIsLoadingOtherInterface: f,
     runAsync: vi.fn().mockResolvedValue({ data: {} }),
@@ -197,5 +202,83 @@ describe('预览默认电脑与刷子', () => {
         expect.objectContaining({ sandboxId: 435 }),
       ),
     );
+  });
+
+  it('云端选项存在但后端未配置时，刷子直接用在线个人电脑创建', async () => {
+    h.runtimeEnabled = true;
+    h.runtimeMessages = [
+      { role: 'USER', text: '你好' },
+      {
+        role: 'ASSISTANT',
+        finalResult: { success: false, error: 'Agent computer not configured' },
+      },
+    ];
+    h.computers.rawComputerList = [
+      { id: '-1', name: '云电脑' },
+      { id: '403', name: '在线个人电脑' },
+    ];
+    renderPreview();
+    await waitFor(() =>
+      expect(screen.getByTestId('computer')).toHaveTextContent('-1'),
+    );
+    fireEvent.click(screen.getByText('清空'));
+    await waitFor(() =>
+      expect(h.create).toHaveBeenCalledWith(
+        expect.objectContaining({ agentId: 7, sandboxId: 403 }),
+      ),
+    );
+  });
+
+  it('云端未配置且有可用个人电脑时重试创建', async () => {
+    h.runtimeEnabled = true;
+    h.computers.rawComputerList = [
+      { id: '-1', name: '云电脑' },
+      { id: '403', name: '在线个人电脑' },
+    ];
+    h.create
+      .mockRejectedValueOnce({
+        info: { message: 'Agent computer not configured' },
+      })
+      .mockResolvedValueOnce({ success: false });
+    renderPreview();
+    fireEvent.click(screen.getByText('清空'));
+    await waitFor(() => expect(h.create).toHaveBeenCalledTimes(2));
+    expect(h.create.mock.calls.map(([params]) => params.sandboxId)).toEqual([
+      -1, 403,
+    ]);
+  });
+
+  it('其他创建错误不重试、不清理旧会话', async () => {
+    h.runtimeEnabled = true;
+    h.computers.rawComputerList = [
+      { id: '-1', name: '云电脑' },
+      { id: '403', name: '在线个人电脑' },
+    ];
+    h.create.mockRejectedValueOnce({ info: { message: '无权限' } });
+    renderPreview();
+    fireEvent.click(screen.getByText('清空'));
+    await waitFor(() => expect(h.create).toHaveBeenCalledTimes(1));
+    expect(h.create.mock.calls[0][0].sandboxId).toBe(-1);
+    expect(h.model.setMessageList).not.toHaveBeenCalled();
+  });
+
+  it('返回失败信封时也可恢复，并同步新的电脑选择', async () => {
+    h.runtimeEnabled = true;
+    h.computers.rawComputerList = [
+      { id: '-1', name: '云电脑' },
+      { id: '403', name: '在线个人电脑' },
+    ];
+    h.create
+      .mockResolvedValueOnce({
+        success: false,
+        message: 'Agent computer not configured',
+      })
+      .mockResolvedValueOnce({ success: true, data: { id: 2, agent: {} } });
+    renderPreview();
+    fireEvent.click(screen.getByText('清空'));
+    await waitFor(() => expect(h.selection).toHaveBeenCalledWith('403'));
+    expect(h.create.mock.calls.map(([params]) => params.sandboxId)).toEqual([
+      -1, 403,
+    ]);
   });
 });
