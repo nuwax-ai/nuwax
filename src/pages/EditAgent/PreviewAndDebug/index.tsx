@@ -45,7 +45,12 @@ import React, {
 import { useLocation, useModel, useRequest } from 'umi';
 import styles from './index.less';
 import PreviewAndDebugHeader from './PreviewAndDebugHeader';
-import { resolvePreviewSandbox } from './resolvePreviewSandbox';
+import {
+  isCloudNotConfiguredError,
+  lastPreviewMessageHasCloudFailure,
+  resolvePreviewCloudRecovery,
+  resolvePreviewSandbox,
+} from './resolvePreviewSandbox';
 
 const cx = classNames.bind(styles);
 
@@ -450,89 +455,6 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
     return false;
   }, [refreshComputers, waitingForComputer]);
 
-  // 清空会话记录，实际上是创建新的会话
-  const handleClear = useCallback(async () => {
-    if (!ensureComputerReady()) return;
-    // 在创建请求发出前立刻遮罩会话区域，避免旧会话的开场信息重新渲染。
-    // 破坏性清理延后至创建成功，失败时仍可恢复原会话内容。
-    setIsConversationTransitioning(true);
-    setIsLoadingOtherInterface(true);
-
-    try {
-      // 创建智能体会话(智能体编排页面devMode为true)；执行按创建时绑定的
-      // 沙箱路由（bug 2451 口径），创建即带当前生效选择（预览面板清空不重置
-      // 手动选择，自然延续；旧会话智能体快照绑定兜底，最后云电脑哨兵）
-      const { success, data } = await runAsyncConversationCreate({
-        agentId,
-        devMode: true,
-        sandboxId: normalizeSandboxIdValue(previewSandbox.next),
-      });
-
-      if (success) {
-        // 点击刷子时,智能体要"重置",默认有打开页面就返回到默认首页,默认没有打开页面,则把页面收起来
-        const agent = data?.agent || {};
-        const expandPageArea = agent.expandPageArea; // 0: 收起, 1: 展开
-        const pageHomeIndex = agent.pageHomeIndex;
-        if (expandPageArea === ExpandPageAreaEnum.No) {
-          hidePagePreview();
-        } else {
-          showPagePreview({
-            uri: pageHomeIndex,
-            params: {},
-          });
-        }
-
-        const id = data?.id;
-        setSelectedComputerId(previewSandbox.next);
-        onChangeSelectedComputerId?.(previewSandbox.next);
-        // 重置对话设置和旧会话数据；此时新会话尚在 Loading，不会出现空态闪烁。
-        form.resetFields();
-        setFinalResult(null);
-        handleClearSideEffect();
-        setIsMoreMessage(false);
-        clearFilePanelInfo();
-        setMessageList([]);
-        setIsLoadingConversation(false);
-        setHasUserSentMessage(false);
-        devConversationIdRef.current = id;
-        if (agentConfigInfo) {
-          // 更新智能体配置信息
-          const _agentConfigInfo = cloneDeep(
-            agentConfigInfo,
-          ) as AgentConfigInfo;
-          _agentConfigInfo.devConversationId = id;
-          onAgentConfigInfo(_agentConfigInfo);
-        }
-        // 更新 devConversationId 后由上方 effect 统一加载详情，轮询发现新会话时也复用该入口。
-      } else {
-        setIsConversationTransitioning(false);
-        setIsLoadingOtherInterface(false);
-      }
-    } catch (error) {
-      console.error('[PreviewAndDebug] create conversation failed', error);
-      setIsConversationTransitioning(false);
-      setIsLoadingOtherInterface(false);
-    }
-  }, [
-    agentId,
-    agentConfigInfo,
-    clearFilePanelInfo,
-    ensureComputerReady,
-    form,
-    handleClearSideEffect,
-    hidePagePreview,
-    onAgentConfigInfo,
-    onChangeSelectedComputerId,
-    previewSandbox.next,
-    runAsyncConversationCreate,
-    setFinalResult,
-    setIsLoadingConversation,
-    setIsLoadingOtherInterface,
-    setIsMoreMessage,
-    setMessageList,
-    showPagePreview,
-  ]);
-
   /**
    * 会话共享电脑不参与锁选（bug 2490 收尾，2026-09-23 走查实证）：空会话
    * （无消息）可能延续创建时的共享沙箱绑定（sandboxServerId=真实 id），
@@ -747,6 +669,132 @@ const PreviewAndDebug: React.FC<PreviewAndDebugProps> = ({
    * 必须取「实际渲染的那份列表」——新线启用取 runtime 投影，关闭回落旧 model。
    */
   const effectiveMessageList = runtimeLine?.messageList ?? messageList;
+
+  // 清空会话记录，实际上是创建新的会话
+  const handleClear = useCallback(async () => {
+    if (!ensureComputerReady()) return;
+    // 在创建请求发出前立刻遮罩会话区域，避免旧会话的开场信息重新渲染。
+    // 破坏性清理延后至创建成功，失败时仍可恢复原会话内容。
+    setIsConversationTransitioning(true);
+    setIsLoadingOtherInterface(true);
+
+    try {
+      // 列表可能仍宣称云端可选，但本轮终态已确认云服务未配置。
+      // 有在线个人电脑时直接创建到该电脑；其余错误和真实智能体绑定维持原选择。
+      const recoveryId = resolvePreviewCloudRecovery({
+        targetSandboxId: previewSandbox.next,
+        agentSandboxId: conversationInfo?.agent?.sandboxId,
+        initialized: computersInitialized,
+        computers: rawComputerList,
+        agentId,
+        agentSelectedMap,
+      });
+      let targetId =
+        recoveryId &&
+        lastPreviewMessageHasCloudFailure(effectiveMessageList || [])
+          ? recoveryId
+          : previewSandbox.next;
+      const create = (sandboxId: string) =>
+        runAsyncConversationCreate({
+          agentId,
+          devMode: true,
+          sandboxId: normalizeSandboxIdValue(sandboxId),
+        });
+      let result;
+      try {
+        result = await create(targetId);
+      } catch (error) {
+        if (
+          !recoveryId ||
+          targetId !== '-1' ||
+          !isCloudNotConfiguredError(error)
+        ) {
+          throw error;
+        }
+        targetId = recoveryId;
+        result = await create(targetId);
+      }
+      // 请求层被调用方配置为返回业务失败时也支持同一恢复路径。
+      if (
+        !result.success &&
+        targetId === '-1' &&
+        recoveryId &&
+        isCloudNotConfiguredError(result.message)
+      ) {
+        targetId = recoveryId;
+        result = await create(targetId);
+      }
+      const { success, data } = result;
+
+      if (success) {
+        // 点击刷子时,智能体要"重置",默认有打开页面就返回到默认首页,默认没有打开页面,则把页面收起来
+        const agent = data?.agent || {};
+        const expandPageArea = agent.expandPageArea; // 0: 收起, 1: 展开
+        const pageHomeIndex = agent.pageHomeIndex;
+        if (expandPageArea === ExpandPageAreaEnum.No) {
+          hidePagePreview();
+        } else {
+          showPagePreview({
+            uri: pageHomeIndex,
+            params: {},
+          });
+        }
+
+        const id = data?.id;
+        setSelectedComputerId(targetId);
+        onChangeSelectedComputerId?.(targetId);
+        // 重置对话设置和旧会话数据；此时新会话尚在 Loading，不会出现空态闪烁。
+        form.resetFields();
+        setFinalResult(null);
+        handleClearSideEffect();
+        setIsMoreMessage(false);
+        clearFilePanelInfo();
+        setMessageList([]);
+        setIsLoadingConversation(false);
+        setHasUserSentMessage(false);
+        devConversationIdRef.current = id;
+        if (agentConfigInfo) {
+          // 更新智能体配置信息
+          const _agentConfigInfo = cloneDeep(
+            agentConfigInfo,
+          ) as AgentConfigInfo;
+          _agentConfigInfo.devConversationId = id;
+          onAgentConfigInfo(_agentConfigInfo);
+        }
+        // 更新 devConversationId 后由上方 effect 统一加载详情，轮询发现新会话时也复用该入口。
+      } else {
+        setIsConversationTransitioning(false);
+        setIsLoadingOtherInterface(false);
+      }
+    } catch (error) {
+      console.error('[PreviewAndDebug] create conversation failed', error);
+      setIsConversationTransitioning(false);
+      setIsLoadingOtherInterface(false);
+    }
+  }, [
+    agentId,
+    agentConfigInfo,
+    clearFilePanelInfo,
+    computersInitialized,
+    conversationInfo?.agent?.sandboxId,
+    effectiveMessageList,
+    ensureComputerReady,
+    form,
+    handleClearSideEffect,
+    hidePagePreview,
+    onAgentConfigInfo,
+    onChangeSelectedComputerId,
+    rawComputerList,
+    agentSelectedMap,
+    previewSandbox.next,
+    runAsyncConversationCreate,
+    setFinalResult,
+    setIsLoadingConversation,
+    setIsLoadingOtherInterface,
+    setIsMoreMessage,
+    setMessageList,
+    showPagePreview,
+  ]);
 
   /**
    * 是否显示文件面板：
