@@ -1,5 +1,5 @@
 diff --git a/nuwax-im-web/src/App.tsx b/nuwax-im-web/src/App.tsx
-index b4abbcc4..79c85563 100644
+index b4abbcc43..79c85563e 100644
 --- a/nuwax-im-web/src/App.tsx
 +++ b/nuwax-im-web/src/App.tsx
 @@ -1,4 +1,5 @@
@@ -93,7 +93,7 @@ index b4abbcc4..79c85563 100644
          ★★会中面板的"独立窗口"宿主（见 components/MeetingPopout.tsx）：
          本页这一个只管开/关窗口，窗口里那棵 React 树渲染的是 `<CallOverlay standalone />`。
 diff --git a/nuwax-im-web/src/api/client.ts b/nuwax-im-web/src/api/client.ts
-index 6967d568..fb397de0 100644
+index 6967d5685..fb397de0f 100644
 --- a/nuwax-im-web/src/api/client.ts
 +++ b/nuwax-im-web/src/api/client.ts
 @@ -32,6 +32,7 @@
@@ -139,7 +139,7 @@ index 6967d568..fb397de0 100644
      }
 diff --git a/nuwax-im-web/src/api/conversationTasks.ts b/nuwax-im-web/src/api/conversationTasks.ts
 new file mode 100644
-index 00000000..afbb51fa
+index 000000000..afbb51fa0
 --- /dev/null
 +++ b/nuwax-im-web/src/api/conversationTasks.ts
 @@ -0,0 +1,19 @@
@@ -163,10 +163,10 @@ index 00000000..afbb51fa
 +  },
 +};
 diff --git a/nuwax-im-web/src/api/index.ts b/nuwax-im-web/src/api/index.ts
-index c27a397e..7a45f874 100644
+index 7047881c6..9d5e78e27 100644
 --- a/nuwax-im-web/src/api/index.ts
 +++ b/nuwax-im-web/src/api/index.ts
-@@ -1312,10 +1312,10 @@ export const meetingPublicApi = {
+@@ -1315,10 +1315,10 @@ export const meetingPublicApi = {
     *
     * <p>★查询失败时调用方<b>保持原样</b>（照旧显示"点击加入"），不编造状态。
     */
@@ -180,7 +180,7 @@ index c27a397e..7a45f874 100644
  
    /**
 diff --git a/nuwax-im-web/src/api/upload.ts b/nuwax-im-web/src/api/upload.ts
-index 627f6ccd..50b29d94 100644
+index 627f6ccde..50b29d949 100644
 --- a/nuwax-im-web/src/api/upload.ts
 +++ b/nuwax-im-web/src/api/upload.ts
 @@ -36,6 +36,7 @@
@@ -240,7 +240,7 @@ index 627f6ccd..50b29d94 100644
      //   翻译成 IM 的码会让"平台到底怎么说的"这条最重要的线索消失。
 diff --git a/nuwax-im-web/src/components/ChatTasksPanel.css b/nuwax-im-web/src/components/ChatTasksPanel.css
 new file mode 100644
-index 00000000..dd8d255c
+index 000000000..dd8d255c2
 --- /dev/null
 +++ b/nuwax-im-web/src/components/ChatTasksPanel.css
 @@ -0,0 +1,92 @@
@@ -338,7 +338,7 @@ index 00000000..dd8d255c
 +}
 diff --git a/nuwax-im-web/src/components/ChatTasksPanel.tsx b/nuwax-im-web/src/components/ChatTasksPanel.tsx
 new file mode 100644
-index 00000000..36ba2ec7
+index 000000000..36ba2ec73
 --- /dev/null
 +++ b/nuwax-im-web/src/components/ChatTasksPanel.tsx
 @@ -0,0 +1,453 @@
@@ -796,7 +796,7 @@ index 00000000..36ba2ec7
 +  );
 +}
 diff --git a/nuwax-im-web/src/components/ChatWindow.tsx b/nuwax-im-web/src/components/ChatWindow.tsx
-index b504a679..cef13fae 100644
+index b504a6794..cef13fae9 100644
 --- a/nuwax-im-web/src/components/ChatWindow.tsx
 +++ b/nuwax-im-web/src/components/ChatWindow.tsx
 @@ -1,4 +1,5 @@
@@ -939,7 +939,7 @@ index b504a679..cef13fae 100644
        {/* ★★DEV-256：顶栏右侧那个「添加群员」图标打开的弹窗。
            ★与「成员」面板里那个图标用的是**同一个组件** —— 两个入口一份实现。
 diff --git a/nuwax-im-web/src/components/ManageTabsModal.tsx b/nuwax-im-web/src/components/ManageTabsModal.tsx
-index 89eb6a97..26a0f1ea 100644
+index 89eb6a971..26a0f1eab 100644
 --- a/nuwax-im-web/src/components/ManageTabsModal.tsx
 +++ b/nuwax-im-web/src/components/ManageTabsModal.tsx
 @@ -62,6 +62,7 @@ export default function ManageTabsModal({
@@ -962,7 +962,7 @@ index 89eb6a97..26a0f1ea 100644
    //   它们必须在下一次 onChange 时被**原样补回**偏好里 —— 理由见下面那段（实测得来）。
    const listableKeys = new Set(listable.map((t) => t.key));
 diff --git a/nuwax-im-web/src/components/MessageBubble.tsx b/nuwax-im-web/src/components/MessageBubble.tsx
-index 1023d3f0..f17e46d3 100644
+index 301aaaca3..553572d06 100644
 --- a/nuwax-im-web/src/components/MessageBubble.tsx
 +++ b/nuwax-im-web/src/components/MessageBubble.tsx
 @@ -1830,7 +1830,7 @@ function MessageBubble({
@@ -1002,31 +1002,18 @@ index 1023d3f0..f17e46d3 100644
        content: '将从所有群成员的聊天记录中删除，各端会看到「消息已被管理员删除」占位，不可恢复。',
        okText: '删除',
 diff --git a/nuwax-im-web/src/components/TabIcon.tsx b/nuwax-im-web/src/components/TabIcon.tsx
-index d8bd3379..2bfedcd6 100644
+index 092f42fc6..34a919a90 100644
 --- a/nuwax-im-web/src/components/TabIcon.tsx
 +++ b/nuwax-im-web/src/components/TabIcon.tsx
-@@ -35,19 +35,7 @@
-  */
+@@ -36,6 +36,7 @@
  import type { ReactElement } from 'react';
  import type { TopTabKey } from '../lib/topTabs';
--import {
--  IconBubbleSolid,
--  IconDocSolid,
--  IconFolderSolid,
--  IconGearSolid,
--  IconJoinRequestSolid,
--  IconMegaphoneSolid,
--  IconPinSolid,
--  IconSearchSolid,
--  IconTaskSolid,
--  IconUsersSolid,
--  IconVoteSolid,
--} from './icons';
+ import {
 +import { IconBubbleSolid, IconDocSolid, IconFolderSolid, IconGearSolid, IconJoinRequestSolid, IconMegaphoneSolid, IconPinSolid, IconSearchSolid, IconTaskSolid, IconUsersSolid, IconVoteSolid } from './icons';
- 
- /** 图标组件的最小签名：只暴露 {@code size}，颜色由组件自己决定。 */
- type TabIconFn = (p: { size?: number }) => ReactElement;
-@@ -57,6 +45,7 @@ const TAB_ICONS: Record<TopTabKey, TabIconFn> = {
+   IconBubbleSolid,
+   IconDocSolid,
+   IconFolderSolid,
+@@ -57,6 +58,7 @@ const TAB_ICONS: Record<TopTabKey, TabIconFn> = {
    messages: (p) => <IconBubbleSolid {...p} />,
    members: (p) => <IconUsersSolid {...p} />,
    files: (p) => <IconFolderSolid {...p} />,
@@ -1036,7 +1023,7 @@ index d8bd3379..2bfedcd6 100644
    announcement: (p) => <IconMegaphoneSolid {...p} />,
 diff --git a/nuwax-im-web/src/dev/conversationTasksMock.ts b/nuwax-im-web/src/dev/conversationTasksMock.ts
 new file mode 100644
-index 00000000..f3365d9b
+index 000000000..f3365d9b5
 --- /dev/null
 +++ b/nuwax-im-web/src/dev/conversationTasksMock.ts
 @@ -0,0 +1,254 @@
@@ -1296,7 +1283,7 @@ index 00000000..f3365d9b
 +}
 diff --git a/nuwax-im-web/src/lib/conversationTasks.test.ts b/nuwax-im-web/src/lib/conversationTasks.test.ts
 new file mode 100644
-index 00000000..27d20e9d
+index 000000000..27d20e9d7
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasks.test.ts
 @@ -0,0 +1,543 @@
@@ -1845,7 +1832,7 @@ index 00000000..27d20e9d
 +});
 diff --git a/nuwax-im-web/src/lib/conversationTasks.ts b/nuwax-im-web/src/lib/conversationTasks.ts
 new file mode 100644
-index 00000000..d1e4e18c
+index 000000000..d1e4e18cc
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasks.ts
 @@ -0,0 +1,158 @@
@@ -2009,7 +1996,7 @@ index 00000000..d1e4e18c
 +}
 diff --git a/nuwax-im-web/src/lib/conversationTasksController.ts b/nuwax-im-web/src/lib/conversationTasksController.ts
 new file mode 100644
-index 00000000..8b1cf77e
+index 000000000..8b1cf77ec
 --- /dev/null
 +++ b/nuwax-im-web/src/lib/conversationTasksController.ts
 @@ -0,0 +1,204 @@
@@ -2218,7 +2205,7 @@ index 00000000..8b1cf77e
 +  }
 +}
 diff --git a/nuwax-im-web/src/lib/customEvents.ts b/nuwax-im-web/src/lib/customEvents.ts
-index 8ee55520..3295ccfa 100644
+index 8ee555201..3295ccfa9 100644
 --- a/nuwax-im-web/src/lib/customEvents.ts
 +++ b/nuwax-im-web/src/lib/customEvents.ts
 @@ -159,6 +159,29 @@ export function customEventSubscriberCount(): number {
@@ -2263,7 +2250,7 @@ index 8ee55520..3295ccfa 100644
    if (typeof bridge.customEventSubscriberCount !== 'function') {
      bridge.customEventSubscriberCount = customEventSubscriberCount;
 diff --git a/nuwax-im-web/src/lib/leaveGuard.ts b/nuwax-im-web/src/lib/leaveGuard.ts
-index 6e1b8b8f..6c3f12a4 100644
+index 6e1b8b8f4..6c3f12a44 100644
 --- a/nuwax-im-web/src/lib/leaveGuard.ts
 +++ b/nuwax-im-web/src/lib/leaveGuard.ts
 @@ -32,6 +32,7 @@
@@ -2303,7 +2290,7 @@ index 6e1b8b8f..6c3f12a4 100644
      // ★主动离会 / 会议结束：把我们多压的那条记录弹掉，别污染用户的历史栈。
      if (!selfBack && isGuardEntry(host)) {
 diff --git a/nuwax-im-web/src/lib/meetingWindow.ts b/nuwax-im-web/src/lib/meetingWindow.ts
-index a65a70c4..569d562b 100644
+index a65a70c49..569d562bf 100644
 --- a/nuwax-im-web/src/lib/meetingWindow.ts
 +++ b/nuwax-im-web/src/lib/meetingWindow.ts
 @@ -29,6 +29,8 @@
@@ -2324,7 +2311,7 @@ index a65a70c4..569d562b 100644
  }
  
 diff --git a/nuwax-im-web/src/lib/notify.ts b/nuwax-im-web/src/lib/notify.ts
-index cfc84a8b..6f6ee5e2 100644
+index cfc84a8bc..6f6ee5e21 100644
 --- a/nuwax-im-web/src/lib/notify.ts
 +++ b/nuwax-im-web/src/lib/notify.ts
 @@ -34,6 +34,7 @@
@@ -2383,7 +2370,7 @@ index cfc84a8b..6f6ee5e2 100644
    if (cur !== 'default') return cur;
    const w = globalThis as unknown as {
 diff --git a/nuwax-im-web/src/lib/selfChat.test.ts b/nuwax-im-web/src/lib/selfChat.test.ts
-index 8649a9e3..623f47c8 100644
+index 8649a9e36..623f47c8d 100644
 --- a/nuwax-im-web/src/lib/selfChat.test.ts
 +++ b/nuwax-im-web/src/lib/selfChat.test.ts
 @@ -319,13 +319,13 @@ describe('★纪律：ChatWindow 把 isSelfP2p 传进【两个】投影（漏一
@@ -2403,7 +2390,7 @@ index 8649a9e3..623f47c8 100644
        '「添加标签页」菜单漏传第 5 参 isSelfP2p（留下点不动的死按钮）',
      );
 diff --git a/nuwax-im-web/src/lib/titleBadge.ts b/nuwax-im-web/src/lib/titleBadge.ts
-index 71ca56fd..bb7cf221 100644
+index 71ca56fdc..bb7cf2212 100644
 --- a/nuwax-im-web/src/lib/titleBadge.ts
 +++ b/nuwax-im-web/src/lib/titleBadge.ts
 @@ -1,3 +1,4 @@
@@ -2421,7 +2408,7 @@ index 71ca56fd..bb7cf221 100644
    const next = formatUnreadTitle(baseTitle, unread);
    write(next);
 diff --git a/nuwax-im-web/src/lib/topTabs.test.ts b/nuwax-im-web/src/lib/topTabs.test.ts
-index 4b1bc37e..6a8a333d 100644
+index 1979a1302..2ea545443 100644
 --- a/nuwax-im-web/src/lib/topTabs.test.ts
 +++ b/nuwax-im-web/src/lib/topTabs.test.ts
 @@ -62,7 +62,7 @@ test('★没有存过偏好（null / 空串）⇒ 默认全量（用户本轮把
@@ -2469,7 +2456,7 @@ index 4b1bc37e..6a8a333d 100644
    // ★资料库排除是用户**逐字拍板**的（它是一整个平台页面，塞进 320px 直接不可用）。
    assert.equal(tabHostOf('docs'), 'full', '资料库必须留在主区域铺满');
 diff --git a/nuwax-im-web/src/lib/topTabs.ts b/nuwax-im-web/src/lib/topTabs.ts
-index ecbda871..adeed008 100644
+index cd7e9d247..df58217ef 100644
 --- a/nuwax-im-web/src/lib/topTabs.ts
 +++ b/nuwax-im-web/src/lib/topTabs.ts
 @@ -31,6 +31,7 @@ export type TopTabKey =
@@ -2480,7 +2467,9 @@ index ecbda871..adeed008 100644
    | 'search'
    | 'pin'
    | 'announcement'
-@@ -52,4 +53,8 @@ export type TopTabKey =
+@@ -50,6 +51,10 @@ export const ANCHOR_TAB: TopTabKey = 'messages';
+ 
+ /** 一个标签页的定义。 */
  export interface TopTabDef {
 +  /** 任务服务可用时才显示此标签。 */
 +  requiresTasksProvider?: boolean;
@@ -2489,7 +2478,7 @@ index ecbda871..adeed008 100644
    key: TopTabKey;
    /** 标签上显示的字（照飞书用短词，不用"查看成员"这种动词短语）。 */
    label: string;
-@@ -337,6 +338,8 @@ export const TOP_TABS: readonly TopTabDef[] = [
+@@ -337,6 +342,8 @@ export const TOP_TABS: readonly TopTabDef[] = [
    //   空串=清空），读则来自会话详情里的 {@code notice}。所以它是真功能，不是占位。
    { key: 'announcement', label: '群公告', ready: true, removable: true, groupOnly: true },
    { key: 'files', label: '文件', ready: true, removable: true, groupOnly: false },
@@ -2498,7 +2487,7 @@ index ecbda871..adeed008 100644
    // ★2026-09-18（DEV-197-b）：入群申请（凭群号申请 / 审核）。
    //   ★`groupOnly: true` —— 单聊没有群号、没有成员、也就没有"入群"这回事。
    //   ★★DEV-257：它从"排在 `docs` 之前"挪到了「文件」之后 —— 用户逐字点名
-@@ -424,7 +427,7 @@ export const TOP_TABS: readonly TopTabDef[] = [
+@@ -429,7 +436,7 @@ export const TOP_TABS: readonly TopTabDef[] = [
   * <p>用户在本轮需求里把六个可选项<b>全部</b>勾了，所以这里就是 {@link TOP_TABS} 的全量 ——
   * 不替用户筛掉"看着没用"的，那是我替他做决定。不想要的用「管理标签页」去掉，一次生效。
   */
@@ -2507,7 +2496,7 @@ index ecbda871..adeed008 100644
  
  /**
   * ★★DEV-256：那些<b>固定工具位</b>（见 {@link TopTabDef.docked}），按声明顺序。
-@@ -488,6 +491,7 @@ export type TabHost = 'side' | 'full';
+@@ -493,6 +500,7 @@ export type TabHost = 'side' | 'full';
   * 它就是消息区本身。{@link tabHostOf} 对它的返回值不会被读到。
   */
  export const SIDE_TAB_KEYS: readonly TopTabKey[] = [
@@ -2515,7 +2504,7 @@ index ecbda871..adeed008 100644
    'members',
    'files',
    'search',
-@@ -590,8 +594,10 @@ export function isTabAllowedIn(
+@@ -595,8 +603,10 @@ export function isTabAllowedIn(
     *                         判不出来时不显示云助理专属的「待办」入口。
     */
    isCloudAssistant = false,
@@ -2526,7 +2515,7 @@ index ecbda871..adeed008 100644
    // ★四条判据分开写、各自 return：合成一个布尔表达式之后，
    //   下一个加维度的人很容易把"与"写成"或"（表现是普通成员也看得见）。
    if (def.groupOnly && !isGroup) return false;
-@@ -635,8 +641,9 @@ export function visibleTabKeys(
+@@ -640,8 +650,9 @@ export function visibleTabKeys(
    isAgentConv = false,
    isChatAgent = false,
    isCloudAssistant = false,
@@ -2537,7 +2526,7 @@ index ecbda871..adeed008 100644
  }
  
  /**
-@@ -656,6 +663,7 @@ export function addableTabKeys(
+@@ -661,6 +672,7 @@ export function addableTabKeys(
    isAgentConv = false,
    isChatAgent = false,
    isCloudAssistant = false,
@@ -2545,7 +2534,7 @@ index ecbda871..adeed008 100644
  ): TopTabDef[] {
    // ★★DEV-256：`!t.docked` —— 固定工具位**不进这个菜单**（DEV-257 起是设置/搜索/成员三项）。
    //   它们现在不受偏好控制（见 {@link normalizeTabKeys} 的补回），列出来的后果不是"多一项"：
-@@ -664,7 +672,7 @@ export function addableTabKeys(
+@@ -669,7 +681,7 @@ export function addableTabKeys(
    return TOP_TABS.filter(
      (t) =>
        !t.docked
@@ -2554,7 +2543,7 @@ index ecbda871..adeed008 100644
        && !keys.includes(t.key),
    );
  }
-@@ -708,6 +716,7 @@ export function manageableTabDefs(
+@@ -713,6 +725,7 @@ export function manageableTabDefs(
    isAgentConv = false,
    isChatAgent = false,
    isCloudAssistant = false,
@@ -2562,7 +2551,7 @@ index ecbda871..adeed008 100644
  ): TopTabDef[] {
    // ★不用 `isTabAllowedIn(key, isGroup, true)` 来表达"假装我是管理员"——
    //   那是拿一个"权限"参数去关掉另一条判据，读的人得在脑子里绕一圈；
-@@ -721,7 +730,8 @@ export function manageableTabDefs(
+@@ -726,7 +739,8 @@ export function manageableTabDefs(
        (!t.groupOnly || isGroup)
        && (!t.agentOnly || isAgentConv)
        && (!t.hiddenInChatAgent || !isChatAgent)
@@ -2573,7 +2562,7 @@ index ecbda871..adeed008 100644
  }
  
 diff --git a/nuwax-im-web/src/lib/userPresence.ts b/nuwax-im-web/src/lib/userPresence.ts
-index e9e79387..04251f19 100644
+index e9e793872..04251f197 100644
 --- a/nuwax-im-web/src/lib/userPresence.ts
 +++ b/nuwax-im-web/src/lib/userPresence.ts
 @@ -1,3 +1,4 @@
@@ -2589,7 +2578,7 @@ index e9e79387..04251f19 100644
 +  return isMessageActive() && doc != null && doc.visibilityState === 'visible' && doc.hasFocus() === true;
  }
 diff --git a/nuwax-im-web/src/store/call.ts b/nuwax-im-web/src/store/call.ts
-index f2a5cf60..78f4b804 100644
+index f2a5cf602..78f4b8049 100644
 --- a/nuwax-im-web/src/store/call.ts
 +++ b/nuwax-im-web/src/store/call.ts
 @@ -34,7 +34,9 @@
@@ -2687,7 +2676,7 @@ index f2a5cf60..78f4b804 100644
        }
        // ★房间会议没有"取消邀请"这回事：{@code msgId} 永远是 undefined，
 diff --git a/nuwax-im-web/src/store/chat.ts b/nuwax-im-web/src/store/chat.ts
-index eaa38011..a75a9c59 100644
+index eaa380117..a75a9c594 100644
 --- a/nuwax-im-web/src/store/chat.ts
 +++ b/nuwax-im-web/src/store/chat.ts
 @@ -1,3 +1,4 @@
@@ -3191,7 +3180,7 @@ index eaa38011..a75a9c59 100644
  export async function fetchReadCounts(convId: IdInput, msgIds: IdInput[]) {
 diff --git a/nuwax-im-web/src/tasksRuntime.ts b/nuwax-im-web/src/tasksRuntime.ts
 new file mode 100644
-index 00000000..71c173f2
+index 000000000..71c173f22
 --- /dev/null
 +++ b/nuwax-im-web/src/tasksRuntime.ts
 @@ -0,0 +1,17 @@
@@ -3213,7 +3202,7 @@ index 00000000..71c173f2
 +      )
 +    : unavailableTasksProvider;
 diff --git a/nuwax-im-web/src/vite-env.d.ts b/nuwax-im-web/src/vite-env.d.ts
-index 282cf1ea..b6e9a105 100644
+index 282cf1ead..b6e9a1054 100644
 --- a/nuwax-im-web/src/vite-env.d.ts
 +++ b/nuwax-im-web/src/vite-env.d.ts
 @@ -18,6 +18,8 @@ interface ImportMetaEnv {
@@ -3226,7 +3215,7 @@ index 282cf1ea..b6e9a105 100644
  
  interface ImportMeta {
 diff --git a/nuwax-im-web/src/ws/ImSocket.ts b/nuwax-im-web/src/ws/ImSocket.ts
-index 1101c4bb..6c6e1925 100644
+index 1101c4bb0..6c6e1925d 100644
 --- a/nuwax-im-web/src/ws/ImSocket.ts
 +++ b/nuwax-im-web/src/ws/ImSocket.ts
 @@ -115,6 +115,9 @@ export interface SocketListeners {
@@ -3517,7 +3506,7 @@ index 1101c4bb..6c6e1925 100644
        clearTimeout(this.reconnectTimer);
        this.reconnectTimer = null;
 diff --git a/nuwax-im-web/tsconfig.node.json b/nuwax-im-web/tsconfig.node.json
-index 9d92f0dc..8387ffb1 100644
+index 9d92f0dc0..8387ffb10 100644
 --- a/nuwax-im-web/tsconfig.node.json
 +++ b/nuwax-im-web/tsconfig.node.json
 @@ -13,5 +13,5 @@
@@ -3528,7 +3517,7 @@ index 9d92f0dc..8387ffb1 100644
 +  "include": ["vite.config.ts", "vite.upstream.config.ts"]
  }
 diff --git a/nuwax-im-web/tsconfig.test.json b/nuwax-im-web/tsconfig.test.json
-index d34731be..9c77d6d4 100644
+index d34731be9..9c77d6d45 100644
 --- a/nuwax-im-web/tsconfig.test.json
 +++ b/nuwax-im-web/tsconfig.test.json
 @@ -42,6 +42,7 @@
