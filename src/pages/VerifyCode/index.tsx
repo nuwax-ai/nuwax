@@ -10,6 +10,7 @@ import ImageCaptcha, {
 import { VERIFICATION_CODE_LEN } from '@/constants/common.constants';
 import { EXPIRE_DATE, PHONE } from '@/constants/home.constants';
 import useCountDown from '@/hooks/useCountDown';
+import useLoginConfigRefresh from '@/hooks/useLoginConfigRefresh';
 import useSendCode from '@/hooks/useSendCode';
 import BasicLayout from '@/pages/Login/BasicLayout';
 import { apiLoginCode } from '@/services/account';
@@ -64,6 +65,7 @@ const VerifyCode: React.FC = () => {
   const [errorString, setErrorString] = useState<string>('');
   const inputRef = useRef<InputRef | null>(null);
   const captchaRef = useRef<AliyunCaptchaRef>(null);
+  const captchaState = useRef<'waiting' | 'ready' | 'failed'>('waiting');
   /** 本轮点击隐藏按钮的 performance.now()，用来等这轮验证码资源结束再 send */
   const captchaRoundAtRef = useRef(0);
   const {
@@ -316,17 +318,7 @@ const VerifyCode: React.FC = () => {
       });
   };
 
-  const isNeedAliyunCaptcha = () => {
-    const { captchaSceneId, captchaPrefix, openCaptcha } =
-      tenantConfigInfo || {};
-    // 只有同时满足三个条件才启用验证码：场景ID存在、身份标存在、开启验证码
-    return !!(
-      tenantConfigInfo &&
-      captchaSceneId !== '' &&
-      captchaPrefix !== '' &&
-      openCaptcha
-    );
-  };
+  const needAliyunCaptcha = Boolean(tenantConfigInfo?.openCaptcha);
 
   const handlerSuccess = (value: string = '') => {
     // 自动发码和点击重发没有 Promise 接收方；失败反馈及重试状态已由发送链处理。
@@ -384,7 +376,7 @@ const VerifyCode: React.FC = () => {
     } else if (!reloaded) {
       // 登录页刚完成的阿里云验证码，本页不必再等 SDK 资源，直接发短信
       handlerSuccess(captchaVerifyParam || '');
-    } else if (!isNeedAliyunCaptcha() && !needImageCaptcha) {
+    } else if (!needAliyunCaptcha && !needImageCaptcha) {
       handlerSuccess();
     }
 
@@ -396,7 +388,7 @@ const VerifyCode: React.FC = () => {
 
   /**
    * 点隐藏按钮启动一轮阿里云验证。
-   * onReady 已经过实例初始化后的安全等待，再检查时间戳，避免过早提交参数。
+   * onReadyChange(true) 已经过实例初始化后的安全等待，再检查时间戳，避免过早提交参数。
    */
   const triggerCaptchaPopup = () => {
     const now = Date.now();
@@ -433,18 +425,18 @@ const VerifyCode: React.FC = () => {
   };
 
   const handleSendCodeInit = () => {
-    const { captchaSceneId, captchaPrefix, openCaptcha } =
-      tenantConfigInfo || {};
-    // 只有同时满足三个条件才启用验证码：场景ID存在、身份标存在、开启验证码
-    const needAliyunCaptcha = !!(
-      tenantConfigInfo &&
-      captchaSceneId !== '' &&
-      captchaPrefix !== '' &&
-      openCaptcha
-    );
-    // 如果需要阿里云验证码，则触发隐藏按钮 click（官方姿势）唤起验证码，
-    // 按钮不在 DOM 时以 show() 兜底，与登录页 triggerCaptchaPopup 行为对齐
     if (needAliyunCaptcha) {
+      // 新开启滑块或切换场景后，等新实例就绪再触发这次重发。
+      if (
+        captchaState.current === 'failed' ||
+        !tenantConfigInfo?.captchaSceneId ||
+        !tenantConfigInfo?.captchaPrefix
+      ) {
+        releaseResendBusy();
+        message.error(dict('PC.Pages.Login.captchaError'));
+        return;
+      }
+      if (captchaState.current !== 'ready') return;
       const remainSec = Math.ceil(
         getVerifyCodeCooldownRemaining(phoneOrEmail || '') / 1000,
       );
@@ -460,27 +452,41 @@ const VerifyCode: React.FC = () => {
     }
   };
 
-  const handleReady = () => {
-    // 只处理刷新：等实例初始化后的安全等待结束，再开新的一轮验证。
-    // 从登录页进入的发码在 mount 时已经用上一页的参数完成。
-    if (!isNeedAliyunCaptcha() || !isVerifyCodePageReload()) return;
-    if (getVerifyCodeCooldownRemaining(phoneOrEmail || '') > 0) return;
-    if (!needImageCaptcha) {
+  const handleReadyChange = (ready: boolean) => {
+    captchaState.current = ready ? 'ready' : 'waiting';
+    if (!ready) return;
+    if (resendBusyRef.current) {
       handleSendCodeInit();
-    }
-  };
-
-  const handleClickReSendCode = useCallback(() => {
-    // 冷却期内与重发流程进行中（阿里云滑窗/发码请求）都禁止再次触发，防连点重复发码
-    if (countDown > 0 || resendBusyRef.current || sendLoading) {
       return;
     }
+    if (!needAliyunCaptcha || !isVerifyCodePageReload()) return;
+    if (getVerifyCodeCooldownRemaining(phoneOrEmail || '') > 0) return;
+    if (!needImageCaptcha) handleSendCodeInit();
+  };
+
+  const canResend = () =>
+    countDown <= 0 &&
+    !resendBusyRef.current &&
+    !sendLoading &&
+    !loginPendingRef.current;
+  const startResend = () => {
+    if (!canResend()) return;
     const imageCaptcha = resendCaptcha.take();
     if (!imageCaptcha) return;
+    initialCaptchaUsedRef.current = true;
     pendingCaptchaRef.current = imageCaptcha;
     acquireResendBusy();
     handleSendCodeInit();
-  }, [tenantConfigInfo, countDown, sendLoading, acquireResendBusy]);
+  };
+
+  const { refreshingConfig, refreshIfStale } = useLoginConfigRefresh(
+    resendCaptcha.inputProps.ref,
+    startResend,
+  );
+
+  const handleClickReSendCode = () => {
+    if (canResend() && !refreshIfStale()) startResend();
+  };
 
   const handleEnter = useCallback(
     (e: KeyboardEvent): void => {
@@ -589,7 +595,7 @@ const VerifyCode: React.FC = () => {
             <span
               className={cx(
                 styles['resend-btn'],
-                countDown > 0 || resendBusy || sendLoading
+                countDown > 0 || refreshingConfig || resendBusy || sendLoading
                   ? null
                   : styles.active,
                 'cursor-pointer',
@@ -617,7 +623,14 @@ const VerifyCode: React.FC = () => {
         <AliyunCaptcha
           config={tenantConfigInfo}
           onVerify={handleCaptchaVerify}
-          onReady={handleReady}
+          onReadyChange={handleReadyChange}
+          onInitError={() => {
+            captchaState.current = 'failed';
+            if (resendBusyRef.current) {
+              releaseResendBusy();
+              message.error(dict('PC.Pages.Login.captchaError'));
+            }
+          }}
           elementId="aliyun-captcha-sms"
           ref={captchaRef}
         />
