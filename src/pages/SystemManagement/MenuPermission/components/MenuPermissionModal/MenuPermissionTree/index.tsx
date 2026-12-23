@@ -35,43 +35,24 @@ const extractResourceIds = (resources: ResourceTreeNode[]): React.Key[] => {
 };
 
 /**
- * 从菜单树中提取指定菜单的所有子菜单ID（递归）
+ * 在菜单树中查找指定菜单
  */
-const extractAllChildrenMenuIds = (
+const findMenuById = (
   menus: MenuNodeInfo[],
   targetMenuId: React.Key,
-): React.Key[] => {
-  const childrenIds: React.Key[] = [];
-
-  const findMenuAndExtractChildren = (menuList: MenuNodeInfo[]): boolean => {
-    for (const menu of menuList) {
-      if (menu.id === targetMenuId) {
-        // 找到目标菜单，提取所有子菜单ID
-        if (menu.children && menu.children.length > 0) {
-          const extractChildren = (children: MenuNodeInfo[]) => {
-            children.forEach((child) => {
-              childrenIds.push(child.id);
-              if (child.children && child.children.length > 0) {
-                extractChildren(child.children);
-              }
-            });
-          };
-          extractChildren(menu.children);
-        }
-        return true;
-      }
-      // 递归查找子菜单
-      if (menu.children && menu.children.length > 0) {
-        if (findMenuAndExtractChildren(menu.children)) {
-          return true;
-        }
+): MenuNodeInfo | undefined => {
+  for (const menu of menus) {
+    if (menu.id === targetMenuId) {
+      return menu;
+    }
+    if (menu.children && menu.children.length > 0) {
+      const found = findMenuById(menu.children, targetMenuId);
+      if (found) {
+        return found;
       }
     }
-    return false;
-  };
-
-  findMenuAndExtractChildren(menus);
-  return childrenIds;
+  }
+  return undefined;
 };
 
 /**
@@ -83,19 +64,12 @@ const findParentMenuId = (
 ): React.Key | null => {
   for (const menu of menus) {
     if (menu.id === targetMenuId) {
-      // 找到目标菜单，返回null（说明是根节点）
       return null;
     }
-    // 检查子菜单
     if (menu.children && menu.children.length > 0) {
-      const childFound = menu.children.find(
-        (child) => child.id === targetMenuId,
-      );
-      if (childFound) {
-        // 找到父级菜单
+      if (menu.children.some((child) => child.id === targetMenuId)) {
         return menu.id;
       }
-      // 递归查找子菜单
       const parentId = findParentMenuId(menu.children, targetMenuId);
       if (parentId !== null) {
         return parentId;
@@ -106,39 +80,22 @@ const findParentMenuId = (
 };
 
 /**
- * 检查父级菜单的所有子菜单是否都被选中
+ * 检查父级菜单的所有直接子菜单是否都被选中
  */
-const areAllSiblingsSelected = (
+const areAllChildrenSelected = (
   menus: MenuNodeInfo[],
   parentMenuId: React.Key,
   selectedKeys: React.Key[],
 ): boolean => {
-  const findParentAndCheckChildren = (menuList: MenuNodeInfo[]): boolean => {
-    for (const menu of menuList) {
-      if (menu.id === parentMenuId) {
-        // 找到父级菜单，检查所有子菜单是否都被选中
-        if (menu.children && menu.children.length > 0) {
-          return menu.children.every((child) =>
-            selectedKeys.includes(child.id),
-          );
-        }
-        return false;
-      }
-      // 递归查找子菜单
-      if (menu.children && menu.children.length > 0) {
-        if (findParentAndCheckChildren(menu.children)) {
-          return true;
-        }
-      }
-    }
+  const parentMenu = findMenuById(menus, parentMenuId);
+  if (!parentMenu?.children?.length) {
     return false;
-  };
-
-  return findParentAndCheckChildren(menus);
+  }
+  return parentMenu.children.every((child) => selectedKeys.includes(child.id));
 };
 
 /**
- * 提取所有应该被选中的父级菜单ID（递归向上查找）
+ * 提取所有应该被选中的父级菜单ID（所有兄弟菜单都已选中时才向上传递）
  */
 const extractAllParentMenuIds = (
   menus: MenuNodeInfo[],
@@ -146,30 +103,20 @@ const extractAllParentMenuIds = (
   selectedKeys: React.Key[],
 ): React.Key[] => {
   const parentIds: React.Key[] = [];
+  const currentSelectedKeys = [...selectedKeys];
   let currentMenuId: React.Key | null = targetMenuId;
-  // 使用动态更新的选中列表（包含已找到的父级菜单）
-  let currentSelectedKeys = [...selectedKeys];
 
-  // 递归向上查找父级菜单
   while (currentMenuId !== null) {
     const parentId = findParentMenuId(menus, currentMenuId);
     if (parentId === null) {
-      // 已经到达根节点
       break;
     }
-
-    // 检查父级菜单的所有子菜单是否都被选中（使用当前更新的选中列表）
-    if (areAllSiblingsSelected(menus, parentId, currentSelectedKeys)) {
-      // 所有兄弟菜单都被选中，父级菜单也应该被选中
-      parentIds.push(parentId);
-      // 将父级菜单添加到当前选中列表，用于后续检查
-      currentSelectedKeys.push(parentId);
-      // 继续向上查找
-      currentMenuId = parentId;
-    } else {
-      // 不是所有兄弟菜单都被选中，停止向上查找
+    if (!areAllChildrenSelected(menus, parentId, currentSelectedKeys)) {
       break;
     }
+    parentIds.push(parentId);
+    currentSelectedKeys.push(parentId);
+    currentMenuId = parentId;
   }
 
   return parentIds;
@@ -365,41 +312,29 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
           ? extractActualCheckedKeys(menu.resourceTree, allCheckedKeys)
           : allCheckedKeys;
 
-      // 检查当前菜单是否被选中
+      // 资源权限只属于当前菜单，不联动菜单树的父子选中状态。
+      // 仅当菜单没有子菜单（叶子菜单）且未选中时，选中其资源才需要同时选中该菜单本身；
+      // 父级菜单仅在所有子菜单都已选中时向上补选，避免级联重新勾选未选的子菜单。
+      const hasChildMenus = !!(menu.children && menu.children.length > 0);
       const isMenuSelected = selectedKeys.includes(menu.id);
-      const hasSelectedResources = actualCheckedKeys.length > 0;
-
-      // 如果菜单未选中，但用户选中了资源码，则自动选中该菜单
-      if (!isMenuSelected && hasSelectedResources) {
-        // 提取当前菜单的所有子菜单ID
-        const childrenMenuIds = extractAllChildrenMenuIds(menuTree, menu.id);
-        // 先添加当前菜单和子菜单，用于检查父级菜单
-        const tempSelectedKeys = [...selectedKeys, menu.id, ...childrenMenuIds];
-        // 提取所有应该被选中的父级菜单ID（递归向上查找）
+      if (!hasChildMenus && !isMenuSelected && actualCheckedKeys.length > 0) {
+        const nextSelectedKeys = [...selectedKeys, menu.id];
         const parentMenuIds = extractAllParentMenuIds(
           menuTree,
           menu.id,
-          tempSelectedKeys,
+          nextSelectedKeys,
         );
-        // 将菜单、所有子菜单和所有父级菜单添加到选中列表（去重）
-        const newSelectedKeysSet = new Set([
-          ...selectedKeys,
-          menu.id,
-          ...childrenMenuIds,
-          ...parentMenuIds,
-        ]);
-        const newSelectedKeys = Array.from(newSelectedKeysSet);
-        onSelect(newSelectedKeys);
+        onSelect([
+          ...new Set([...nextSelectedKeys, ...parentMenuIds]),
+        ] as React.Key[]);
       }
 
       // 更新该菜单的资源码选中状态（只保存实际选中的节点）
-      setSelectedResourceIds((prev) => {
-        const newMap = new Map(prev);
-        newMap.set(menu.id, actualCheckedKeys as React.Key[]);
-        // 通知父组件资源码选中状态变化
-        onResourceChange?.(newMap);
-        return newMap;
-      });
+      const newMap = new Map(selectedResourceIds);
+      newMap.set(menu.id, actualCheckedKeys as React.Key[]);
+      setSelectedResourceIds(newMap);
+      // 通知父组件资源码选中状态变化
+      onResourceChange?.(newMap);
     };
 
     return (
@@ -456,59 +391,59 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
   }, [menuTree]);
 
   /**
-   * 处理树节点选择
-   * 当菜单选中状态变化时，自动管理关联的资源码选中状态
-   * 规则：
-   * 1. 选中菜单 → 自动选中该菜单下的所有资源
-   * 2. 取消菜单 → 自动清空该菜单下的所有资源
+   * 处理菜单树节点选择
+   * 资源权限只跟随被直接操作菜单及其级联变化的子菜单，
+   * 父菜单因级联变为半选/未选时不清空其自身的资源权限。
    */
-  const handleSelect = (newSelectedKeys: React.Key[]) => {
+  const handleSelect = (
+    newSelectedKeys: React.Key[],
+    toggledMenuId?: React.Key,
+  ) => {
     // 先更新菜单选中状态
     onSelect(newSelectedKeys);
 
-    // 处理资源码的自动管理
-    setSelectedResourceIds((prev) => {
-      const newSelectedResourceIds = new Map(prev);
-      const prevSelectedKeys = selectedKeys;
+    if (toggledMenuId === undefined) {
+      return;
+    }
+    const toggledMenu = findMenuById(menuTree, toggledMenuId);
+    if (!toggledMenu) {
+      return;
+    }
 
-      // 遍历菜单树，处理所有菜单的资源码状态
-      const processMenuTree = (menus: MenuNodeInfo[]) => {
-        menus.forEach((menu) => {
-          const isMenuSelected = newSelectedKeys.includes(menu.id);
-          const wasMenuSelected = prevSelectedKeys.includes(menu.id);
+    // 只同步被直接操作的菜单及其下级菜单中选中状态发生变化的节点
+    const newSelectedResourceIds = new Map(selectedResourceIds);
+    let resourceChanged = false;
+    const syncMenus = (menus: MenuNodeInfo[]) => {
+      menus.forEach((menu) => {
+        const isMenuSelected = newSelectedKeys.includes(menu.id);
+        const wasMenuSelected = selectedKeys.includes(menu.id);
 
-          // 如果菜单状态发生变化（从选中变为未选中，或从未选中变为选中）
-          if (isMenuSelected !== wasMenuSelected) {
-            if (isMenuSelected) {
-              // 菜单被选中：自动选中该菜单下的所有资源
-              if (menu.resourceTree && menu.resourceTree.length > 0) {
-                const allResourceIds = extractResourceIds(menu.resourceTree);
-                newSelectedResourceIds.set(menu.id, allResourceIds);
-              } else {
-                // 菜单没有资源树，设置为空数组
-                newSelectedResourceIds.set(menu.id, []);
-              }
-            } else {
-              // 菜单被取消选中：清空该菜单下的所有资源
-              newSelectedResourceIds.set(menu.id, []);
-            }
+        if (isMenuSelected !== wasMenuSelected) {
+          if (isMenuSelected && menu.resourceTree?.length) {
+            // 菜单被选中：选中该菜单关联的全部资源
+            newSelectedResourceIds.set(
+              menu.id,
+              extractResourceIds(menu.resourceTree),
+            );
+          } else {
+            // 菜单被取消选中：清空该菜单关联的资源
+            newSelectedResourceIds.set(menu.id, []);
           }
-          // 如果菜单状态没有变化，保持当前资源选择状态不变
+          resourceChanged = true;
+        }
 
-          // 递归处理子菜单
-          if (menu.children && menu.children.length > 0) {
-            processMenuTree(menu.children);
-          }
-        });
-      };
+        if (menu.children && menu.children.length > 0) {
+          syncMenus(menu.children);
+        }
+      });
+    };
 
-      processMenuTree(menuTree);
+    syncMenus([toggledMenu]);
 
-      // 通知父组件资源码选中状态变化
+    if (resourceChanged) {
+      setSelectedResourceIds(newSelectedResourceIds);
       onResourceChange?.(newSelectedResourceIds);
-
-      return newSelectedResourceIds;
-    });
+    }
   };
 
   return (
@@ -520,13 +455,13 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
         treeData={treeData}
         checkedKeys={selectedKeys}
         // 点击复选框触发
-        onCheck={(checkedKeys) => {
+        onCheck={(checkedKeys, info) => {
           // onCheck返回的是CheckedKeys类型，需要转换为Key[]
           // 当checkStrictly为false时，checkedKeys包含所有选中的节点（包括父节点和子节点）
           const keys = Array.isArray(checkedKeys)
             ? checkedKeys
             : checkedKeys.checked || [];
-          handleSelect(keys as React.Key[]);
+          handleSelect(keys as React.Key[], info.node.key as React.Key);
         }}
         blockNode
         titleRender={(nodeData: any) => {
