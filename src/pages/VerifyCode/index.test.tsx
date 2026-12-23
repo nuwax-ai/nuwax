@@ -18,6 +18,8 @@ const {
   mockUseRequestOptions,
   mockLocationState,
   mockTenantConfig,
+  mockRunTenantConfig,
+  mockImageCaptcha,
   mockFinishBusinessLogin,
   mockNavigateAfterLogin,
   mockReplaceLoginStep,
@@ -36,7 +38,9 @@ const {
   /** 最新渲染捕获的 useRequest options（onSuccess/onError 由测试驱动） */
   mockUseRequestOptions: { current: null as any },
   mockLocationState: { current: {} as any },
-  mockTenantConfig: { current: {} as any },
+  mockTenantConfig: { current: {} as any, lastFetch: { at: 0, ok: true } },
+  mockRunTenantConfig: vi.fn(),
+  mockImageCaptcha: vi.fn(),
   mockFinishBusinessLogin: vi.fn(),
   mockNavigateAfterLogin: vi.fn(),
   mockReplaceLoginStep: vi.fn(),
@@ -60,6 +64,8 @@ vi.mock('umi', () => ({
     if (name === 'tenantConfigInfo')
       return {
         tenantConfigInfo: mockTenantConfig.current,
+        lastConfigFetch: mockTenantConfig.lastFetch,
+        runTenantConfig: mockRunTenantConfig,
         setTitle: mockSetTitle,
       };
     if (name === 'menuModel') return { loadMenus: mockLoadMenus };
@@ -82,6 +88,7 @@ vi.mock('ahooks', async (importOriginal) => {
 
 vi.mock('@/services/account', () => ({
   apiLoginCode: mockApiLoginCode,
+  apiImageCaptcha: mockImageCaptcha,
   apiSendCode: mockApiSendCode,
 }));
 
@@ -126,13 +133,20 @@ vi.mock('@/components/AliyunCaptcha', async (importOriginal) => {
   const { forwardRef, useEffect } = await import('react');
   return {
     ...(await importOriginal<typeof import('@/components/AliyunCaptcha')>()),
-    default: forwardRef((props: { onReady?: () => void }, _ref) => {
-      void _ref;
-      useEffect(() => {
-        props.onReady?.();
-      }, []);
-      return null;
-    }),
+    default: forwardRef(
+      (
+        props: {
+          onReadyChange?: (ready: boolean) => void;
+        },
+        _ref,
+      ) => {
+        void _ref;
+        useEffect(() => {
+          props.onReadyChange?.(true);
+        }, []);
+        return null;
+      },
+    ),
   };
 });
 
@@ -146,14 +160,8 @@ vi.mock('@/pages/Login/BasicLayout', () => ({
   ),
 }));
 
-vi.mock('@/components/business-component/ImageCaptcha', () => ({
-  // 关闭图形验证码场景仅消费 useImageCaptcha 的取参语义
-  useImageCaptcha: (enabled: boolean) => ({
-    take: () => (enabled ? null : ({} as any)),
-    refresh: vi.fn(),
-    inputProps: {},
-  }),
-  default: () => null,
+vi.mock('@/components/business-component/ImageCaptcha/index.less', () => ({
+  default: {},
 }));
 
 vi.mock('./index.less', () => ({
@@ -197,6 +205,10 @@ describe('验证码登录页提交与重发加固', () => {
       captchaVerifyParam: '',
     };
     mockTenantConfig.current = { ...plainTenantConfig };
+    mockTenantConfig.lastFetch = { at: Date.now(), ok: true };
+    mockImageCaptcha.mockResolvedValue({
+      data: { captchaId: 'fresh', image: 'data:,' },
+    });
     mockFinishBusinessLogin.mockResolvedValue('ready');
     mockLoadMenus.mockResolvedValue(undefined);
     mockIsVerifyCodePageReload.mockReturnValue(false);
@@ -431,7 +443,7 @@ describe('验证码登录页提交与重发加固', () => {
       });
     });
 
-    render(<VerifyCode />);
+    const view = render(<VerifyCode />);
     await act(async () => {
       vi.advanceTimersByTime(1000 * 61);
     });
@@ -441,7 +453,7 @@ describe('验证码登录页提交与重发加固', () => {
     });
     expect(mockRunSendCode).toHaveBeenCalledTimes(1);
 
-    // 点击重发 → 新一轮发码 pending；锁未释放前连点不再触发
+    // 复查与发码期间都不能重复提交。
     mockRunSendCode.mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
@@ -452,6 +464,11 @@ describe('验证码登录页提交与重发加固', () => {
     await act(async () => {
       fireEvent.click(resend);
     });
+    fireEvent.click(resend);
+    expect(mockRunTenantConfig).toHaveBeenCalledOnce();
+    expect(mockRunSendCode).toHaveBeenCalledOnce();
+    mockTenantConfig.lastFetch = { at: Date.now(), ok: true };
+    view.rerender(<VerifyCode />);
     expect(mockRunSendCode).toHaveBeenCalledTimes(2);
     await act(async () => {
       fireEvent.click(resend);
@@ -462,6 +479,52 @@ describe('验证码登录页提交与重发加固', () => {
     await act(async () => {
       settleSend();
     });
+  });
+
+  it('久置重发遇到配置失败不发码，重试开启图片验证后必须使用新图', async () => {
+    const view = render(<VerifyCode />);
+    const resend = screen.getByText('PC.Pages.VerifyCode.resend');
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    fireEvent.click(resend);
+    mockTenantConfig.lastFetch = { at: Date.now(), ok: false };
+    view.rerender(<VerifyCode />);
+    expect(mockRunSendCode).toHaveBeenCalledOnce();
+
+    fireEvent.click(resend);
+    expect(mockRunTenantConfig).toHaveBeenCalledTimes(2);
+    mockTenantConfig.current.openImageCaptcha = 1;
+    mockTenantConfig.lastFetch = { at: Date.now() + 1, ok: true };
+    await act(async () => {
+      view.rerender(<VerifyCode />);
+    });
+    expect(mockRunSendCode).toHaveBeenCalledOnce();
+    const image = screen.getByPlaceholderText(
+      'PC.Components.ImageCaptcha.placeholder',
+    );
+    // 图一直留在输入页时，旧答案不能随下一次重发提交。
+    fireEvent.change(image, { target: { value: 'old' } });
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    fireEvent.click(resend);
+    mockImageCaptcha.mockResolvedValueOnce({
+      data: { captchaId: 'replacement', image: 'data:,' },
+    });
+    mockTenantConfig.lastFetch = { at: Date.now(), ok: true };
+    await act(async () => {
+      view.rerender(<VerifyCode />);
+    });
+    expect(mockRunSendCode).toHaveBeenCalledOnce();
+    expect((image as HTMLInputElement).value).toBe('');
+    fireEvent.change(image, { target: { value: 'answer' } });
+    await act(async () => {
+      fireEvent.click(resend);
+    });
+    expect(mockRunSendCode).toHaveBeenCalledTimes(2);
+    expect(mockRunSendCode).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        captchaId: 'replacement',
+        captchaCode: 'answer',
+      }),
+    );
   });
 
   it('从登录页进入时用本次阿里云参数发码', async () => {
