@@ -295,22 +295,18 @@ export function keepRemoteConflictSides(source) {
  * @returns {string}
  */
 export function restoreUsedPatchImports(source, patchSection) {
-  const added = String(patchSection)
-    .split('\n')
-    .filter((line) => line.startsWith('+import ') || line.startsWith('+import{'))
-    .map((line) => line.slice(1));
+  const added = addedImportStatements(patchSection);
   let text = source.endsWith('\n') || source === '' ? source : `${source}\n`;
   for (const statement of added) {
+    const imported = importLines(text);
+    // 注释里出现的旧名字（例如「旧 IconVoteSolid」）不算仍在使用。
+    const body = stripComments(stripImportStatements(text));
     const names = importBindingNames(statement).filter((name) => {
-      const body = text
-        .split('\n')
-        .filter((line) => !line.startsWith('import ') && !line.startsWith('import{'))
-        .join('\n');
       if (!new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(body))
         return false;
       return !new RegExp(
         `\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
-      ).test(importLines(text));
+      ).test(imported);
     });
     if (!names.length || text.includes(statement)) continue;
     text = insertImport(text, narrowImport(statement, names));
@@ -318,11 +314,72 @@ export function restoreUsedPatchImports(source, patchSection) {
   return text;
 }
 
+function isImportStart(line) {
+  return /^import[\s{'"]/.test(line) || line.startsWith('import{');
+}
+
+function importStatementEnded(line) {
+  return /from\s+['"][^'"]+['"]\s*;?\s*$/.test(line) || /;\s*$/.test(line);
+}
+
+/** 从补丁新增行收集完整 import，兼容单行和多行写法。 */
+function addedImportStatements(patchSection) {
+  const lines = String(patchSection).split('\n');
+  const statements = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line.startsWith('+') || !isImportStart(line.slice(1))) continue;
+    let statement = line.slice(1);
+    while (
+      !importStatementEnded(statement.split('\n').at(-1)) &&
+      index + 1 < lines.length &&
+      lines[index + 1].startsWith('+')
+    ) {
+      index += 1;
+      statement += `\n${lines[index].slice(1)}`;
+    }
+    statements.push(statement);
+  }
+  return statements;
+}
+
+function walkImportStatements(source, visit) {
+  const lines = source.split('\n');
+  for (let index = 0; index < lines.length; index += 1) {
+    if (!isImportStart(lines[index])) continue;
+    const start = index;
+    let statement = lines[index];
+    while (
+      !importStatementEnded(statement.split('\n').at(-1)) &&
+      index + 1 < lines.length
+    ) {
+      index += 1;
+      statement += `\n${lines[index]}`;
+    }
+    visit({ start, end: index, statement });
+  }
+}
+
+/** 收集完整 import（含多行），避免把多行导入里的绑定名当成未导入。 */
 function importLines(source) {
-  return source
-    .split('\n')
-    .filter((line) => line.startsWith('import ') || line.startsWith('import{'))
-    .join('\n');
+  const statements = [];
+  walkImportStatements(source, ({ statement }) => statements.push(statement));
+  return statements.join('\n');
+}
+
+function stripComments(source) {
+  return source.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\/\/.*$/gm, ' ');
+}
+
+function stripImportStatements(source) {
+  const lines = source.split('\n');
+  const kept = [];
+  let skipUntil = -1;
+  walkImportStatements(source, ({ start, end }) => {
+    for (let index = start; index <= end; index += 1) kept[index] = false;
+    skipUntil = Math.max(skipUntil, end);
+  });
+  return lines.filter((_, index) => kept[index] !== false).join('\n');
 }
 
 function importBindingNames(statement) {
@@ -344,12 +401,16 @@ function narrowImport(statement, names) {
 
 function insertImport(source, statement) {
   const lines = source.split('\n');
-  let lastImport = -1;
-  for (let index = 0; index < lines.length; index += 1) {
-    if (/^import[\s{]/.test(lines[index])) lastImport = index;
-    else if (lastImport >= 0 && lines[index].trim() !== '') break;
+  let lastImportEnd = -1;
+  walkImportStatements(source, ({ end }) => {
+    lastImportEnd = end;
+  });
+  if (lastImportEnd < 0) {
+    lines.unshift(statement);
+    return lines.join('\n');
   }
-  lines.splice(lastImport + 1, 0, statement);
+  // 多行 import 必须插在 `} from '...'` 之后，不能插进 `import {` 中间。
+  lines.splice(lastImportEnd + 1, 0, statement);
   return lines.join('\n');
 }
 
@@ -450,13 +511,15 @@ async function rebasePatchOnto(
         const fullPath = path.join(work, file);
         const text = await fs.readFile(fullPath, 'utf8');
         // 远端赢了冲突段之后，补丁里仍被调用的导入要补回，否则产物能贴上补丁但编不过。
-        await fs.writeFile(
-          fullPath,
-          restoreUsedPatchImports(
-            keepRemoteConflictSides(text),
-            patchSectionFor(filtered.patch, file),
-          ),
+        const restored = restoreUsedPatchImports(
+          keepRemoteConflictSides(text),
+          patchSectionFor(filtered.patch, file),
         );
+        // 多行 import 被插坏时宁可失败，也不要写出无法编译的补丁。
+        if (/^import \{\r?\nimport /m.test(restored)) {
+          throw new Error(`${file} 冲突重算后导入语句被破坏`);
+        }
+        await fs.writeFile(fullPath, restored);
       }
       log(
         `[upgrade] 补丁与远端冲突，冲突段采用配置分支远端代码：${files.join(

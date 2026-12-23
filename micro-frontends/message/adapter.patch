@@ -1002,18 +1002,10 @@ index 301aaaca3..553572d06 100644
        content: '将从所有群成员的聊天记录中删除，各端会看到「消息已被管理员删除」占位，不可恢复。',
        okText: '删除',
 diff --git a/nuwax-im-web/src/components/TabIcon.tsx b/nuwax-im-web/src/components/TabIcon.tsx
-index 092f42fc6..34a919a90 100644
+index 092f42fc6..0b64c052b 100644
 --- a/nuwax-im-web/src/components/TabIcon.tsx
 +++ b/nuwax-im-web/src/components/TabIcon.tsx
-@@ -36,6 +36,7 @@
- import type { ReactElement } from 'react';
- import type { TopTabKey } from '../lib/topTabs';
- import {
-+import { IconBubbleSolid, IconDocSolid, IconFolderSolid, IconGearSolid, IconJoinRequestSolid, IconMegaphoneSolid, IconPinSolid, IconSearchSolid, IconTaskSolid, IconUsersSolid, IconVoteSolid } from './icons';
-   IconBubbleSolid,
-   IconDocSolid,
-   IconFolderSolid,
-@@ -57,6 +58,7 @@ const TAB_ICONS: Record<TopTabKey, TabIconFn> = {
+@@ -57,6 +57,7 @@ const TAB_ICONS: Record<TopTabKey, TabIconFn> = {
    messages: (p) => <IconBubbleSolid {...p} />,
    members: (p) => <IconUsersSolid {...p} />,
    files: (p) => <IconFolderSolid {...p} />,
