@@ -88,6 +88,7 @@ const loginWithPassword = async (params: LoginFieldType) =>
 const cx = classNames.bind(styles);
 
 const { confirm } = Modal;
+const LOGIN_CONFIG_MAX_AGE_MS = 60_000;
 
 /** 图形验证码表单值 → 接口参数（未开启时表单无此字段，返回空对象） */
 const pickImageCaptcha = (value?: ImageCaptchaValue) =>
@@ -168,7 +169,8 @@ const Login: React.FC = () => {
   const [checked, setChecked] = useState<boolean>(true);
   const [qrConfirming, setQrConfirming] = useState(false);
   const [form] = Form.useForm();
-  const { loadEnd, tenantConfigInfo, runTenantConfig } =
+  const [pendingConfigAt, setPendingConfigAt] = useState<number | null>(null);
+  const { loadEnd, tenantConfigInfo, runTenantConfig, lastConfigFetch } =
     useModel('tenantConfigInfo');
   const { loadMenus } = useModel('menuModel');
   const needImageCaptcha = tenantConfigInfo?.openImageCaptcha === 1;
@@ -727,6 +729,20 @@ const Login: React.FC = () => {
     startCaptchaPopupWatcher(round);
   };
 
+  // 等新配置和验证码组件一起渲染后重新校验，避免旧闭包跳过滑块或新增的图形验证码。
+  useEffect(() => {
+    if (
+      !lastConfigFetch ||
+      pendingConfigAt === null ||
+      pendingConfigAt === lastConfigFetch.at
+    )
+      return;
+    setPendingConfigAt(null);
+    if (lastConfigFetch.ok && loginType !== LoginTypeEnum.QrCode) {
+      form.submit();
+    }
+  }, [pendingConfigAt, lastConfigFetch, loginType, form]);
+
   const doLogin = () => {
     if (loading || captchaSubmitting || captchaLoginPendingRef.current) return;
     const now = Date.now();
@@ -735,6 +751,15 @@ const Login: React.FC = () => {
       now - lastLoginTriggerAtRef.current < 800
     )
       return;
+    if (pendingConfigAt !== null) return;
+    if (
+      !lastConfigFetch?.ok ||
+      now - lastConfigFetch.at >= LOGIN_CONFIG_MAX_AGE_MS
+    ) {
+      setPendingConfigAt(lastConfigFetch?.at ?? 0);
+      runTenantConfig();
+      return;
+    }
     if (needAliyunCaptcha && captchaInitFailed) return;
 
     loginTriggerLockRef.current = true;
@@ -780,6 +805,7 @@ const Login: React.FC = () => {
     if (Number(value) === LoginTypeEnum.QrCode && !qrLoginEnabled) return;
     const select = () => {
       const nextType = Number(value);
+      setPendingConfigAt(null);
       resetCaptchaLogin(
         nextType === LoginTypeEnum.QrCode ||
           loginTypeRef.current === LoginTypeEnum.QrCode,
@@ -936,6 +962,7 @@ const Login: React.FC = () => {
                   initialValues={{ areaCode: '86' }}
                   rootClassName={cx(styles.form, 'flex', 'flex-col')}
                   name="login"
+                  onValuesChange={() => setPendingConfigAt(null)}
                   onFinish={onFinish}
                 >
                   <Form.Item>
@@ -1040,7 +1067,12 @@ const Login: React.FC = () => {
                       block
                       type="primary"
                       htmlType="submit"
-                      loading={loading || captchaSubmitting || captchaWaiting}
+                      loading={
+                        loading ||
+                        pendingConfigAt !== null ||
+                        captchaSubmitting ||
+                        captchaWaiting
+                      }
                     >
                       {loginType === LoginTypeEnum.Password
                         ? dict('PC.Pages.Login.login')
