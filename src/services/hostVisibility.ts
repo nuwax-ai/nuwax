@@ -3,7 +3,7 @@
  *
  * 背景（2026-09-17 实测）：Electron webview 的 document.visibilityState 不随宿主
  * 窗口最小化/托盘隐藏/锁屏变化，前端轮询感知不到「用户不在看」，锁屏挂机时
- * /api/notify/event/collect/batch 等轮询照常打后端。
+ * 部分轮询照常打后端。事件收集在客户端主窗口需保持后台运行。
  *
  * 事实源：壳主进程 hostActivity 服务（窗口事件 + powerMonitor 锁屏沿，受壳设置
  * 「休眠控制」开关门控）经 nuwax:host-command 通道下发 { type: 'host-activity',
