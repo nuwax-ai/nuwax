@@ -14,6 +14,7 @@ import { SandboxConfigItem as SandboxItem } from '@/types/interfaces/systemManag
 import { copyTextToClipboard } from '@/utils/clipboard';
 import eventBus from '@/utils/eventBus';
 import {
+  CloudOutlined,
   DeleteOutlined,
   DesktopOutlined,
   EditOutlined,
@@ -46,6 +47,7 @@ import styles from './index.less';
 const { confirm } = Modal;
 const cx = classNames.bind(styles);
 
+import CloudComputerManage from './components/CloudComputerManage';
 import EditComputerModal from './components/EditComputerModal';
 
 /**
@@ -57,6 +59,7 @@ const MyComputerManage: React.FC = () => {
   >('all');
   const [list, setList] = useState<SandboxItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [view, setView] = useState<'computers' | 'cloud'>('computers');
   const location = useLocation();
   const { workCommercialEdition } = useCommercialEdition();
   const requestGeneration = useRef(0);
@@ -98,6 +101,16 @@ const MyComputerManage: React.FC = () => {
     if (filter === 'deactivated') return list.filter((item) => !item.isActive);
     return list;
   }, [filter, list]);
+
+  const counts = useMemo(
+    () => ({
+      all: list.length,
+      online: list.filter((item) => item.isActive && item.online).length,
+      offline: list.filter((item) => item.isActive && !item.online).length,
+      deactivated: list.filter((item) => !item.isActive).length,
+    }),
+    [list],
+  );
 
   // 切换在线/离线状态
   const [toggleLoadingId, setToggleLoadingId] = useState<number | null>(null);
@@ -198,6 +211,10 @@ const MyComputerManage: React.FC = () => {
     }
   };
 
+  if (view === 'cloud') {
+    return <CloudComputerManage onBack={() => setView('computers')} />;
+  }
+
   return (
     <WorkspaceLayout
       title={dict('PC.Pages.MyComputerManage.pageTitle')}
@@ -209,29 +226,38 @@ const MyComputerManage: React.FC = () => {
         >
           <Radio.Button value="all">
             {dict('PC.Pages.MyComputerManage.filterAll')}
+            <span className={styles['tab-count']}>{counts.all}</span>
           </Radio.Button>
           <Radio.Button value="online">
             {dict('PC.Pages.MyComputerManage.filterOnline')}
+            <span className={styles['tab-count']}>{counts.online}</span>
           </Radio.Button>
           <Radio.Button value="offline">
             {dict('PC.Pages.MyComputerManage.filterOffline')}
+            <span className={styles['tab-count']}>{counts.offline}</span>
           </Radio.Button>
           <Radio.Button value="deactivated">
             {dict('PC.Pages.MyComputerManage.filterDeactivated')}
+            <span className={styles['tab-count']}>{counts.deactivated}</span>
           </Radio.Button>
         </Radio.Group>
       }
       rightSlot={
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => {
-            setCurrentEditItem(null);
-            setEditModalOpen(true);
-          }}
-        >
-          {dict('PC.Pages.MyComputerManage.addComputer')}
-        </Button>
+        <Space size={8}>
+          <Button icon={<CloudOutlined />} onClick={() => setView('cloud')}>
+            {dict('PC.Pages.MyComputerManage.cloudComputerManage')}
+          </Button>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              setCurrentEditItem(null);
+              setEditModalOpen(true);
+            }}
+          >
+            {dict('PC.Pages.MyComputerManage.addComputer')}
+          </Button>
+        </Space>
       }
     >
       {loading ? (

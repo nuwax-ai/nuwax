@@ -387,6 +387,11 @@ const requestInterceptors = [
     // FormData 上传不需要设置 Content-Type，浏览器会自动设置 multipart/form-data; boundary=...
     if (config.data instanceof FormData) {
       config.headers['Accept'] = 'application/json, text/plain, */*';
+    } else if (config.data instanceof URLSearchParams) {
+      // 表单提交（application/x-www-form-urlencoded），由 axios 序列化键值对
+      config.headers['Content-Type'] =
+        'application/x-www-form-urlencoded;charset=UTF-8';
+      config.headers['Accept'] = 'application/json, text/plain, */*';
     } else {
       // 添加通用头信息
       config.headers['Content-Type'] = 'application/json';

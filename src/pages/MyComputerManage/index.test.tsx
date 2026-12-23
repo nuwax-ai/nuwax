@@ -25,7 +25,24 @@ vi.mock('@/hooks/useCommercialEdition', () => ({
   default: () => edition,
 }));
 vi.mock('@/components/WorkspaceLayout', () => ({
-  default: ({ children }: any) => children,
+  default: ({ children, leftSlot, rightSlot, title }: any) => (
+    <div>
+      <h1>{title}</h1>
+      <div data-testid="left-slot">{leftSlot}</div>
+      <div data-testid="right-slot">{rightSlot}</div>
+      {children}
+    </div>
+  ),
+}));
+vi.mock('./components/CloudComputerManage', () => ({
+  default: ({ onBack }: any) => (
+    <div>
+      <span>cloud-view</span>
+      <button type="button" onClick={onBack}>
+        cloud-back
+      </button>
+    </div>
+  ),
 }));
 vi.mock('./components/EditComputerModal', () => ({ default: () => null }));
 vi.mock('@/utils/clipboard', () => ({ copyTextToClipboard: vi.fn() }));
@@ -51,6 +68,50 @@ beforeEach(() => {
   edition.workCommercialEdition = false;
 });
 afterEach(cleanup);
+
+it('左侧筛选展示各状态数量，云电脑管理按钮可进入并返回', async () => {
+  fetchList.mockResolvedValue({
+    code: '0000',
+    data: [
+      { ...online, id: 1 },
+      { ...online, id: 2 },
+      { ...online, id: 3, online: false },
+      { ...online, id: 4, online: false, isActive: false },
+      { ...online, id: 5, online: true, isActive: false },
+    ],
+  });
+  render(<MyComputerManage />);
+  await act(async () => {});
+  expect(
+    screen.getByText('PC.Pages.MyComputerManage.filterAll').closest('label')!
+      .textContent,
+  ).toContain('5');
+  expect(
+    screen.getByText('PC.Pages.MyComputerManage.filterOnline').closest('label')!
+      .textContent,
+  ).toContain('2');
+  expect(
+    screen
+      .getByText('PC.Pages.MyComputerManage.filterOffline')
+      .closest('label')!.textContent,
+  ).toContain('1');
+  expect(
+    screen
+      .getByText('PC.Pages.MyComputerManage.filterDeactivated')
+      .closest('label')!.textContent,
+  ).toContain('2');
+
+  fireEvent.click(
+    screen
+      .getByText('PC.Pages.MyComputerManage.cloudComputerManage')
+      .closest('button')!,
+  );
+  expect(screen.getByText('cloud-view')).toBeInTheDocument();
+  fireEvent.click(screen.getByText('cloud-back'));
+  expect(
+    screen.getByText('PC.Pages.MyComputerManage.pageTitle'),
+  ).toBeInTheDocument();
+});
 
 const withAgent = { ...online, id: 7, agentId: 44 };
 const clickChat = async () => {
