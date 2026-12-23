@@ -1,7 +1,4 @@
-import {
-  APP_VERSION,
-  GLOBAL_POLLING_INTERVAL,
-} from '@/constants/home.constants';
+import { APP_VERSION } from '@/constants/home.constants';
 import {
   apiClearEvent,
   apiCollectEvent,
@@ -17,10 +14,13 @@ import {
   subscribeLoginStatus,
 } from '@/services/userService';
 import eventBus from '@/utils/eventBus';
+import { isDesktopHost, isShellWindow } from '@/utils/hostBridge';
 import { ExclamationCircleFilled } from '@ant-design/icons';
 import { Modal } from 'antd';
 import React, { useEffect, useRef } from 'react';
 import { useRequest } from 'umi';
+
+const EVENT_POLLING_INTERVAL = 30_000;
 
 export default function useEventPolling(): React.ReactElement | null {
   // 使用 Modal.useModal() 获取 modal 实例，支持动态主题
@@ -34,11 +34,17 @@ export default function useEventPolling(): React.ReactElement | null {
     null,
   );
   const hasExecutedRef = useRef(false);
+  const restartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clearRestartTimer = () => {
+    if (restartTimerRef.current !== null) clearTimeout(restartTimerRef.current);
+    restartTimerRef.current = null;
+  };
+  // 仅主业务窗口后台持续轮询；独立窗口和浏览器保留原有可见性策略。
+  const backgroundPolling = isDesktopHost() && !isShellWindow();
   const canPoll = () =>
     mountedRef.current &&
     getCurrentLoginStatus() &&
-    getHostVisibility() &&
-    !document.hidden;
+    (backgroundPolling || (getHostVisibility() && !document.hidden));
   // 使用ref记录是否已经显示过版本更新弹窗，确保弹窗唯一性
   const versionModalShownRef = useRef<boolean>(false);
   // 使用ref记录当前版本号
@@ -128,9 +134,8 @@ export default function useEventPolling(): React.ReactElement | null {
     {
       manual: true,
       loading: false,
-      pollingInterval: GLOBAL_POLLING_INTERVAL, // 全局轮询间隔
-      // 在屏幕不可见时，暂时暂停定时任务。
-      pollingWhenHidden: false,
+      pollingInterval: EVENT_POLLING_INTERVAL,
+      pollingWhenHidden: backgroundPolling,
       // 轮询错误重试次数。如果设置为 -1，则无限次
       pollingErrorRetryCount: -1,
       onSuccess: async (data: ApiCollectEventResponse) => {
@@ -170,8 +175,14 @@ export default function useEventPolling(): React.ReactElement | null {
               processingRef.current = null;
               // clear 迟到响应不得复活已登出或卸载的实例。
               if (generation === generationRef.current && canPoll()) {
-                hasExecutedRef.current = true;
-                pollingRef.current?.run();
+                clearRestartTimer();
+                restartTimerRef.current = setTimeout(() => {
+                  restartTimerRef.current = null;
+                  if (generation === generationRef.current && canPoll()) {
+                    hasExecutedRef.current = true;
+                    pollingRef.current?.run();
+                  }
+                }, EVENT_POLLING_INTERVAL);
               }
             }
           }
@@ -182,19 +193,17 @@ export default function useEventPolling(): React.ReactElement | null {
   );
   pollingRef.current = { run: startPolling, cancel: stopPolling };
 
-  // 休眠控制（客户端宿主）：webview 感知不到宿主最小化/托盘隐藏/锁屏（实测
-  // 2026-09-17），改由壳 host-activity 事件暂停/恢复全局事件轮询；浏览器端恒
-  // visible，pollingWhenHidden 的 tab 级行为不变。挂载即休眠（--hidden 冷启动）
-  // 时自查停轮询（订阅不做注册即回调）。
+  // 主窗口锁屏或隐藏时仍需处理事件；其他页面继续按可见性暂停。
   useEffect(() => {
     mountedRef.current = true;
     const synchronize = () => {
       if (canPoll()) {
-        if (!processingRef.current) {
+        if (!processingRef.current && restartTimerRef.current === null) {
           hasExecutedRef.current = true;
           pollingRef.current?.run();
         }
       } else {
+        clearRestartTimer();
         if (hasExecutedRef.current) pollingRef.current?.cancel();
       }
     };
@@ -205,13 +214,17 @@ export default function useEventPolling(): React.ReactElement | null {
       }
       synchronize();
     });
-    const unsubscribeHost = subscribeHostVisibility(synchronize);
-    document.addEventListener('visibilitychange', synchronize);
+    const unsubscribeHost = backgroundPolling
+      ? () => {}
+      : subscribeHostVisibility(synchronize);
+    if (!backgroundPolling)
+      document.addEventListener('visibilitychange', synchronize);
     synchronize();
     return () => {
       mountedRef.current = false;
       generationRef.current += 1;
       processingRef.current = null;
+      clearRestartTimer();
       unsubscribeLogin();
       unsubscribeHost();
       document.removeEventListener('visibilitychange', synchronize);
