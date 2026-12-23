@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 // build:prod:m 是复合命令；请用 MOBILE_BUILD_REPO / MOBILE_BUILD_BRANCH 指定来源。
 const MOBILE_DIR_NAME = 'nuwax-mobile';
 const FALLBACK_REPO_URL = 'https://github.com/nuwax-ai/nuwax-mobile.git';
-const DEFAULT_BRANCH = 'feat-2026.12.17';
+const DEFAULT_BRANCH = 'feat-2026.12.24';
 const TARGET_DIR = 'unpackage/dist/build/web';
 
 function downloadGit(args, cwd) {
