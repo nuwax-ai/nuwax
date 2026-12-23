@@ -56,6 +56,26 @@ const findMenuById = (
 };
 
 /**
+ * 提取默认展开的菜单ID：同时包含子菜单和权限树的菜单
+ */
+const extractDefaultExpandedMenuIds = (menus: MenuNodeInfo[]): React.Key[] => {
+  const ids: React.Key[] = [];
+  menus.forEach((menu) => {
+    const hasChildren = !!(menu.children && menu.children.length > 0);
+    const hasResourceTree = !!(
+      menu.resourceTree && menu.resourceTree.length > 0
+    );
+    if (hasChildren && hasResourceTree) {
+      ids.push(menu.id);
+    }
+    if (hasChildren) {
+      ids.push(...extractDefaultExpandedMenuIds(menu.children!));
+    }
+  });
+  return ids;
+};
+
+/**
  * 查找菜单的父级菜单ID
  */
 const findParentMenuId = (
@@ -138,6 +158,9 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
     Map<React.Key, React.Key[]>
   >(new Map());
 
+  // 展开的菜单节点，默认展开同时包含子菜单和权限树的菜单
+  const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([]);
+
   // 使用初始资源码选中状态初始化（从接口数据中提取）
   useEffect(() => {
     if (initialResourceIds) {
@@ -146,6 +169,11 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
       setSelectedResourceIds(initialResourceIds);
     }
   }, [initialResourceIds]);
+
+  // 菜单数据变化时默认展开同时包含子菜单和权限树的菜单
+  useEffect(() => {
+    setExpandedKeys(extractDefaultExpandedMenuIds(menuTree));
+  }, [menuTree]);
 
   /**
    * 从 checkedKeys 中提取实际选中的节点（用于保存状态）
@@ -453,6 +481,8 @@ const MenuPermissionTree: React.FC<MenuPermissionTreeProps> = ({
         checkStrictly={false} // 父子节点关联，支持级联选择
         switcherIcon={<DownOutlined />}
         treeData={treeData}
+        expandedKeys={expandedKeys}
+        onExpand={(keys) => setExpandedKeys(keys)}
         checkedKeys={selectedKeys}
         // 点击复选框触发
         onCheck={(checkedKeys, info) => {
