@@ -256,12 +256,10 @@ const KIND_LABEL_KEYS: Record<FileKind, string> = {
 };
 
 const PREVIEW_TYPE_BY_EXTENSION: Record<string, FileType> = {
-  // .doc 为旧版二进制格式，@js-preview/docx 不支持，与文件树预览保持一致不提供在线预览
+  // 仅新版 Office 格式支持在线预览；.doc/.xls/.ppt 旧二进制格式直接提示不支持
   docx: 'docx',
   xlsx: 'xlsx',
-  xls: 'xlsx',
   pptx: 'pptx',
-  ppt: 'pptx',
   pdf: 'pdf',
   html: 'html',
   htm: 'html',
