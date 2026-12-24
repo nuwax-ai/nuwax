@@ -1,6 +1,7 @@
 import {
   act,
   cleanup,
+  createEvent,
   fireEvent,
   render,
   screen,
@@ -20,6 +21,10 @@ const {
   uploadSandboxFiles,
   deleteSandboxFiles,
   getSandboxFileDownloadUrl,
+  copySandboxFiles,
+  createSandboxDirectory,
+  renameSandboxFile,
+  moveSandboxFiles,
 } = vi.hoisted(() => ({
   getMyComputers: vi.fn(),
   getSandboxFileConfig: vi.fn(),
@@ -28,6 +33,10 @@ const {
   uploadSandboxFiles: vi.fn(),
   deleteSandboxFiles: vi.fn(),
   getSandboxFileDownloadUrl: vi.fn(),
+  copySandboxFiles: vi.fn(),
+  createSandboxDirectory: vi.fn(),
+  renameSandboxFile: vi.fn(),
+  moveSandboxFiles: vi.fn(),
 }));
 
 vi.mock('@/services/sandboxResources', () => ({
@@ -38,6 +47,10 @@ vi.mock('@/services/sandboxResources', () => ({
   uploadSandboxFiles,
   deleteSandboxFiles,
   getSandboxFileDownloadUrl,
+  copySandboxFiles,
+  createSandboxDirectory,
+  renameSandboxFile,
+  moveSandboxFiles,
 }));
 
 vi.mock('@/services/i18nRuntime', () => ({
@@ -146,6 +159,24 @@ beforeEach(() => {
   getSandboxFileDownloadUrl
     .mockReset()
     .mockReturnValue('/api/sandbox-files/download?sandboxId=11&path=docs');
+  copySandboxFiles.mockReset().mockResolvedValue({
+    code: '0000',
+    data: {
+      results: [{ path: 'brief.md', success: true }],
+      succeeded: 1,
+      failed: 0,
+    },
+  });
+  createSandboxDirectory.mockReset().mockResolvedValue({ code: '0000' });
+  renameSandboxFile.mockReset().mockResolvedValue({ code: '0000' });
+  moveSandboxFiles.mockReset().mockResolvedValue({
+    code: '0000',
+    data: {
+      results: [{ path: '.copy-tmp/x/brief.md', success: true }],
+      succeeded: 1,
+      failed: 0,
+    },
+  });
 });
 
 afterEach(cleanup);
@@ -229,6 +260,222 @@ it('删除确认后调用批量删除接口并刷新列表', async () => {
     expect(deleteSandboxFiles).toHaveBeenCalledWith({
       sandboxId: 11,
       paths: ['brief.md'],
+    }),
+  );
+  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
+});
+
+it('右键文件阻止默认菜单，仅展示重命名与复制', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  const target = screen.getByText('brief.md');
+  const event = createEvent.contextMenu(target, {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent(target, event);
+  expect(event.defaultPrevented).toBe(true);
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextRename'),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextCopy'),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextNewFolder'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextPaste'),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(screen.getByText('PC.Pages.CloudComputerManage.contextCopy'));
+  expect(copySandboxFiles).not.toHaveBeenCalled();
+
+  fireEvent.contextMenu(screen.getByText('docs'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(
+    screen.getByText('PC.Pages.CloudComputerManage.contextPaste'),
+  );
+  await waitFor(() =>
+    expect(copySandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      paths: ['brief.md'],
+      destDir: 'docs',
+      conflictPolicy: 'rename',
+    }),
+  );
+  await waitFor(() =>
+    expect(listSandboxFiles).toHaveBeenLastCalledWith({
+      sandboxId: 11,
+      path: 'docs',
+      type: undefined,
+    }),
+  );
+  expect(listSandboxFiles).toHaveBeenCalledTimes(2);
+
+  // 粘贴成功后清空复制内容，再次右键文件夹不再显示粘贴项目
+  const folderRows = screen.getAllByText('docs');
+  fireEvent.contextMenu(folderRows[folderRows.length - 1], {
+    clientX: 100,
+    clientY: 100,
+  });
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextPaste'),
+  ).not.toBeInTheDocument();
+});
+
+it('右键文件夹支持新建目录，并按父目录创建', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.contextMenu(screen.getByText('docs'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(
+    screen.getByText('PC.Pages.CloudComputerManage.contextNewFolder'),
+  );
+  const input = await screen.findByPlaceholderText(
+    'PC.Pages.CloudComputerManage.namePlaceholder',
+  );
+  await waitFor(() => expect(input).toHaveFocus());
+  fireEvent.change(input, { target: { value: 'nested' } });
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'PC.Common.Global.confirm' }),
+    );
+  });
+  await waitFor(() =>
+    expect(createSandboxDirectory).toHaveBeenCalledWith({
+      sandboxId: 11,
+      parentPath: 'docs',
+      name: 'nested',
+    }),
+  );
+  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
+});
+
+it('右键重命名行内输入，失焦时确认修改', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.contextMenu(screen.getByText('brief.md'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(
+    screen.getByText('PC.Pages.CloudComputerManage.contextRename'),
+  );
+  const input = await screen.findByDisplayValue('brief.md');
+  expect(input.selectionStart).toBe(0);
+  expect(input.selectionEnd).toBe(5);
+  fireEvent.change(input, { target: { value: 'renamed.md' } });
+  await act(async () => {
+    fireEvent.blur(input);
+  });
+  await waitFor(() =>
+    expect(renameSandboxFile).toHaveBeenCalledWith({
+      sandboxId: 11,
+      path: 'brief.md',
+      newName: 'renamed.md',
+    }),
+  );
+  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
+});
+
+it('重命名按 Enter 确认，失败时还原文件名', async () => {
+  renameSandboxFile.mockResolvedValueOnce({ code: '0001', message: 'fail' });
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.contextMenu(screen.getByText('brief.md'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(
+    screen.getByText('PC.Pages.CloudComputerManage.contextRename'),
+  );
+  const input = await screen.findByDisplayValue('brief.md');
+  fireEvent.change(input, { target: { value: 'bad.md' } });
+  await act(async () => {
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter', charCode: 13 });
+  });
+  await waitFor(() =>
+    expect(renameSandboxFile).toHaveBeenCalledWith({
+      sandboxId: 11,
+      path: 'brief.md',
+      newName: 'bad.md',
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByDisplayValue('bad.md')).not.toBeInTheDocument(),
+  );
+  expect(screen.getByText('brief.md')).toBeInTheDocument();
+});
+
+it('粘贴过程中在目标文件夹名称后显示粘贴中提示', async () => {
+  let resolveCopy!: (value: any) => void;
+  copySandboxFiles.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveCopy = resolve;
+    }),
+  );
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.contextMenu(screen.getByText('brief.md'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(screen.getByText('PC.Pages.CloudComputerManage.contextCopy'));
+  fireEvent.contextMenu(screen.getByText('docs'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  fireEvent.click(
+    screen.getByText('PC.Pages.CloudComputerManage.contextPaste'),
+  );
+  expect(
+    await screen.findByText('PC.Pages.CloudComputerManage.pasting'),
+  ).toBeInTheDocument();
+  await act(async () => {
+    resolveCopy({
+      code: '0000',
+      data: {
+        results: [{ path: 'brief.md', success: true }],
+        succeeded: 1,
+        failed: 0,
+      },
+    });
+  });
+  await waitFor(() =>
+    expect(
+      screen.queryByText('PC.Pages.CloudComputerManage.pasting'),
+    ).not.toBeInTheDocument(),
+  );
+});
+
+it('拖动文件到文件夹调用移动接口', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  const dataTransfer = {
+    setData: vi.fn(),
+    effectAllowed: '',
+    dropEffect: '',
+  };
+  const fileRow = screen
+    .getByText('brief.md')
+    .closest('[draggable="true"]') as HTMLElement;
+  const folderRow = screen
+    .getByText('docs')
+    .closest('[draggable="true"]') as HTMLElement;
+  fireEvent.dragStart(fileRow, { dataTransfer });
+  fireEvent.dragOver(folderRow, { dataTransfer });
+  fireEvent.drop(folderRow, { dataTransfer });
+  await waitFor(() =>
+    expect(moveSandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      paths: ['brief.md'],
+      destDir: 'docs',
+      conflictPolicy: 'rename',
     }),
   );
   await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));

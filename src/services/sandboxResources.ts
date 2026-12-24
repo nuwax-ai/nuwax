@@ -223,6 +223,8 @@ export async function uploadSandboxFiles(
   return request('/api/sandbox-files/upload', {
     method: 'POST',
     data: formData,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
@@ -271,6 +273,8 @@ export async function renameSandboxFile(
   return request('/api/sandbox-files/rename', {
     method: 'POST',
     data: params,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
@@ -296,6 +300,8 @@ export async function moveSandboxFiles(
   return request('/api/sandbox-files/move', {
     method: 'POST',
     data: params,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
@@ -319,6 +325,8 @@ export async function createSandboxDirectory(
   return request('/api/sandbox-files/mkdir', {
     method: 'POST',
     data: params,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
@@ -381,6 +389,8 @@ export async function deleteSandboxFiles(
   return request('/api/sandbox-files/delete', {
     method: 'POST',
     data: params,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
@@ -394,6 +404,8 @@ export async function copySandboxFiles(
   return request('/api/sandbox-files/copy', {
     method: 'POST',
     data: params,
+    // 失败提示由调用方统一处理，避免全局网络错误与业务提示重复弹出
+    skipErrorHandler: true,
   });
 }
 
