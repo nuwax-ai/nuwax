@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CloudComputerManage from './index';
 
 vi.mock('./index.less', () => ({ default: {} }));
+vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
 
 const {
   getMyComputers,

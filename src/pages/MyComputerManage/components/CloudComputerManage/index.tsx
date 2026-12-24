@@ -1,5 +1,6 @@
-import WorkspaceLayout from '@/components/WorkspaceLayout';
+import SvgIcon from '@/components/base/SvgIcon';
 import { EllipsisTooltip } from '@/components/custom/EllipsisTooltip';
+import WorkspaceLayout from '@/components/WorkspaceLayout';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { dict } from '@/services/i18nRuntime';
 import type {
@@ -21,7 +22,6 @@ import {
 } from '@/services/sandboxResources';
 import {
   DeleteOutlined,
-  DesktopOutlined,
   DownloadOutlined,
   ExclamationCircleOutlined,
   FileImageOutlined,
@@ -629,7 +629,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       }
       rightSlot={
         <Space size={8}>
-          <Button icon={<DesktopOutlined />} onClick={onBack}>
+          <Button
+            icon={
+              <SvgIcon name="icons-nav-computer" style={{ fontSize: 16 }} />
+            }
+            onClick={onBack}
+          >
             {dict('PC.Pages.CloudComputerManage.backToMyComputers')}
           </Button>
           <Button
@@ -669,10 +674,16 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                   })}
                   onClick={() => handleSelectComputer(item.sandboxId)}
                 >
-                  <DesktopOutlined className={styles['computer-icon']} />
-                  <span className={styles['computer-name']} title={item.name}>
-                    {item.name}
-                  </span>
+                  <SvgIcon
+                    name="icons-nav-computer"
+                    className={styles['computer-icon']}
+                    style={{ fontSize: 16 }}
+                  />
+                  <EllipsisTooltip
+                    className={styles['computer-name']}
+                    text={item.name}
+                    placement="topLeft"
+                  />
                   <span
                     className={cx(styles['status-dot'], {
                       [styles.online]: item.online,
