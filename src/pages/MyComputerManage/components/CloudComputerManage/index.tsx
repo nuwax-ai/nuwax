@@ -4,6 +4,7 @@ import FilePreview from '@/components/business-component/FilePreview';
 import { EllipsisTooltip } from '@/components/custom/EllipsisTooltip';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
+import { useVirtualRows } from '@/hooks/useVirtualRows';
 import { dict } from '@/services/i18nRuntime';
 import type {
   SandboxFileBatchRes,
@@ -80,6 +81,11 @@ interface CloudComputerClipboardItem {
 
 // 保持在页面级模块中：切换云电脑 / 离开再返回云电脑管理后，复制内容仍可粘贴
 let computerClipboard: CloudComputerClipboardItem | null = null;
+
+/** 文件列表单行固定高度，需与样式 .file-row height 保持一致 */
+const FILE_ROW_HEIGHT = 68;
+/** 超过该条数后启用虚拟滚动 */
+const FILE_LIST_VIRTUALIZE_THRESHOLD = 80;
 
 type FileKind = 'video' | 'image' | 'audio' | 'archive' | 'doc' | 'other';
 
@@ -368,6 +374,8 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   const listRequestSeq = useRef(0);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const tableCardRef = useRef<HTMLDivElement>(null);
+  const tableScrollRef = useRef<HTMLDivElement>(null);
+  const virtualListRef = useRef<HTMLDivElement>(null);
   const marqueeStartRef = useRef<{
     x: number;
     y: number;
@@ -396,6 +404,15 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   const [mkdirSubmitting, setMkdirSubmitting] = useState(false);
   const mkdirInputRef = useRef<InputRef>(null);
 
+  const virtualRows = useVirtualRows({
+    itemCount: entries.length,
+    rowHeight: FILE_ROW_HEIGHT,
+    scrollContainerRef: tableScrollRef,
+    listContainerRef: virtualListRef,
+    threshold: FILE_LIST_VIRTUALIZE_THRESHOLD,
+    active: !listLoading && entries.length > 0,
+  });
+
   // 新建文件夹弹窗打开时默认聚焦输入框
   useEffect(() => {
     if (!mkdirDialog) return;
@@ -403,9 +420,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     return () => window.clearTimeout(timer);
   }, [mkdirDialog]);
 
-  // 切换目录 / 筛选条件时清空多选
+  // 切换目录 / 筛选条件时清空多选并回到顶部
   useEffect(() => {
     setSelectedPaths(new Set());
+    if (tableScrollRef.current) {
+      tableScrollRef.current.scrollTop = 0;
+    }
   }, [selectedId, currentPath, filter]);
 
   const isMarqueeActive = marquee !== null;
@@ -1717,7 +1737,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 onContextMenu={handleOpenBlankContextMenu}
                 onMouseDown={handleBlankMouseDown}
               >
-                <div className={styles['table-scroll']}>
+                <div ref={tableScrollRef} className={styles['table-scroll']}>
                   <div className={styles['table-header']}>
                     <span>
                       {dict('PC.Pages.CloudComputerManage.columnName')}
@@ -1740,10 +1760,41 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                         />
                       </div>
                     ) : entries.length > 0 ? (
-                      <>
-                        {entries.map(renderEntry)}
-                        <div className={styles['table-blank']} />
-                      </>
+                      virtualRows.enabled ? (
+                        <>
+                          <div
+                            ref={virtualListRef}
+                            className={styles['virtual-list']}
+                            style={{
+                              height: entries.length * FILE_ROW_HEIGHT,
+                            }}
+                          >
+                            {entries
+                              .slice(virtualRows.start, virtualRows.end)
+                              .map((entry, offset) => {
+                                const index = virtualRows.start + offset;
+                                return (
+                                  <div
+                                    key={entry.path}
+                                    className={styles['virtual-row']}
+                                    style={{
+                                      top: index * FILE_ROW_HEIGHT,
+                                      height: FILE_ROW_HEIGHT,
+                                    }}
+                                  >
+                                    {renderEntry(entry)}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                          <div className={styles['table-blank']} />
+                        </>
+                      ) : (
+                        <>
+                          {entries.map(renderEntry)}
+                          <div className={styles['table-blank']} />
+                        </>
+                      )
                     ) : (
                       <div className={styles['empty-wrap']}>
                         <Empty

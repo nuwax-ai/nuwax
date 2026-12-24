@@ -662,3 +662,28 @@ it('文件夹右键菜单上传文件时上传到该文件夹', async () => {
   );
   clickSpy.mockRestore();
 });
+
+it('列表数据量较大时启用虚拟滚动，不一次性渲染全部行', async () => {
+  const entries = Array.from({ length: 200 }, (_, index) => ({
+    ...file,
+    name: `file-${index}.txt`,
+    path: `file-${index}.txt`,
+    extension: 'txt',
+  }));
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries,
+      counts: { total: 200, dirs: 0, files: 200 },
+      returned: 200,
+    },
+  });
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  const renderedRows = document.querySelectorAll('[data-entry-path]');
+  expect(renderedRows.length).toBeGreaterThan(0);
+  expect(renderedRows.length).toBeLessThan(80);
+  expect(screen.getByText('file-0.txt')).toBeInTheDocument();
+  expect(screen.queryByText('file-199.txt')).not.toBeInTheDocument();
+});

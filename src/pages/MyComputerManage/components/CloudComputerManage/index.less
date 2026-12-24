@@ -222,6 +222,8 @@
   grid-template-columns: minmax(0, 1fr) 110px 160px 88px;
   align-items: center;
   gap: 12px;
+  height: 68px;
+  box-sizing: border-box;
   padding: 12px 20px;
   border-bottom: 1px solid #f5f6f8;
   flex-shrink: 0;
@@ -312,6 +314,7 @@
   min-width: 0;
   font-size: 14px;
   font-weight: 600;
+  line-height: 22px;
   color: #1f2329;
   overflow: hidden;
 }
@@ -341,6 +344,7 @@
 
 .entry-subtitle {
   font-size: 12px;
+  line-height: 18px;
   color: #9aa1ad;
   overflow: hidden;
   white-space: nowrap;
@@ -592,4 +596,16 @@
 .empty-desc-hint {
   font-size: 12px;
   color: #9aa1ad;
+}
+
+.virtual-list {
+  position: relative;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.virtual-row {
+  position: absolute;
+  left: 0;
+  right: 0;
 }
