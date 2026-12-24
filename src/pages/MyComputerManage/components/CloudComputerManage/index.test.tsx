@@ -530,6 +530,51 @@ it('点击文件打开在线预览，文本文件展示内容', async () => {
   }
 });
 
+it('doc、xls、ppt 旧格式提示不支持预览而非预览失败', async () => {
+  const legacyFiles = [
+    {
+      ...file,
+      name: 'legacy.doc',
+      path: 'legacy.doc',
+      extension: 'doc',
+      mimeType: 'application/msword',
+    },
+    {
+      ...file,
+      name: 'legacy.xls',
+      path: 'legacy.xls',
+      extension: 'xls',
+      mimeType: 'application/vnd.ms-excel',
+    },
+    {
+      ...file,
+      name: 'legacy.ppt',
+      path: 'legacy.ppt',
+      extension: 'ppt',
+      mimeType: 'application/vnd.ms-powerpoint',
+    },
+  ];
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: legacyFiles,
+      counts: { total: 3, dirs: 0, files: 3 },
+      returned: 3,
+    },
+  });
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+
+  for (const legacy of legacyFiles) {
+    fireEvent.click(screen.getByText(legacy.name));
+    expect(
+      screen.getByText('PC.Pages.CloudComputerManage.previewUnsupported'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('file-preview')).not.toBeInTheDocument();
+  }
+});
+
 it('点击 .ts 文件按文本源码预览，不因 video/mp2t 误判为视频', async () => {
   const tsFile = {
     ...file,
@@ -547,12 +592,10 @@ it('点击 .ts 文件按文本源码预览，不因 video/mp2t 误判为视频',
       returned: 1,
     },
   });
-  const fetchMock = vi
-    .fn()
-    .mockResolvedValue({
-      ok: true,
-      text: () => Promise.resolve('const a = 1;'),
-    });
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    text: () => Promise.resolve('const a = 1;'),
+  });
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CloudComputerManage onBack={vi.fn()} />);
