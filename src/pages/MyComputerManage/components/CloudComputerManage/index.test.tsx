@@ -12,6 +12,9 @@ import CloudComputerManage from './index';
 
 vi.mock('./index.less', () => ({ default: {} }));
 vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
+vi.mock('@/components/custom/Loading', () => ({
+  default: () => <div>PC.Common.Global.loading</div>,
+}));
 vi.mock('@/components/business-component/FilePreview', () => ({
   default: ({ content, src, fileType }: any) => (
     <div data-testid="file-preview">{`${content ?? src}|${fileType}`}</div>
@@ -527,6 +530,93 @@ it('点击文件打开在线预览，文本文件展示内容', async () => {
   }
 });
 
+it('点击 .ts 文件按文本源码预览，不因 video/mp2t 误判为视频', async () => {
+  const tsFile = {
+    ...file,
+    name: 'types.ts',
+    path: 'types.ts',
+    extension: 'ts',
+    mimeType: 'video/mp2t',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [tsFile],
+      counts: { total: 1, dirs: 0, files: 1 },
+      returned: 1,
+    },
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve('const a = 1;'),
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('types.ts'));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/sandbox-files/static/11/types.ts',
+        expect.objectContaining({ credentials: expect.any(String) }),
+      ),
+    );
+    expect(await screen.findByText('const a = 1;|text')).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('Dockerfile 与 .mjs 等源码扩展名按文本预览', async () => {
+  const dockerfile = {
+    ...file,
+    name: 'Dockerfile',
+    path: 'Dockerfile',
+    extension: null,
+    mimeType: 'application/octet-stream',
+  };
+  const mjsFile = {
+    ...file,
+    name: 'index.mjs',
+    path: 'index.mjs',
+    extension: 'mjs',
+    mimeType: 'application/javascript',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [dockerfile, mjsFile],
+      counts: { total: 2, dirs: 0, files: 2 },
+      returned: 2,
+    },
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve('FROM node'),
+    })
+    .mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve('export {}'),
+    });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('Dockerfile'));
+    expect(await screen.findByText('FROM node|text')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('index.mjs'));
+    expect(await screen.findByText('export {}|text')).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('文件夹空白区域右键显示新建文件夹菜单', async () => {
   render(<CloudComputerManage onBack={vi.fn()} />);
   await act(async () => {});
@@ -686,6 +776,34 @@ it('列表数据量较大时启用虚拟滚动，不一次性渲染全部行', a
   expect(renderedRows.length).toBeLessThan(80);
   expect(screen.getByText('file-0.txt')).toBeInTheDocument();
   expect(screen.queryByText('file-199.txt')).not.toBeInTheDocument();
+});
+
+it('切换筛选 tab 时展示加载中并携带类型重新请求列表', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  let resolveList!: (value: any) => void;
+  listSandboxFiles.mockReturnValueOnce(
+    new Promise((resolve) => {
+      resolveList = resolve;
+    }),
+  );
+
+  fireEvent.click(screen.getByText('PC.Pages.CloudComputerManage.filterDirs'));
+  expect(screen.getByText('PC.Common.Global.loading')).toBeInTheDocument();
+  expect(listSandboxFiles).toHaveBeenLastCalledWith({
+    sandboxId: 11,
+    path: undefined,
+    type: 'dir',
+  });
+
+  await act(async () => {
+    resolveList(listResponse);
+  });
+  await waitFor(() =>
+    expect(
+      screen.queryByText('PC.Common.Global.loading'),
+    ).not.toBeInTheDocument(),
+  );
 });
 
 it('再次点击当前云电脑仍会刷新并展示数据，不出现空白', async () => {

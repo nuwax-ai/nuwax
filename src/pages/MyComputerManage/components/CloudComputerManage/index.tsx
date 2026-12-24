@@ -2,6 +2,7 @@ import SvgIcon from '@/components/base/SvgIcon';
 import type { FileType } from '@/components/business-component/FilePreview';
 import FilePreview from '@/components/business-component/FilePreview';
 import { EllipsisTooltip } from '@/components/custom/EllipsisTooltip';
+import Loading from '@/components/custom/Loading';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { useVirtualRows } from '@/hooks/useVirtualRows';
@@ -118,6 +119,7 @@ const createMultiDragGhost = (names: string[]): HTMLElement => {
   return wrapper;
 };
 
+// 类型集合与文件树预览（FILE_CONSTANTS / FilePreview）保持一致
 const VIDEO_EXTENSIONS = new Set([
   'mp4',
   'mov',
@@ -137,32 +139,109 @@ const IMAGE_EXTENSIONS = new Set([
   'bmp',
   'svg',
   'ico',
+  'tiff',
+  'tif',
 ]);
-const AUDIO_EXTENSIONS = new Set(['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a']);
+const AUDIO_EXTENSIONS = new Set([
+  'mp3',
+  'wav',
+  'flac',
+  'aac',
+  'ogg',
+  'm4a',
+  'm4b',
+  'm4p',
+  'm4r',
+]);
 const ARCHIVE_EXTENSIONS = new Set([
   'zip',
+  'skill',
   'rar',
   '7z',
   'tar',
+  'tgz',
   'gz',
   'bz2',
   'xz',
 ]);
 
+const TEXT_PREVIEW_EXTENSIONS = new Set([
+  'txt',
+  'md',
+  'markdown',
+  'json',
+  'jsonc',
+  'js',
+  'jsx',
+  'mjs',
+  'cjs',
+  'ts',
+  'tsx',
+  'css',
+  'less',
+  'scss',
+  'sass',
+  'html',
+  'htm',
+  'vue',
+  'xml',
+  'yaml',
+  'yml',
+  'log',
+  'csv',
+  'tsv',
+  'rtf',
+  'sh',
+  'bash',
+  'zsh',
+  'fish',
+  'ps1',
+  'bat',
+  'py',
+  'java',
+  'go',
+  'rs',
+  'c',
+  'cpp',
+  'h',
+  'cs',
+  'php',
+  'rb',
+  'swift',
+  'kt',
+  'scala',
+  'sql',
+  'ini',
+  'conf',
+  'toml',
+  'dockerfile',
+  'makefile',
+]);
+
+const EXTENSIONLESS_TEXT_FILES = new Set(['dockerfile', 'makefile']);
+
 const getExtension = (entry: SandboxFileEntryRes): string => {
   const fromApi = (entry.extension || '').replace(/^\./, '').toLowerCase();
-  if (fromApi) return fromApi;
+  if (fromApi) return fromApi.split('.').pop() || fromApi;
   const name = entry.name || '';
   const index = name.lastIndexOf('.');
-  return index > 0 ? name.slice(index + 1).toLowerCase() : '';
+  if (index > 0) return name.slice(index + 1).toLowerCase();
+  const baseName = name.toLowerCase();
+  return EXTENSIONLESS_TEXT_FILES.has(baseName) ? baseName : '';
 };
 
 const getFileKind = (entry: SandboxFileEntryRes, ext: string): FileKind => {
   const mime = (entry.mimeType || '').toLowerCase();
-  if (mime.startsWith('video/') || VIDEO_EXTENSIONS.has(ext)) return 'video';
-  if (mime.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) return 'image';
-  if (mime.startsWith('audio/') || AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  // 扩展名已知时优先按扩展名归类（与文件树一致），避免 .ts 等与视频容器
+  // （如 MPEG-TS 的 video/mp2t）同名的扩展名被 MIME 误判
+  if (TEXT_PREVIEW_EXTENSIONS.has(ext)) return 'doc';
+  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+  if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
   if (ARCHIVE_EXTENSIONS.has(ext)) return 'archive';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('audio/')) return 'audio';
   if (!ext) return 'other';
   return 'doc';
 };
@@ -177,8 +256,8 @@ const KIND_LABEL_KEYS: Record<FileKind, string> = {
 };
 
 const PREVIEW_TYPE_BY_EXTENSION: Record<string, FileType> = {
+  // .doc 为旧版二进制格式，@js-preview/docx 不支持，与文件树预览保持一致不提供在线预览
   docx: 'docx',
-  doc: 'docx',
   xlsx: 'xlsx',
   xls: 'xlsx',
   pptx: 'pptx',
@@ -192,48 +271,19 @@ const PREVIEW_TYPE_BY_EXTENSION: Record<string, FileType> = {
 
 const TEXTUAL_PREVIEW_TYPES: FileType[] = ['text', 'markdown', 'html'];
 
-const TEXT_PREVIEW_EXTENSIONS = new Set([
-  'txt',
-  'md',
-  'markdown',
-  'json',
-  'js',
-  'jsx',
-  'ts',
-  'tsx',
-  'css',
-  'less',
-  'scss',
-  'html',
-  'htm',
-  'xml',
-  'yaml',
-  'yml',
-  'log',
-  'csv',
-  'sh',
-  'bash',
-  'py',
-  'java',
-  'go',
-  'rs',
-  'c',
-  'cpp',
-  'h',
-  'sql',
-  'ini',
-  'conf',
-  'toml',
-]);
-
 const getPreviewFileType = (entry: SandboxFileEntryRes): FileType | null => {
   const ext = getExtension(entry);
   const mime = (entry.mimeType || '').toLowerCase();
   if (PREVIEW_TYPE_BY_EXTENSION[ext]) return PREVIEW_TYPE_BY_EXTENSION[ext];
+  // 扩展名优先于 MIME：避免 .ts 被 video/mp2t 误判为视频
+  if (TEXT_PREVIEW_EXTENSIONS.has(ext)) return 'text';
+  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+  if (VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
   if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) return 'image';
-  if (mime.startsWith('video/') || VIDEO_EXTENSIONS.has(ext)) return 'video';
-  if (mime.startsWith('audio/') || AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  if (mime.startsWith('image/')) return 'image';
+  if (mime.startsWith('video/')) return 'video';
+  if (mime.startsWith('audio/')) return 'audio';
   if (mime === 'text/html') return 'html';
   if (mime === 'text/markdown') return 'markdown';
   if (
@@ -243,7 +293,6 @@ const getPreviewFileType = (entry: SandboxFileEntryRes): FileType | null => {
   ) {
     return 'text';
   }
-  if (TEXT_PREVIEW_EXTENSIONS.has(ext)) return 'text';
   return null;
 };
 
@@ -1773,11 +1822,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                   <div className={styles['table-body']}>
                     {listLoading ? (
                       <div className={styles['loading-wrap']}>
-                        <Skeleton
-                          active
-                          paragraph={{ rows: 5 }}
-                          title={false}
-                        />
+                        <Loading />
                       </div>
                     ) : entries.length > 0 ? (
                       virtualRows.enabled ? (
