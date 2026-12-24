@@ -1013,6 +1013,75 @@ test('冲突丢掉的导入在名字仍被使用时补回', () => {
   assert.equal(restoreUsedPatchImports(restored, section), restored);
 });
 
+test('多行导入已包含的名字不再插进 import 块中间', () => {
+  const resolved = [
+    'import {',
+    '  IconTaskSolid,',
+    '  IconBizVote,',
+    "} from './icons';",
+    'const icon = IconTaskSolid;',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,4 +1,5 @@',
+    "+import { IconTaskSolid, IconVoteSolid } from './icons';",
+    ' import {',
+    '   IconTaskSolid,',
+    '',
+  ].join('\n');
+  const restored = restoreUsedPatchImports(resolved, section);
+  assert.equal(restored, resolved);
+});
+
+test('多行导入缺少仍在使用的名字时，补在整段 import 之后', () => {
+  const resolved = [
+    'import {',
+    '  IconBizVote,',
+    "} from './icons';",
+    'getMessageInputRoot();',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,3 +1,4 @@',
+    "+import { getMessageInputRoot } from './hostRuntime';",
+    ' import {',
+    '',
+  ].join('\n');
+  const restored = restoreUsedPatchImports(resolved, section);
+  assert.match(
+    restored,
+    /\} from '\.\/icons';\nimport \{ getMessageInputRoot \} from '\.\/hostRuntime';/,
+  );
+  assert.doesNotMatch(restored, /import \{\nimport \{ getMessageInputRoot/);
+});
+
+test('注释里提到的旧导入名不会被补回', () => {
+  const resolved = [
+    'import {',
+    '  IconBizVote,',
+    "} from './icons';",
+    '// 旧 IconVoteSolid 已换成 IconBizVote',
+    'const icon = IconBizVote;',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,3 +1,4 @@',
+    "+import { IconBizVote, IconVoteSolid } from './icons';",
+    ' import {',
+    '',
+  ].join('\n');
+  assert.equal(restoreUsedPatchImports(resolved, section), resolved);
+});
+
 test('adapter.branch 与 .gitmodules 不一致时按 adapter 改跟踪分支', async (t) => {
   const f = await fixture(t, { advance: false });
   const app = f.apps.message;

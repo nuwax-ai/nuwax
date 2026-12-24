@@ -105,7 +105,8 @@ const MenuPermissionModal: React.FC<MenuPermissionModalProps> = ({
   };
 
   /**
-   * 从菜单树中提取初始资源码选中状态（根据resourceBindType和menuBindType）
+   * 从菜单树中提取初始资源码选中状态
+   * 资源权限与菜单自身的绑定类型相互独立，只要接口返回了已绑定的资源就需要回显
    */
   const extractInitialResourceIds = (
     menus: MenuNodeInfo[],
@@ -114,19 +115,13 @@ const MenuPermissionModal: React.FC<MenuPermissionModalProps> = ({
 
     const processMenuTree = (menuList: MenuNodeInfo[]) => {
       menuList.forEach((menu) => {
-        // 如果菜单未绑定，理论上所有资源码都是未绑定的，不设置资源码选中状态
-        if (menu.menuBindType === MenuBindTypeEnum.Unbound) {
-          // 菜单未绑定，资源码也应该是未绑定的，设置为空数组
+        if (menu.resourceTree && menu.resourceTree.length > 0) {
+          resourceIdsMap.set(
+            menu.id,
+            extractBoundResourceIds(menu.resourceTree),
+          );
+        } else if (menu.menuBindType === MenuBindTypeEnum.Unbound) {
           resourceIdsMap.set(menu.id, []);
-        } else if (menu.resourceTree && menu.resourceTree.length > 0) {
-          // 如果菜单已绑定，根据resourceBindType提取已绑定的资源ID
-          const boundResourceIds = extractBoundResourceIds(menu.resourceTree);
-          if (boundResourceIds.length > 0) {
-            resourceIdsMap.set(menu.id, boundResourceIds);
-          } else {
-            // 如果没有已绑定的资源，设置为空数组
-            resourceIdsMap.set(menu.id, []);
-          }
         }
 
         // 递归处理子菜单
@@ -266,6 +261,21 @@ const MenuPermissionModal: React.FC<MenuPermissionModalProps> = ({
       const isSelected = selectedIds.includes(menu.id);
       const hasChildren = menu.children && menu.children.length > 0;
 
+      // 构建资源树：根据资源码选中状态构建
+      let resourceTree: ResourceTreeNode[] | undefined;
+      let hasBoundResource = false;
+      if (menu.resourceTree && menu.resourceTree.length > 0) {
+        const menuSelectedResourceIds = selectedResourceIds.get(menu.id) || [];
+        resourceTree = buildResourceTree(
+          menu.resourceTree,
+          menuSelectedResourceIds,
+        );
+        hasBoundResource = resourceTree.some(
+          (resource) =>
+            resource.resourceBindType !== ResourceBindTypeEnum.Unbound,
+        );
+      }
+
       let menuBindType = MenuBindTypeEnum.Unbound; // 未绑定
       let children: MenuNodeInfo[] | undefined;
 
@@ -286,28 +296,22 @@ const MenuPermissionModal: React.FC<MenuPermissionModalProps> = ({
         if (isSelected && allChildrenSelected) {
           // 当前节点选中且所有子节点都是全部绑定
           menuBindType = MenuBindTypeEnum.AllBound; // 全部绑定
-        } else if (isSelected || someChildrenSelected) {
-          // 当前节点选中或部分子节点绑定
+        } else if (isSelected || someChildrenSelected || hasBoundResource) {
+          // 当前节点选中、部分子节点绑定或自身存在已绑定资源
           menuBindType = MenuBindTypeEnum.PartiallyBound; // 部分绑定
         } else {
-          // 当前节点未选中且没有子节点绑定
+          // 当前节点未选中且没有子节点或资源绑定
           menuBindType = MenuBindTypeEnum.Unbound;
         }
       } else {
-        // 叶子节点：选中则为全部绑定，未选中则为未绑定
-        menuBindType = isSelected
-          ? MenuBindTypeEnum.AllBound
-          : MenuBindTypeEnum.Unbound;
-      }
-
-      // 构建资源树：根据资源码选中状态构建
-      let resourceTree: ResourceTreeNode[] | undefined;
-      if (menu.resourceTree && menu.resourceTree.length > 0) {
-        const menuSelectedResourceIds = selectedResourceIds.get(menu.id) || [];
-        resourceTree = buildResourceTree(
-          menu.resourceTree,
-          menuSelectedResourceIds,
-        );
+        // 叶子节点：选中则为全部绑定，仅绑定了部分资源时为部分绑定，否则未绑定
+        if (isSelected) {
+          menuBindType = MenuBindTypeEnum.AllBound;
+        } else if (hasBoundResource) {
+          menuBindType = MenuBindTypeEnum.PartiallyBound;
+        } else {
+          menuBindType = MenuBindTypeEnum.Unbound;
+        }
       }
 
       return {
