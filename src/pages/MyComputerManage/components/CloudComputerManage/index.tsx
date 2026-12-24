@@ -1,4 +1,5 @@
 import WorkspaceLayout from '@/components/WorkspaceLayout';
+import { EllipsisTooltip } from '@/components/custom/EllipsisTooltip';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { dict } from '@/services/i18nRuntime';
 import type {
@@ -166,6 +167,29 @@ const getKindIcon = (kind: FileKind): React.ReactNode => {
       return <FileOutlined />;
   }
 };
+
+interface EntryNameProps {
+  name: string;
+  isProtected?: boolean;
+}
+
+/**
+ * 文件 / 文件夹名称：复用 EllipsisTooltip，仅在溢出时显示完整名称提示。
+ */
+const EntryName: React.FC<EntryNameProps> = ({ name, isProtected }) => (
+  <span className={styles['entry-name']}>
+    <EllipsisTooltip
+      className={styles['entry-name-text']}
+      text={name}
+      placement="top"
+    />
+    {isProtected && (
+      <span className={styles['protected-tag']}>
+        {dict('PC.Pages.CloudComputerManage.protectedTag')}
+      </span>
+    )}
+  </span>
+);
 
 /**
  * 云电脑管理：左侧云电脑列表，右侧云电脑文件管理。
@@ -537,14 +561,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             {entry.isDir ? <FolderOutlined /> : getKindIcon(kind)}
           </span>
           <span className={styles['name-block']}>
-            <span className={styles['entry-name']} title={entry.name}>
-              {entry.name}
-              {entry.isProtected && (
-                <span className={styles['protected-tag']}>
-                  {dict('PC.Pages.CloudComputerManage.protectedTag')}
-                </span>
-              )}
-            </span>
+            <EntryName name={entry.name} isProtected={entry.isProtected} />
             <span className={styles['entry-subtitle']}>{subtitle}</span>
           </span>
         </div>
