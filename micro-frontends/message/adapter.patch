@@ -796,7 +796,7 @@ index 000000000..36ba2ec73
 +  );
 +}
 diff --git a/nuwax-im-web/src/components/ChatWindow.tsx b/nuwax-im-web/src/components/ChatWindow.tsx
-index b504a6794..cef13fae9 100644
+index 94b8213a2..354979c0a 100644
 --- a/nuwax-im-web/src/components/ChatWindow.tsx
 +++ b/nuwax-im-web/src/components/ChatWindow.tsx
 @@ -1,4 +1,5 @@
@@ -893,16 +893,16 @@ index b504a6794..cef13fae9 100644
    const plusItems: MenuProps['items'] = [
      {
        key: 'add',
-@@ -5963,6 +5965,8 @@ export default function ChatWindow({
+@@ -5964,6 +5966,8 @@ export default function ChatWindow({
        />
      ) : active === 'files' ? (
        <ChatFilesPanel convId={activeConvId} onClose={closeSide} />
 +    ) : active === 'tasks' ? (
 +      <ChatTasksPanel key={String(activeConvId)} convId={activeConvId} provider={conversationTasksProvider} onClose={closeSide} />
      ) : active === 'search' ? (
-       <ChatSearchPanel convId={activeConvId} onGoMessages={closeSide} onClose={closeSide} />
+       <ChatSearchPanel convId={activeConvId} onClose={closeSide} />
      ) : active === 'announcement' ? (
-@@ -6350,7 +6354,7 @@ export default function ChatWindow({
+@@ -6351,7 +6355,7 @@ export default function ChatWindow({
                      ),
                      disabled: notifyToggleDisabled(notifySt),
                    },
@@ -911,7 +911,7 @@ index b504a6794..cef13fae9 100644
                      key: 'notifyTest',
                      label: '发送测试通知',
                      // ★★DEV-231 需求④：点不了的只有两种 —— 权限压根不可用（点了必然没有结果），
-@@ -6358,7 +6362,7 @@ export default function ChatWindow({
+@@ -6359,7 +6363,7 @@ export default function ChatWindow({
                      //   ★`default`（还没问过权限）时**可以点**：那正是最需要一次实际结果
                      //   来确认的情形；而且这一次点击本身就是用户手势，权限会被顺便问出来。
                      disabled: notifyToggleDisabled(notifySt) || !notifyOn,
@@ -920,7 +920,7 @@ index b504a6794..cef13fae9 100644
                    // ★★DEV-254 需求③（用户原话「见附件红色圈起来的不需要」，附件把这一项圈红了）：
                    //   这里原来还有一条 `{ type: 'divider' }` + `{ key: 'sync', label: '手动增量同步' }`，
                    //   与它的 `onClick` 分支（`syncIncremental().then(...)`）**一并删掉**。
-@@ -7439,6 +7443,7 @@ export default function ChatWindow({
+@@ -7440,6 +7444,7 @@ export default function ChatWindow({
              if (convId != null) reloadCustomLinks(convId).catch(() => undefined);
            }
          }}
@@ -928,7 +928,7 @@ index b504a6794..cef13fae9 100644
        />
  
        {/* ★★DEV-434：添加 / 编辑自定义链接（同一个弹窗两种模式）。
-@@ -7454,8 +7459,7 @@ export default function ChatWindow({
+@@ -7455,8 +7460,7 @@ export default function ChatWindow({
          onClose={() => {
            setAddLinkOpen(false);
            setEditLinkKey(null);
