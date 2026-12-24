@@ -604,13 +604,23 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   );
 
   const handleSelectComputer = (sandboxId: number) => {
+    setEditingPath(null);
+    setRenameValue('');
+    if (sandboxId === selectedId) {
+      // 再次点击当前云电脑：回到根目录并刷新；路径/筛选无变化时主动刷新避免清空后不重新加载
+      if (currentPath !== '' || filter !== 'all') {
+        setCurrentPath('');
+        setFilter('all');
+      } else {
+        setRefreshTick((tick) => tick + 1);
+      }
+      return;
+    }
     setSelectedId(sandboxId);
     setCurrentPath('');
     setFilter('all');
     setEntries([]);
     setListMeta(null);
-    setEditingPath(null);
-    setRenameValue('');
   };
 
   /** 重命名聚焦时：文件夹全选，文件只选中扩展名前的主体部分 */

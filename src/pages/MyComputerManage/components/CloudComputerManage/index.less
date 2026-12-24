@@ -1,3 +1,5 @@
+/* stylelint-disable at-rule-no-unknown -- @container 容器查询为合法现代 CSS（同 ConversationProgressCapsule 先例） */
+
 .upload-input {
   display: none;
 }
@@ -185,6 +187,8 @@
   border-radius: 16px;
   background-color: #fff;
   overflow: hidden;
+  container-name: file-table;
+  container-type: inline-size;
 }
 
 .table-scroll {
@@ -200,7 +204,7 @@
   top: 0;
   z-index: 1;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 160px 88px;
+  grid-template-columns: minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
@@ -219,7 +223,7 @@
 
 .file-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 110px 160px 88px;
+  grid-template-columns: minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
   height: 68px;
@@ -251,6 +255,7 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .entry-icon {
@@ -305,6 +310,7 @@
   gap: 2px;
   min-width: 0;
   flex: 1;
+  overflow: hidden;
 }
 
 .entry-name {
@@ -419,6 +425,26 @@
   }
 }
 
+@container file-table (max-width: 560px) {
+  .table-header,
+  .file-row {
+    grid-template-columns: minmax(0, 1fr) 72px 100px 64px;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+}
+
+@container file-table (max-width: 420px) {
+  .table-header,
+  .file-row {
+    grid-template-columns: minmax(0, 1fr) 92px 56px;
+  }
+
+  .size-cell {
+    display: none;
+  }
+}
+
 @media (max-width: 960px) {
   .page {
     flex-direction: column;
@@ -427,11 +453,6 @@
   .sidebar {
     width: 100%;
     max-height: 220px;
-  }
-
-  .table-header,
-  .file-row {
-    grid-template-columns: minmax(0, 1fr) 84px 120px 76px;
   }
 }
 
