@@ -1,9 +1,12 @@
 import SvgIcon from '@/components/base/SvgIcon';
+import type { FileType } from '@/components/business-component/FilePreview';
+import FilePreview from '@/components/business-component/FilePreview';
 import { EllipsisTooltip } from '@/components/custom/EllipsisTooltip';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { dict } from '@/services/i18nRuntime';
 import type {
+  SandboxFileBatchRes,
   SandboxFileConfigRes,
   SandboxFileEntryRes,
   SandboxFileListRes,
@@ -18,12 +21,15 @@ import {
   getMyComputers,
   getSandboxFileConfig,
   getSandboxFileDownloadUrl,
+  getSandboxFileStaticUrl,
   getSandboxResources,
   listSandboxFiles,
   moveSandboxFiles,
   renameSandboxFile,
   uploadSandboxFiles,
 } from '@/services/sandboxResources';
+import type { RequestResponse } from '@/types/interfaces/request';
+import { getBusinessFileRequestAuth } from '@/utils/businessAuth';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -51,6 +57,7 @@ import {
   Radio,
   Skeleton,
   Space,
+  Spin,
   Tooltip,
   message,
 } from 'antd';
@@ -68,14 +75,42 @@ interface CloudComputerManageProps {
 
 interface CloudComputerClipboardItem {
   sandboxId: number;
-  path: string;
-  name: string;
+  items: Array<{ path: string; name: string }>;
 }
 
 // 保持在页面级模块中：切换云电脑 / 离开再返回云电脑管理后，复制内容仍可粘贴
 let computerClipboard: CloudComputerClipboardItem | null = null;
 
 type FileKind = 'video' | 'image' | 'audio' | 'archive' | 'doc' | 'other';
+
+/** 多选拖拽时生成堆叠名称的拖拽预览图 */
+const createMultiDragGhost = (names: string[]): HTMLElement => {
+  const wrapper = document.createElement('div');
+  wrapper.style.cssText =
+    'position:fixed;left:-9999px;top:-9999px;z-index:2147483647;pointer-events:none;' +
+    'display:flex;flex-direction:column;gap:2px;padding:4px 30px 4px 4px;width:max-content;' +
+    'font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;';
+  names.slice(0, 4).forEach((name, index) => {
+    const pill = document.createElement('div');
+    pill.textContent = name;
+    pill.style.cssText =
+      'display:block;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' +
+      'background:#5b7cfa;color:#fff;font-size:13px;line-height:20px;' +
+      `padding:2px 12px;border-radius:12px;margin-left:${index * 8}px;` +
+      'box-shadow:0 2px 6px rgba(59,130,246,0.25);';
+    wrapper.appendChild(pill);
+  });
+  if (names.length > 1) {
+    const badge = document.createElement('div');
+    badge.textContent = String(names.length);
+    badge.style.cssText =
+      'position:absolute;right:0;top:50%;transform:translateY(-50%);' +
+      'min-width:22px;height:22px;padding:0 4px;border-radius:11px;background:#ff4d4f;' +
+      'color:#fff;font-size:12px;font-weight:600;display:flex;align-items:center;justify-content:center;';
+    wrapper.appendChild(badge);
+  }
+  return wrapper;
+};
 
 const VIDEO_EXTENSIONS = new Set([
   'mp4',
@@ -133,6 +168,77 @@ const KIND_LABEL_KEYS: Record<FileKind, string> = {
   archive: 'PC.Pages.CloudComputerManage.kindArchive',
   doc: 'PC.Pages.CloudComputerManage.kindDoc',
   other: 'PC.Pages.CloudComputerManage.kindOther',
+};
+
+const PREVIEW_TYPE_BY_EXTENSION: Record<string, FileType> = {
+  docx: 'docx',
+  doc: 'docx',
+  xlsx: 'xlsx',
+  xls: 'xlsx',
+  pptx: 'pptx',
+  ppt: 'pptx',
+  pdf: 'pdf',
+  html: 'html',
+  htm: 'html',
+  md: 'markdown',
+  markdown: 'markdown',
+};
+
+const TEXTUAL_PREVIEW_TYPES: FileType[] = ['text', 'markdown', 'html'];
+
+const TEXT_PREVIEW_EXTENSIONS = new Set([
+  'txt',
+  'md',
+  'markdown',
+  'json',
+  'js',
+  'jsx',
+  'ts',
+  'tsx',
+  'css',
+  'less',
+  'scss',
+  'html',
+  'htm',
+  'xml',
+  'yaml',
+  'yml',
+  'log',
+  'csv',
+  'sh',
+  'bash',
+  'py',
+  'java',
+  'go',
+  'rs',
+  'c',
+  'cpp',
+  'h',
+  'sql',
+  'ini',
+  'conf',
+  'toml',
+]);
+
+const getPreviewFileType = (entry: SandboxFileEntryRes): FileType | null => {
+  const ext = getExtension(entry);
+  const mime = (entry.mimeType || '').toLowerCase();
+  if (PREVIEW_TYPE_BY_EXTENSION[ext]) return PREVIEW_TYPE_BY_EXTENSION[ext];
+  if (mime === 'application/pdf') return 'pdf';
+  if (mime.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) return 'image';
+  if (mime.startsWith('video/') || VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (mime.startsWith('audio/') || AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  if (mime === 'text/html') return 'html';
+  if (mime === 'text/markdown') return 'markdown';
+  if (
+    mime.startsWith('text/') ||
+    mime.includes('json') ||
+    mime.includes('xml')
+  ) {
+    return 'text';
+  }
+  if (TEXT_PREVIEW_EXTENSIONS.has(ext)) return 'text';
+  return null;
 };
 
 const trimNumber = (value: number, digits = 1): string => {
@@ -239,17 +345,40 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   );
   const [uploading, setUploading] = useState(false);
   const [pastingPath, setPastingPath] = useState<string | null>(null);
-  const [draggingPath, setDraggingPath] = useState<string | null>(null);
+  const [draggingPaths, setDraggingPaths] = useState<string[]>([]);
   const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(
+    () => new Set(),
+  );
+  const [marquee, setMarquee] = useState<{
+    left: number;
+    top: number;
+    width: number;
+    height: number;
+  } | null>(null);
+  const [previewEntry, setPreviewEntry] = useState<SandboxFileEntryRes | null>(
+    null,
+  );
+  const [previewText, setPreviewText] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewError, setPreviewError] = useState(false);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
+  const uploadTargetPathRef = useRef('');
   const listRequestSeq = useRef(0);
   const contextMenuRef = useRef<HTMLDivElement>(null);
+  const tableCardRef = useRef<HTMLDivElement>(null);
+  const marqueeStartRef = useRef<{
+    x: number;
+    y: number;
+    base: Set<string>;
+  } | null>(null);
 
   const [contextMenu, setContextMenu] = useState<{
     x: number;
     y: number;
-    entry: SandboxFileEntryRes;
+    entry: SandboxFileEntryRes | null;
+    multi: boolean;
   } | null>(null);
   const [clipboard, setClipboardState] =
     useState<CloudComputerClipboardItem | null>(() => computerClipboard);
@@ -273,6 +402,54 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     const timer = window.setTimeout(() => mkdirInputRef.current?.focus(), 0);
     return () => window.clearTimeout(timer);
   }, [mkdirDialog]);
+
+  // 切换目录 / 筛选条件时清空多选
+  useEffect(() => {
+    setSelectedPaths(new Set());
+  }, [selectedId, currentPath, filter]);
+
+  const isMarqueeActive = marquee !== null;
+
+  // 鼠标左键拖拽框选文件 / 文件夹
+  useEffect(() => {
+    if (!isMarqueeActive) return;
+    const handleMouseMove = (event: MouseEvent) => {
+      const start = marqueeStartRef.current;
+      if (!start) return;
+      const left = Math.min(start.x, event.clientX);
+      const top = Math.min(start.y, event.clientY);
+      const width = Math.abs(event.clientX - start.x);
+      const height = Math.abs(event.clientY - start.y);
+      setMarquee({ left, top, width, height });
+      const next = new Set(start.base);
+      const rows =
+        tableCardRef.current?.querySelectorAll<HTMLElement>(
+          '[data-entry-path]',
+        );
+      rows?.forEach((row) => {
+        if (row.getAttribute('data-entry-protected') === 'true') return;
+        const rect = row.getBoundingClientRect();
+        const intersects =
+          rect.left < left + width &&
+          rect.right > left &&
+          rect.top < top + height &&
+          rect.bottom > top;
+        const path = row.getAttribute('data-entry-path');
+        if (intersects && path) next.add(path);
+      });
+      setSelectedPaths(next);
+    };
+    const handleMouseUp = () => {
+      marqueeStartRef.current = null;
+      setMarquee(null);
+    };
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', handleMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', handleMouseUp);
+    };
+  }, [isMarqueeActive]);
 
   const selectedComputer = useMemo(
     () => computers.find((item) => item.sandboxId === selectedId) || null,
@@ -434,6 +611,76 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     setCurrentPath(entry.path);
   };
 
+  const handlePreview = (entry: SandboxFileEntryRes) => {
+    if (entry.isProtected || entry.isDir) return;
+    setPreviewEntry(entry);
+    setPreviewText('');
+    setPreviewError(false);
+  };
+
+  const handleEntryOpen = (entry: SandboxFileEntryRes) => {
+    if (entry.isDir) {
+      handleEnterFolder(entry);
+      return;
+    }
+    handlePreview(entry);
+  };
+
+  const handleRowClick = (
+    event: React.MouseEvent,
+    entry: SandboxFileEntryRes,
+  ) => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey) {
+      event.preventDefault();
+      event.stopPropagation();
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (next.has(entry.path)) next.delete(entry.path);
+        else next.add(entry.path);
+        return next;
+      });
+      return;
+    }
+    setSelectedPaths(new Set());
+    handleEntryOpen(entry);
+  };
+
+  // 文本类文件在线预览：通过静态文件地址拉取文本内容
+  useEffect(() => {
+    if (!previewEntry || selectedId === null) return;
+    const fileType = getPreviewFileType(previewEntry);
+    if (!fileType || !TEXTUAL_PREVIEW_TYPES.includes(fileType)) return;
+    let active = true;
+    const url = getSandboxFileStaticUrl(selectedId, previewEntry.path);
+    const auth = getBusinessFileRequestAuth(url);
+    setPreviewLoading(true);
+    setPreviewText('');
+    setPreviewError(false);
+    fetch(url, {
+      credentials: auth.credentials,
+      headers: auth.headers,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(`preview failed: ${res.status}`);
+        return res.text();
+      })
+      .then((text) => {
+        if (active) setPreviewText(text);
+      })
+      .catch((error) => {
+        if (active) {
+          console.error('[cloudComputer] preview failed', error);
+          setPreviewError(true);
+        }
+      })
+      .finally(() => {
+        if (active) setPreviewLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [previewEntry, selectedId]);
+
   const handleDownload = (entry: SandboxFileEntryRes) => {
     if (selectedId === null || entry.isProtected) return;
     const url = getSandboxFileDownloadUrl(selectedId, entry.path);
@@ -489,6 +736,51 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     });
   };
 
+  const handleBatchDelete = (paths: string[]) => {
+    if (selectedId === null || paths.length === 0) return;
+    const sandboxId = selectedId;
+    confirm({
+      title: dict('PC.Pages.CloudComputerManage.deleteTitle'),
+      icon: <ExclamationCircleOutlined />,
+      content: dict(
+        'PC.Pages.CloudComputerManage.deleteSelectedContent',
+        paths.length,
+      ),
+      okText: dict('PC.Common.Global.confirm'),
+      okType: 'danger',
+      cancelText: dict('PC.Common.Global.cancel'),
+      onOk: async () => {
+        try {
+          const res = await deleteSandboxFiles({ sandboxId, paths });
+          const results = res.data?.results || [];
+          if (
+            res.code === SUCCESS_CODE &&
+            res.data &&
+            res.data.failed === 0 &&
+            results.every((item) => item.success !== false)
+          ) {
+            message.success(dict('PC.Pages.CloudComputerManage.deleteSuccess'));
+            setSelectedPaths(new Set());
+            setRefreshTick((tick) => tick + 1);
+          } else {
+            const failed = results.find(
+              (item) => item.success === false || item.error || item.code,
+            );
+            message.error(
+              failed?.error ||
+                failed?.code ||
+                res.message ||
+                dict('PC.Pages.CloudComputerManage.deleteFailed'),
+            );
+          }
+        } catch (error) {
+          console.error('[cloudComputer] batch delete failed', error);
+          message.error(dict('PC.Pages.CloudComputerManage.deleteFailed'));
+        }
+      },
+    });
+  };
+
   // 右键菜单：点击外部 / 滚动 / Esc 关闭
   useEffect(() => {
     if (!contextMenu) return;
@@ -517,19 +809,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     };
   }, [contextMenu]);
 
-  const handleOpenContextMenu = (
+  const positionContextMenu = (
     event: React.MouseEvent,
-    entry: SandboxFileEntryRes,
+    entry: SandboxFileEntryRes | null,
+    itemCount: number,
+    multi = false,
   ) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (entry.isProtected) {
-      setContextMenu(null);
-      return;
-    }
-    const canPaste =
-      entry.isDir && !!clipboard && clipboard.sandboxId === selectedId;
-    const itemCount = (entry.isDir ? 3 : 2) + (canPaste ? 1 : 0);
     const menuWidth = 156;
     const menuHeight = itemCount * 38 + 12;
     const x = Math.min(
@@ -540,7 +825,61 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       event.clientY,
       Math.max(0, window.innerHeight - menuHeight - 8),
     );
-    setContextMenu({ x, y, entry });
+    setContextMenu({ x, y, entry, multi });
+  };
+
+  const handleOpenContextMenu = (
+    event: React.MouseEvent,
+    entry: SandboxFileEntryRes,
+  ) => {
+    event.preventDefault();
+    event.stopPropagation();
+    if (entry.isProtected) {
+      setContextMenu(null);
+      return;
+    }
+    const multi = selectedPaths.size > 1 && selectedPaths.has(entry.path);
+    if (!multi) setSelectedPaths(new Set());
+    if (multi) {
+      positionContextMenu(event, entry, 2, true);
+      return;
+    }
+    const canPaste =
+      entry.isDir && !!clipboard && clipboard.sandboxId === selectedId;
+    const itemCount = (entry.isDir ? 5 : 4) + (canPaste ? 1 : 0);
+    positionContextMenu(event, entry, itemCount, false);
+  };
+
+  const handleOpenBlankContextMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    setSelectedPaths(new Set());
+    const canPaste = !!clipboard && clipboard.sandboxId === selectedId;
+    const itemCount = 2 + (canPaste ? 1 : 0);
+    positionContextMenu(event, null, itemCount, false);
+  };
+
+  const handleBlankMouseDown = (event: React.MouseEvent) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('[data-entry-path], button, input, a, textarea')) {
+      return;
+    }
+    event.preventDefault();
+    const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+    const base = additive ? new Set(selectedPaths) : new Set<string>();
+    if (!additive) setSelectedPaths(new Set());
+    marqueeStartRef.current = {
+      x: event.clientX,
+      y: event.clientY,
+      base,
+    };
+    setMarquee({
+      left: event.clientX,
+      top: event.clientY,
+      width: 0,
+      height: 0,
+    });
   };
 
   const startRename = (entry: SandboxFileEntryRes) => {
@@ -646,34 +985,61 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
   const handleCopy = (entry: SandboxFileEntryRes) => {
     if (selectedId === null || entry.isProtected) return;
-    setClipboard({
-      sandboxId: selectedId,
-      path: entry.path,
-      name: entry.name,
-    });
+    const targets =
+      selectedPaths.size > 1 && selectedPaths.has(entry.path)
+        ? entries.filter(
+            (item) => selectedPaths.has(item.path) && !item.isProtected,
+          )
+        : [entry];
+    const items = (targets.length > 0 ? targets : [entry]).map((item) => ({
+      path: item.path,
+      name: item.name,
+    }));
+    setClipboard({ sandboxId: selectedId, items });
   };
 
-  const handlePaste = async (targetFolder: SandboxFileEntryRes) => {
+  const handlePaste = async (destDir: string) => {
     if (
       selectedId === null ||
       !clipboard ||
       clipboard.sandboxId !== selectedId ||
-      targetFolder.isProtected ||
-      !targetFolder.isDir ||
       pastingPath !== null
     ) {
       return;
     }
     const sandboxId = selectedId;
-    const destDir = targetFolder.path;
     setPastingPath(destDir);
-    const sourceParent = clipboard.path.includes('/')
-      ? clipboard.path.slice(0, clipboard.path.lastIndexOf('/'))
+    const sourcePaths = clipboard.items.map((item) => item.path);
+    const firstPath = sourcePaths[0] || '';
+    const sourceParent = firstPath.includes('/')
+      ? firstPath.slice(0, firstPath.lastIndexOf('/'))
       : '';
     const reportFailed = (errorText?: string) => {
       message.error(
         errorText || dict('PC.Pages.CloudComputerManage.copyFailed'),
       );
+    };
+    const isBatchOk = (res: RequestResponse<SandboxFileBatchRes>) =>
+      res.code === SUCCESS_CODE &&
+      !!res.data &&
+      res.data.failed === 0 &&
+      (res.data.results || []).every((item) => item.success !== false);
+    const firstBatchError = (res: RequestResponse<SandboxFileBatchRes>) => {
+      const failed = (res.data?.results || []).find(
+        (item) => item.success === false || item.error || item.code,
+      );
+      return failed?.error || failed?.code || res.message;
+    };
+    const finishPaste = () => {
+      // 粘贴成功后清空剪贴板；目标为当前目录时刷新列表，否则进入目标文件夹
+      setClipboard(null);
+      setEditingPath(null);
+      setRenameValue('');
+      if (destDir === currentPath) {
+        setRefreshTick((tick) => tick + 1);
+      } else {
+        setCurrentPath(destDir);
+      }
     };
 
     // 粘贴到源所在目录时，复制接口会判定源与目标相同：先复制到临时目录再移回目标目录
@@ -697,52 +1063,33 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
         const copyRes = await copySandboxFiles({
           sandboxId,
-          paths: [clipboard.path],
+          paths: sourcePaths,
           destDir: tempPath,
           conflictPolicy: 'rename',
         });
-        const copyResult = copyRes.data?.results?.[0];
-        if (
-          !(
-            copyRes.code === SUCCESS_CODE &&
-            copyRes.data &&
-            copyRes.data.failed === 0 &&
-            copyResult?.success !== false
-          )
-        ) {
-          reportFailed(
-            copyResult?.error || copyResult?.code || copyRes.message,
-          );
+        if (!isBatchOk(copyRes)) {
+          reportFailed(firstBatchError(copyRes));
           return;
         }
-
-        const copiedPath =
-          copyResult?.targetPath || `${tempPath}/${clipboard.name}`;
+        const copyResults = copyRes.data?.results || [];
+        const copiedPaths = copyResults.map((item, index) => {
+          const fallbackName =
+            clipboard.items[index]?.name ||
+            clipboard.items[index]?.path.split('/').pop() ||
+            '';
+          return item.targetPath || `${tempPath}/${fallbackName}`;
+        });
         const moveRes = await moveSandboxFiles({
           sandboxId,
-          paths: [copiedPath],
+          paths: copiedPaths,
           destDir,
           conflictPolicy: 'rename',
         });
-        const moveResult = moveRes.data?.results?.[0];
-        if (
-          !(
-            moveRes.code === SUCCESS_CODE &&
-            moveRes.data &&
-            moveRes.data.failed === 0 &&
-            moveResult?.success !== false
-          )
-        ) {
-          reportFailed(
-            moveResult?.error || moveResult?.code || moveRes.message,
-          );
+        if (!isBatchOk(moveRes)) {
+          reportFailed(firstBatchError(moveRes));
           return;
         }
-        // 粘贴成功后清空剪贴板并进入目标文件夹
-        setClipboard(null);
-        setEditingPath(null);
-        setRenameValue('');
-        setCurrentPath(destDir);
+        finishPaste();
       } catch (error) {
         console.error('[cloudComputer] paste failed', error);
         reportFailed();
@@ -765,24 +1112,14 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     try {
       const res = await copySandboxFiles({
         sandboxId,
-        paths: [clipboard.path],
+        paths: sourcePaths,
         destDir,
         conflictPolicy: 'rename',
       });
-      const result = res.data?.results?.[0];
-      if (
-        res.code === SUCCESS_CODE &&
-        res.data &&
-        res.data.failed === 0 &&
-        result?.success !== false
-      ) {
-        // 粘贴成功后清空剪贴板并进入目标文件夹
-        setClipboard(null);
-        setEditingPath(null);
-        setRenameValue('');
-        setCurrentPath(destDir);
+      if (isBatchOk(res)) {
+        finishPaste();
       } else {
-        reportFailed(result?.error || result?.code || res.message);
+        reportFailed(firstBatchError(res));
       }
     } catch (error) {
       console.error('[cloudComputer] paste failed', error);
@@ -792,44 +1129,59 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     }
   };
 
-  const canDropInto = (
-    draggedPath: string | null,
-    target: SandboxFileEntryRes,
-  ) => {
-    if (!draggedPath || !target.isDir || target.isProtected) return false;
-    if (draggedPath === target.path) return false;
-    // 不能把文件夹拖入其自身子目录
-    if (target.path.startsWith(`${draggedPath}/`)) return false;
-    return true;
+  const canDropInto = (draggedPaths: string[], target: SandboxFileEntryRes) => {
+    if (!draggedPaths.length || !target.isDir || target.isProtected) {
+      return false;
+    }
+    return draggedPaths.every((draggedPath) => {
+      if (draggedPath === target.path) return false;
+      // 不能把文件夹拖入其自身子目录
+      if (target.path.startsWith(`${draggedPath}/`)) return false;
+      return true;
+    });
   };
 
   const handleMoveToFolder = async (
-    sourcePath: string,
+    sourcePaths: string[],
     targetFolder: SandboxFileEntryRes,
   ) => {
-    if (selectedId === null || !canDropInto(sourcePath, targetFolder)) return;
+    if (
+      selectedId === null ||
+      !sourcePaths.length ||
+      !canDropInto(sourcePaths, targetFolder)
+    ) {
+      return;
+    }
     try {
       const res = await moveSandboxFiles({
         sandboxId: selectedId,
-        paths: [sourcePath],
+        paths: sourcePaths,
         destDir: targetFolder.path,
         conflictPolicy: 'rename',
       });
-      const result = res.data?.results?.[0];
+      const results = res.data?.results || [];
       if (
         res.code === SUCCESS_CODE &&
         res.data &&
         res.data.failed === 0 &&
-        result?.success !== false
+        results.every((item) => item.success !== false)
       ) {
         // 移动成功后进入目标文件夹
+        setSelectedPaths(new Set());
         setEditingPath(null);
         setRenameValue('');
-        setCurrentPath(targetFolder.path);
+        if (targetFolder.path === currentPath) {
+          setRefreshTick((tick) => tick + 1);
+        } else {
+          setCurrentPath(targetFolder.path);
+        }
       } else {
+        const failed = results.find(
+          (item) => item.success === false || item.error || item.code,
+        );
         message.error(
-          result?.error ||
-            result?.code ||
+          failed?.error ||
+            failed?.code ||
             res.message ||
             dict('PC.Pages.CloudComputerManage.moveFailed'),
         );
@@ -840,9 +1192,14 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     }
   };
 
-  const handleUploadClick = () => {
+  const openUploadDialog = (targetPath: string) => {
     if (selectedId === null) return;
+    uploadTargetPathRef.current = targetPath;
     uploadInputRef.current?.click();
+  };
+
+  const handleUploadClick = () => {
+    openUploadDialog(currentPath);
   };
 
   const handleFileChange = async (
@@ -883,11 +1240,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       }
     }
 
+    const targetPath = uploadTargetPathRef.current;
     setUploading(true);
     try {
       const res = await uploadSandboxFiles({
         sandboxId: selectedId,
-        path: currentPath,
+        path: targetPath,
         relativePaths: fileList.map((file) => file.name),
         files: fileList,
       });
@@ -906,7 +1264,15 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       } else {
         message.success(dict('PC.Pages.CloudComputerManage.uploadSuccess'));
       }
-      setRefreshTick((tick) => tick + 1);
+      if (succeeded > 0 && targetPath !== currentPath) {
+        // 文件夹右键菜单上传成功后进入目标文件夹
+        setSelectedPaths(new Set());
+        setEditingPath(null);
+        setRenameValue('');
+        setCurrentPath(targetPath);
+      } else {
+        setRefreshTick((tick) => tick + 1);
+      }
     } catch (error) {
       console.error('[cloudComputer] upload failed', error);
       message.error(dict('PC.Pages.CloudComputerManage.uploadFailed'));
@@ -949,9 +1315,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     const ext = getExtension(entry);
     const kind = getFileKind(entry, ext);
     const canEnter = entry.isDir && !entry.isProtected;
+    const canPreview = !entry.isDir && !entry.isProtected;
+    const interactive = canEnter || canPreview;
     const isDropTarget =
-      dropTargetPath === entry.path && canDropInto(draggingPath, entry);
-    const isDragging = draggingPath === entry.path;
+      dropTargetPath === entry.path && canDropInto(draggingPaths, entry);
+    const isDragging = draggingPaths.includes(entry.path);
+    const isSelected = selectedPaths.has(entry.path);
     const subtitle = entry.isDir
       ? dict('PC.Pages.CloudComputerManage.itemCount', entry.childCount ?? 0)
       : ext
@@ -962,29 +1331,54 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       <div
         key={entry.path}
         className={cx(styles['file-row'], {
-          [styles['file-row-enterable']]: canEnter,
+          [styles['file-row-enterable']]: interactive,
           [styles['row-dragging']]: isDragging,
+          [styles['row-selected']]: isSelected,
           [styles['drop-target']]: isDropTarget,
         })}
+        data-entry-path={entry.path}
+        data-entry-protected={entry.isProtected ? 'true' : undefined}
         draggable={!entry.isProtected && editingPath !== entry.path}
-        onClick={() => handleEnterFolder(entry)}
+        onClick={(event) => handleRowClick(event, entry)}
         onContextMenu={(event) => handleOpenContextMenu(event, entry)}
         onDragStart={(event) => {
           if (entry.isProtected || editingPath === entry.path) {
             event.preventDefault();
             return;
           }
+          const dragPaths =
+            selectedPaths.size > 1 && selectedPaths.has(entry.path)
+              ? entries
+                  .filter(
+                    (item) => selectedPaths.has(item.path) && !item.isProtected,
+                  )
+                  .map((item) => item.path)
+              : [entry.path];
           event.dataTransfer?.setData('text/plain', entry.path);
           if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+          const effectivePaths =
+            dragPaths.length > 0 ? dragPaths : [entry.path];
+          if (effectivePaths.length > 1 && event.dataTransfer?.setDragImage) {
+            const names = effectivePaths.map(
+              (path) =>
+                entries.find((item) => item.path === path)?.name ||
+                path.split('/').pop() ||
+                path,
+            );
+            const ghost = createMultiDragGhost(names);
+            document.body.appendChild(ghost);
+            event.dataTransfer.setDragImage(ghost, 16, 16);
+            window.setTimeout(() => ghost.remove(), 0);
+          }
           setContextMenu(null);
-          setDraggingPath(entry.path);
+          setDraggingPaths(effectivePaths);
         }}
         onDragEnd={() => {
-          setDraggingPath(null);
+          setDraggingPaths([]);
           setDropTargetPath(null);
         }}
         onDragOver={(event) => {
-          if (!canDropInto(draggingPath, entry)) return;
+          if (!canDropInto(draggingPaths, entry)) return;
           event.preventDefault();
           if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
           if (dropTargetPath !== entry.path) setDropTargetPath(entry.path);
@@ -998,20 +1392,20 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
           }
         }}
         onDrop={(event) => {
-          if (!canDropInto(draggingPath, entry)) return;
+          if (!canDropInto(draggingPaths, entry)) return;
           event.preventDefault();
-          const sourcePath = draggingPath;
-          setDraggingPath(null);
+          const sourcePaths = draggingPaths;
+          setDraggingPaths([]);
           setDropTargetPath(null);
-          if (sourcePath) void handleMoveToFolder(sourcePath, entry);
+          if (sourcePaths.length) void handleMoveToFolder(sourcePaths, entry);
         }}
-        role={canEnter ? 'button' : undefined}
-        tabIndex={canEnter ? 0 : undefined}
+        role={interactive ? 'button' : undefined}
+        tabIndex={interactive ? 0 : undefined}
         onKeyDown={(event) => {
-          if (!canEnter) return;
+          if (!interactive) return;
           if (event.key === 'Enter' || event.key === ' ') {
             event.preventDefault();
-            handleEnterFolder(entry);
+            handleEntryOpen(entry);
           }
         }}
       >
@@ -1114,6 +1508,56 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
           )}
         </div>
       </div>
+    );
+  };
+
+  const renderPreviewBody = () => {
+    if (!previewEntry || selectedId === null) return null;
+    const fileType = getPreviewFileType(previewEntry);
+    if (!fileType) {
+      return (
+        <div className={styles['preview-loading']}>
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={dict(
+              'PC.Pages.CloudComputerManage.previewUnsupported',
+            )}
+          />
+        </div>
+      );
+    }
+    const url = getSandboxFileStaticUrl(selectedId, previewEntry.path);
+    if (TEXTUAL_PREVIEW_TYPES.includes(fileType)) {
+      if (previewLoading) {
+        return (
+          <div className={styles['preview-loading']}>
+            <Spin />
+          </div>
+        );
+      }
+      if (previewError) {
+        return (
+          <div className={styles['preview-loading']}>
+            <Empty
+              image={Empty.PRESENTED_IMAGE_SIMPLE}
+              description={dict(
+                'PC.Pages.CloudComputerManage.previewLoadFailed',
+              )}
+            />
+          </div>
+        );
+      }
+      return (
+        <FilePreview
+          content={previewText}
+          fileType={fileType}
+          height="60vh"
+          width="100%"
+        />
+      );
+    }
+    return (
+      <FilePreview src={url} fileType={fileType} height="60vh" width="100%" />
     );
   };
 
@@ -1268,8 +1712,10 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
               </div>
 
               <div
+                ref={tableCardRef}
                 className={styles['table-card']}
-                onContextMenu={(event) => event.preventDefault()}
+                onContextMenu={handleOpenBlankContextMenu}
+                onMouseDown={handleBlankMouseDown}
               >
                 <div className={styles['table-scroll']}>
                   <div className={styles['table-header']}>
@@ -1294,14 +1740,28 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                         />
                       </div>
                     ) : entries.length > 0 ? (
-                      entries.map(renderEntry)
+                      <>
+                        {entries.map(renderEntry)}
+                        <div className={styles['table-blank']} />
+                      </>
                     ) : (
                       <div className={styles['empty-wrap']}>
                         <Empty
                           image={Empty.PRESENTED_IMAGE_SIMPLE}
-                          description={dict(
-                            'PC.Pages.CloudComputerManage.emptyFiles',
-                          )}
+                          description={
+                            <span className={styles['empty-desc']}>
+                              <span>
+                                {dict(
+                                  'PC.Pages.CloudComputerManage.emptyFiles',
+                                )}
+                              </span>
+                              <span className={styles['empty-desc-hint']}>
+                                {dict(
+                                  'PC.Pages.CloudComputerManage.emptyFilesHint',
+                                )}
+                              </span>
+                            </span>
+                          }
                         />
                       </div>
                     )}
@@ -1329,65 +1789,175 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             style={{ left: contextMenu.x, top: contextMenu.y }}
             onContextMenu={(event) => event.preventDefault()}
           >
-            <button
-              type="button"
-              className={styles['context-menu-item']}
-              onClick={() => {
-                const entry = contextMenu.entry;
-                setContextMenu(null);
-                startRename(entry);
-              }}
-            >
-              <EditOutlined />
-              <span>{dict('PC.Pages.CloudComputerManage.contextRename')}</span>
-            </button>
-            {contextMenu.entry.isDir && (
-              <button
-                type="button"
-                className={styles['context-menu-item']}
-                onClick={() => {
-                  const entry = contextMenu.entry;
-                  setContextMenu(null);
-                  openMkdirDialog(entry.path);
-                }}
-              >
-                <FolderAddOutlined />
-                <span>
-                  {dict('PC.Pages.CloudComputerManage.contextNewFolder')}
-                </span>
-              </button>
-            )}
-            <button
-              type="button"
-              className={styles['context-menu-item']}
-              onClick={() => {
-                const entry = contextMenu.entry;
-                setContextMenu(null);
-                void handleCopy(entry);
-              }}
-            >
-              <CopyOutlined />
-              <span>{dict('PC.Pages.CloudComputerManage.contextCopy')}</span>
-            </button>
-            {contextMenu.entry.isDir &&
-              clipboard &&
-              clipboard.sandboxId === selectedId && (
+            {contextMenu.multi && contextMenu.entry ? (
+              <>
                 <button
                   type="button"
                   className={styles['context-menu-item']}
                   onClick={() => {
-                    const entry = contextMenu.entry;
+                    const entry = contextMenu.entry!;
                     setContextMenu(null);
-                    void handlePaste(entry);
+                    handleCopy(entry);
                   }}
                 >
-                  <SnippetsOutlined />
+                  <CopyOutlined />
                   <span>
-                    {dict('PC.Pages.CloudComputerManage.contextPaste')}
+                    {dict('PC.Pages.CloudComputerManage.contextCopy')}
                   </span>
                 </button>
-              )}
+                <button
+                  type="button"
+                  className={styles['context-menu-item']}
+                  onClick={() => {
+                    setContextMenu(null);
+                    handleBatchDelete(Array.from(selectedPaths));
+                  }}
+                >
+                  <DeleteOutlined />
+                  <span>
+                    {dict('PC.Pages.CloudComputerManage.contextDelete')}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <>
+                {contextMenu.entry && (
+                  <button
+                    type="button"
+                    className={styles['context-menu-item']}
+                    onClick={() => {
+                      const entry = contextMenu.entry!;
+                      setContextMenu(null);
+                      startRename(entry);
+                    }}
+                  >
+                    <EditOutlined />
+                    <span>
+                      {dict('PC.Pages.CloudComputerManage.contextRename')}
+                    </span>
+                  </button>
+                )}
+                {(!contextMenu.entry || contextMenu.entry.isDir) && (
+                  <button
+                    type="button"
+                    className={styles['context-menu-item']}
+                    onClick={() => {
+                      const targetPath = contextMenu.entry
+                        ? contextMenu.entry.path
+                        : currentPath;
+                      setContextMenu(null);
+                      openMkdirDialog(targetPath);
+                    }}
+                  >
+                    <FolderAddOutlined />
+                    <span>
+                      {dict('PC.Pages.CloudComputerManage.contextNewFolder')}
+                    </span>
+                  </button>
+                )}
+                {(!contextMenu.entry || contextMenu.entry.isDir) && (
+                  <button
+                    type="button"
+                    className={styles['context-menu-item']}
+                    onClick={() => {
+                      const targetPath = contextMenu.entry
+                        ? contextMenu.entry.path
+                        : currentPath;
+                      setContextMenu(null);
+                      openUploadDialog(targetPath);
+                    }}
+                  >
+                    <UploadOutlined />
+                    <span>
+                      {dict('PC.Pages.CloudComputerManage.contextUpload')}
+                    </span>
+                  </button>
+                )}
+                {contextMenu.entry && (
+                  <button
+                    type="button"
+                    className={styles['context-menu-item']}
+                    onClick={() => {
+                      const entry = contextMenu.entry!;
+                      setContextMenu(null);
+                      handleCopy(entry);
+                    }}
+                  >
+                    <CopyOutlined />
+                    <span>
+                      {dict('PC.Pages.CloudComputerManage.contextCopy')}
+                    </span>
+                  </button>
+                )}
+                {(!contextMenu.entry || contextMenu.entry.isDir) &&
+                  clipboard &&
+                  clipboard.sandboxId === selectedId && (
+                    <button
+                      type="button"
+                      className={styles['context-menu-item']}
+                      onClick={() => {
+                        const destDir = contextMenu.entry
+                          ? contextMenu.entry.path
+                          : currentPath;
+                        setContextMenu(null);
+                        void handlePaste(destDir);
+                      }}
+                    >
+                      <SnippetsOutlined />
+                      <span>
+                        {dict('PC.Pages.CloudComputerManage.contextPaste')}
+                      </span>
+                    </button>
+                  )}
+                {contextMenu.entry && !contextMenu.entry.isDir && (
+                  <button
+                    type="button"
+                    className={styles['context-menu-item']}
+                    onClick={() => {
+                      const entry = contextMenu.entry!;
+                      setContextMenu(null);
+                      handleDownload(entry);
+                    }}
+                  >
+                    <DownloadOutlined />
+                    <span>下载</span>
+                  </button>
+                )}
+                {contextMenu.entry && (
+                  <button
+                    type="button"
+                    className={cx(
+                      styles['context-menu-item'],
+                      styles['context-menu-item-danger'],
+                    )}
+                    onClick={() => {
+                      const entry = contextMenu.entry!;
+                      setContextMenu(null);
+                      handleDelete(entry);
+                    }}
+                  >
+                    <DeleteOutlined />
+                    <span>
+                      {dict('PC.Pages.CloudComputerManage.contextDelete')}
+                    </span>
+                  </button>
+                )}
+              </>
+            )}
           </div>,
+          document.body,
+        )}
+      {marquee &&
+        createPortal(
+          <div
+            className={styles['marquee-box']}
+            style={{
+              left: marquee.left,
+              top: marquee.top,
+              width: marquee.width,
+              height: marquee.height,
+            }}
+          />,
           document.body,
         )}
       <Modal
@@ -1422,6 +1992,16 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             {dict('PC.Common.Global.confirm')}
           </Button>
         </div>
+      </Modal>
+      <Modal
+        open={previewEntry !== null}
+        title={previewEntry?.name}
+        footer={null}
+        width={900}
+        onCancel={() => setPreviewEntry(null)}
+        destroyOnHidden
+      >
+        <div className={styles['preview-body']}>{renderPreviewBody()}</div>
       </Modal>
     </WorkspaceLayout>
   );

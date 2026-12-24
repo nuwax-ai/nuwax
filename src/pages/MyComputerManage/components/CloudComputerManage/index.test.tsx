@@ -12,6 +12,11 @@ import CloudComputerManage from './index';
 
 vi.mock('./index.less', () => ({ default: {} }));
 vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
+vi.mock('@/components/business-component/FilePreview', () => ({
+  default: ({ content, src, fileType }: any) => (
+    <div data-testid="file-preview">{`${content ?? src}|${fileType}`}</div>
+  ),
+}));
 
 const {
   getMyComputers,
@@ -21,6 +26,7 @@ const {
   uploadSandboxFiles,
   deleteSandboxFiles,
   getSandboxFileDownloadUrl,
+  getSandboxFileStaticUrl,
   copySandboxFiles,
   createSandboxDirectory,
   renameSandboxFile,
@@ -33,6 +39,7 @@ const {
   uploadSandboxFiles: vi.fn(),
   deleteSandboxFiles: vi.fn(),
   getSandboxFileDownloadUrl: vi.fn(),
+  getSandboxFileStaticUrl: vi.fn(),
   copySandboxFiles: vi.fn(),
   createSandboxDirectory: vi.fn(),
   renameSandboxFile: vi.fn(),
@@ -47,6 +54,7 @@ vi.mock('@/services/sandboxResources', () => ({
   uploadSandboxFiles,
   deleteSandboxFiles,
   getSandboxFileDownloadUrl,
+  getSandboxFileStaticUrl,
   copySandboxFiles,
   createSandboxDirectory,
   renameSandboxFile,
@@ -159,6 +167,12 @@ beforeEach(() => {
   getSandboxFileDownloadUrl
     .mockReset()
     .mockReturnValue('/api/sandbox-files/download?sandboxId=11&path=docs');
+  getSandboxFileStaticUrl
+    .mockReset()
+    .mockImplementation(
+      (_sandboxId: number, path: string) =>
+        `/api/sandbox-files/static/11/${path}`,
+    );
   copySandboxFiles.mockReset().mockResolvedValue({
     code: '0000',
     data: {
@@ -287,6 +301,10 @@ it('右键文件阻止默认菜单，仅展示重命名与复制', async () => {
   expect(
     screen.queryByText('PC.Pages.CloudComputerManage.contextPaste'),
   ).not.toBeInTheDocument();
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextDelete'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('下载')).toBeInTheDocument();
 
   fireEvent.click(screen.getByText('PC.Pages.CloudComputerManage.contextCopy'));
   expect(copySandboxFiles).not.toHaveBeenCalled();
@@ -486,4 +504,161 @@ it('拖动文件到文件夹调用移动接口', async () => {
     }),
   );
   expect(listSandboxFiles).toHaveBeenCalledTimes(2);
+});
+
+it('点击文件打开在线预览，文本文件展示内容', async () => {
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue({ ok: true, text: () => Promise.resolve('# preview') });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('brief.md'));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/sandbox-files/static/11/brief.md',
+        expect.objectContaining({ credentials: expect.any(String) }),
+      ),
+    );
+    expect(await screen.findByText('# preview|markdown')).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('文件夹空白区域右键显示新建文件夹菜单', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  const header = screen.getByText('PC.Pages.CloudComputerManage.columnName');
+  fireEvent.contextMenu(header, { clientX: 100, clientY: 100 });
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextNewFolder'),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextRename'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextCopy'),
+  ).not.toBeInTheDocument();
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextUpload'),
+  ).toBeInTheDocument();
+});
+
+it('空白区域拖拽框选多个条目，右键显示批量菜单并可多选移动', async () => {
+  const archiveFolder = {
+    ...folder,
+    name: 'archive',
+    path: 'archive',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [folder, file, archiveFolder],
+      counts: { total: 3, dirs: 2, files: 1 },
+      returned: 3,
+    },
+  });
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+
+  const rows = Array.from(
+    document.querySelectorAll<HTMLElement>('[data-entry-path]'),
+  );
+  rows.forEach((row, index) => {
+    vi.spyOn(row, 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      right: 200,
+      top: index * 50,
+      bottom: index * 50 + 40,
+      width: 200,
+      height: 40,
+      x: 0,
+      y: index * 50,
+      toJSON: () => ({}),
+    } as DOMRect);
+  });
+
+  const header = screen.getByText('PC.Pages.CloudComputerManage.columnName');
+  fireEvent.mouseDown(header, { button: 0, clientX: 0, clientY: 0 });
+  await act(async () => {
+    fireEvent.mouseMove(window, { clientX: 100, clientY: 70 });
+    fireEvent.mouseUp(window);
+  });
+
+  // 框选到 docs 与 brief.md（不含 archive），右键显示多选菜单
+  fireEvent.contextMenu(screen.getByText('docs'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.contextDelete'),
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByText('PC.Pages.CloudComputerManage.contextRename'),
+  ).not.toBeInTheDocument();
+
+  // 多选拖拽到未选中的 archive 文件夹
+  const dataTransfer = {
+    setData: vi.fn(),
+    setDragImage: vi.fn(),
+    effectAllowed: '',
+    dropEffect: '',
+  };
+  const docsRow = screen
+    .getByText('docs')
+    .closest('[data-entry-path]') as HTMLElement;
+  const archiveRow = screen
+    .getByText('archive')
+    .closest('[data-entry-path]') as HTMLElement;
+  fireEvent.dragStart(docsRow, { dataTransfer });
+  expect(dataTransfer.setDragImage).toHaveBeenCalledTimes(1);
+  fireEvent.dragOver(archiveRow, { dataTransfer });
+  fireEvent.drop(archiveRow, { dataTransfer });
+  await waitFor(() =>
+    expect(moveSandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      paths: ['docs', 'brief.md'],
+      destDir: 'archive',
+      conflictPolicy: 'rename',
+    }),
+  );
+});
+
+it('文件夹右键菜单上传文件时上传到该文件夹', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  fireEvent.contextMenu(screen.getByText('docs'), {
+    clientX: 100,
+    clientY: 100,
+  });
+  const uploadItem = screen.getByText(
+    'PC.Pages.CloudComputerManage.contextUpload',
+  );
+  const input = document.querySelector(
+    'input[type="file"]',
+  ) as HTMLInputElement;
+  const clickSpy = vi.spyOn(input, 'click').mockImplementation(() => {});
+  fireEvent.click(uploadItem);
+  expect(clickSpy).toHaveBeenCalled();
+  const file = new File(['hello'], 'menu.txt', { type: 'text/plain' });
+  fireEvent.change(input, { target: { files: [file] } });
+  await waitFor(() =>
+    expect(uploadSandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      path: 'docs',
+      relativePaths: ['menu.txt'],
+      files: [file],
+    }),
+  );
+  await waitFor(() =>
+    expect(listSandboxFiles).toHaveBeenLastCalledWith({
+      sandboxId: 11,
+      path: 'docs',
+      type: undefined,
+    }),
+  );
+  clickSpy.mockRestore();
 });
