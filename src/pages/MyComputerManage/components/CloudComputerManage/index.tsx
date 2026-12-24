@@ -239,6 +239,8 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   );
   const [uploading, setUploading] = useState(false);
   const [pastingPath, setPastingPath] = useState<string | null>(null);
+  const [draggingPath, setDraggingPath] = useState<string | null>(null);
+  const [dropTargetPath, setDropTargetPath] = useState<string | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const listRequestSeq = useRef(0);
@@ -790,6 +792,54 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     }
   };
 
+  const canDropInto = (
+    draggedPath: string | null,
+    target: SandboxFileEntryRes,
+  ) => {
+    if (!draggedPath || !target.isDir || target.isProtected) return false;
+    if (draggedPath === target.path) return false;
+    // 不能把文件夹拖入其自身子目录
+    if (target.path.startsWith(`${draggedPath}/`)) return false;
+    return true;
+  };
+
+  const handleMoveToFolder = async (
+    sourcePath: string,
+    targetFolder: SandboxFileEntryRes,
+  ) => {
+    if (selectedId === null || !canDropInto(sourcePath, targetFolder)) return;
+    try {
+      const res = await moveSandboxFiles({
+        sandboxId: selectedId,
+        paths: [sourcePath],
+        destDir: targetFolder.path,
+        conflictPolicy: 'rename',
+      });
+      const result = res.data?.results?.[0];
+      if (
+        res.code === SUCCESS_CODE &&
+        res.data &&
+        res.data.failed === 0 &&
+        result?.success !== false
+      ) {
+        // 移动成功后进入目标文件夹
+        setEditingPath(null);
+        setRenameValue('');
+        setCurrentPath(targetFolder.path);
+      } else {
+        message.error(
+          result?.error ||
+            result?.code ||
+            res.message ||
+            dict('PC.Pages.CloudComputerManage.moveFailed'),
+        );
+      }
+    } catch (error) {
+      console.error('[cloudComputer] move failed', error);
+      message.error(dict('PC.Pages.CloudComputerManage.moveFailed'));
+    }
+  };
+
   const handleUploadClick = () => {
     if (selectedId === null) return;
     uploadInputRef.current?.click();
@@ -899,6 +949,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     const ext = getExtension(entry);
     const kind = getFileKind(entry, ext);
     const canEnter = entry.isDir && !entry.isProtected;
+    const isDropTarget =
+      dropTargetPath === entry.path && canDropInto(draggingPath, entry);
+    const isDragging = draggingPath === entry.path;
     const subtitle = entry.isDir
       ? dict('PC.Pages.CloudComputerManage.itemCount', entry.childCount ?? 0)
       : ext
@@ -910,9 +963,48 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
         key={entry.path}
         className={cx(styles['file-row'], {
           [styles['file-row-enterable']]: canEnter,
+          [styles['row-dragging']]: isDragging,
+          [styles['drop-target']]: isDropTarget,
         })}
+        draggable={!entry.isProtected && editingPath !== entry.path}
         onClick={() => handleEnterFolder(entry)}
         onContextMenu={(event) => handleOpenContextMenu(event, entry)}
+        onDragStart={(event) => {
+          if (entry.isProtected || editingPath === entry.path) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer?.setData('text/plain', entry.path);
+          if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+          setContextMenu(null);
+          setDraggingPath(entry.path);
+        }}
+        onDragEnd={() => {
+          setDraggingPath(null);
+          setDropTargetPath(null);
+        }}
+        onDragOver={(event) => {
+          if (!canDropInto(draggingPath, entry)) return;
+          event.preventDefault();
+          if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+          if (dropTargetPath !== entry.path) setDropTargetPath(entry.path);
+        }}
+        onDragLeave={(event) => {
+          if (
+            dropTargetPath === entry.path &&
+            !event.currentTarget.contains(event.relatedTarget as Node | null)
+          ) {
+            setDropTargetPath(null);
+          }
+        }}
+        onDrop={(event) => {
+          if (!canDropInto(draggingPath, entry)) return;
+          event.preventDefault();
+          const sourcePath = draggingPath;
+          setDraggingPath(null);
+          setDropTargetPath(null);
+          if (sourcePath) void handleMoveToFolder(sourcePath, entry);
+        }}
         role={canEnter ? 'button' : undefined}
         tabIndex={canEnter ? 0 : undefined}
         onKeyDown={(event) => {

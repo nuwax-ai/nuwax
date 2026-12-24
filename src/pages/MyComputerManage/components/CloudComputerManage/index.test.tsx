@@ -478,5 +478,12 @@ it('拖动文件到文件夹调用移动接口', async () => {
       conflictPolicy: 'rename',
     }),
   );
-  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
+  await waitFor(() =>
+    expect(listSandboxFiles).toHaveBeenLastCalledWith({
+      sandboxId: 11,
+      path: 'docs',
+      type: undefined,
+    }),
+  );
+  expect(listSandboxFiles).toHaveBeenCalledTimes(2);
 });
