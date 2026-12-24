@@ -266,6 +266,16 @@ const formatBytes = (bytes?: number | null): string => {
   return `${trimNumber(value, digits)} ${units[unitIndex]}`;
 };
 
+// 已使用空间自带单位，最小单位 MB；总容量仍以 GB 展示
+const formatUsedStorage = (bytes: number): string => {
+  const mb = bytes / 1024 ** 2;
+  if (mb < 1024) return `${trimNumber(mb, mb >= 100 ? 0 : 1)} MB`;
+  const gb = mb / 1024;
+  if (gb < 1024) return `${trimNumber(gb, gb >= 100 ? 0 : 1)} GB`;
+  const tb = gb / 1024;
+  return `${trimNumber(tb, tb >= 100 ? 0 : 1)} TB`;
+};
+
 const formatGb = (bytes: number): string => {
   const gb = bytes / 1024 ** 3;
   return trimNumber(gb, gb >= 100 ? 0 : 1);
@@ -1313,7 +1323,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
   const disk = resources?.disk;
   const storageText = disk
-    ? `${formatGb(disk.usedBytes)} / ${formatGb(disk.totalBytes)} GB`
+    ? `${formatUsedStorage(disk.usedBytes)} / ${formatGb(disk.totalBytes)} GB`
     : '--';
   const storagePercent = disk
     ? Math.min(100, Math.max(0, disk.usedPercent))
