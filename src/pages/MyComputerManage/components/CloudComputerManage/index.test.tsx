@@ -687,3 +687,17 @@ it('列表数据量较大时启用虚拟滚动，不一次性渲染全部行', a
   expect(screen.getByText('file-0.txt')).toBeInTheDocument();
   expect(screen.queryByText('file-199.txt')).not.toBeInTheDocument();
 });
+
+it('再次点击当前云电脑仍会刷新并展示数据，不出现空白', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  expect(listSandboxFiles).toHaveBeenCalledTimes(1);
+
+  const computerButtons = screen.getAllByRole('button', {
+    name: '云电脑-Win11',
+  });
+  fireEvent.click(computerButtons[0]);
+  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
+  expect(screen.getByText('docs')).toBeInTheDocument();
+  expect(screen.getByText('brief.md')).toBeInTheDocument();
+});
