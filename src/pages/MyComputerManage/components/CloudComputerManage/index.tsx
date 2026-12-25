@@ -52,6 +52,7 @@ import {
 import type { InputRef } from 'antd';
 import {
   Button,
+  Checkbox,
   Empty,
   Input,
   Modal,
@@ -63,7 +64,13 @@ import {
   message,
 } from 'antd';
 import classNames from 'classnames';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { createPortal } from 'react-dom';
 import styles from './index.less';
 
@@ -576,6 +583,43 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     }
   }, [selectedId, currentPath, filter]);
 
+  /** 当前列表里可勾选的条目；受保护项不能选 */
+  const selectablePaths = useMemo(
+    () =>
+      entries.filter((entry) => !entry.isProtected).map((entry) => entry.path),
+    [entries],
+  );
+  const selectedSelectableCount = selectablePaths.filter((path) =>
+    selectedPaths.has(path),
+  ).length;
+  const allSelectableSelected =
+    selectablePaths.length > 0 &&
+    selectedSelectableCount === selectablePaths.length;
+  const someSelectableSelected =
+    selectedSelectableCount > 0 && !allSelectableSelected;
+
+  /** 表头勾选：已全选则清空，否则选中当前列表全部可选项 */
+  const handleToggleSelectAll = useCallback(() => {
+    setSelectedPaths(() => {
+      if (allSelectableSelected) return new Set();
+      return new Set(selectablePaths);
+    });
+  }, [allSelectableSelected, selectablePaths]);
+
+  /** 行首勾选：只切换当前条目，不影响其它已选项 */
+  const handleToggleEntrySelect = useCallback(
+    (entry: SandboxFileEntryRes, checked: boolean) => {
+      if (entry.isProtected) return;
+      setSelectedPaths((prev) => {
+        const next = new Set(prev);
+        if (checked) next.add(entry.path);
+        else next.delete(entry.path);
+        return next;
+      });
+    },
+    [],
+  );
+
   const isMarqueeActive = marquee !== null;
 
   // 鼠标左键拖拽框选文件 / 文件夹
@@ -877,7 +921,6 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       });
       return;
     }
-    setSelectedPaths(new Set());
     handleEntryOpen(entry);
   };
 
@@ -1107,7 +1150,6 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       return;
     }
     const multi = selectedPaths.size > 1 && selectedPaths.has(entry.path);
-    if (!multi) setSelectedPaths(new Set());
     if (multi) {
       positionContextMenu(event, entry, 2, true);
       return;
@@ -1121,7 +1163,6 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   const handleOpenBlankContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    setSelectedPaths(new Set());
     const canPaste = !!clipboard && clipboard.sandboxId === selectedId;
     const itemCount = 2 + (canPaste ? 1 : 0);
     positionContextMenu(event, null, itemCount, false);
@@ -1130,17 +1171,32 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   const handleBlankMouseDown = (event: React.MouseEvent) => {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
-    if (target.closest('[data-entry-path], button, input, a, textarea')) {
+    // 表头、行、勾选框都不是框选起点；点这些地方应保留当前勾选
+    if (
+      target.closest(
+        '[data-entry-path], [data-table-header], [data-selection-footer], button, input, a, textarea, .ant-checkbox-wrapper',
+      )
+    ) {
       return;
     }
+    const scrollEl = tableScrollRef.current;
+    if (scrollEl) {
+      const rect = scrollEl.getBoundingClientRect();
+      // 点滚动条只滚动列表，不启动框选，也不改勾选
+      const onVerticalScrollbar =
+        scrollEl.offsetWidth > scrollEl.clientWidth &&
+        event.clientX >= rect.left + scrollEl.clientWidth;
+      const onHorizontalScrollbar =
+        scrollEl.offsetHeight > scrollEl.clientHeight &&
+        event.clientY >= rect.top + scrollEl.clientHeight;
+      if (onVerticalScrollbar || onHorizontalScrollbar) return;
+    }
     event.preventDefault();
-    const additive = event.metaKey || event.ctrlKey || event.shiftKey;
-    const base = additive ? new Set(selectedPaths) : new Set<string>();
-    if (!additive) setSelectedPaths(new Set());
+    // 勾选后点击空白处保留已选项；拖拽框选在现有勾选上追加
     marqueeStartRef.current = {
       x: event.clientX,
       y: event.clientY,
-      base,
+      base: new Set(selectedPaths),
     };
     setMarquee({
       left: event.clientX,
@@ -1688,6 +1744,24 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
           }
         }}
       >
+        <span
+          className={styles['check-cell']}
+          onClick={(event) => event.stopPropagation()}
+          onMouseDown={(event) => event.stopPropagation()}
+          onKeyDown={(event) => event.stopPropagation()}
+        >
+          <Checkbox
+            checked={isSelected}
+            disabled={entry.isProtected}
+            aria-label={dict(
+              'PC.Pages.CloudComputerManage.selectItem',
+              entry.name,
+            )}
+            onChange={(event) =>
+              handleToggleEntrySelect(entry, event.target.checked)
+            }
+          />
+        </span>
         <div className={styles['name-cell']}>
           <span
             className={cx(
@@ -2012,7 +2086,22 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 onMouseDown={handleBlankMouseDown}
               >
                 {/* 表头固定在滚动容器外，滚动条只出现在文件列表区域 */}
-                <div className={styles['table-header']}>
+                <div className={styles['table-header']} data-table-header>
+                  <span
+                    className={styles['check-cell']}
+                    onClick={(event) => event.stopPropagation()}
+                    onMouseDown={(event) => event.stopPropagation()}
+                  >
+                    <Checkbox
+                      checked={allSelectableSelected}
+                      indeterminate={someSelectableSelected}
+                      disabled={selectablePaths.length === 0}
+                      aria-label={dict(
+                        'PC.Pages.CloudComputerManage.selectAll',
+                      )}
+                      onChange={handleToggleSelectAll}
+                    />
+                  </span>
                   <span>{dict('PC.Pages.CloudComputerManage.columnName')}</span>
                   <span className={styles['size-cell']}>
                     {dict('PC.Pages.CloudComputerManage.columnSize')}
@@ -2022,7 +2111,11 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                   </span>
                   <span />
                 </div>
-                <div ref={tableScrollRef} className={styles['table-scroll']}>
+                <div
+                  ref={tableScrollRef}
+                  className={styles['table-scroll']}
+                  data-file-list
+                >
                   <div className={styles['table-body']}>
                     {listLoading ? (
                       <div className={styles['loading-wrap']}>
@@ -2087,6 +2180,30 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                     )}
                   </div>
                 </div>
+                {selectedPaths.size > 0 && (
+                  <div
+                    className={styles['selection-footer']}
+                    data-selection-footer
+                    onMouseDown={(event) => event.stopPropagation()}
+                    onContextMenu={(event) => event.stopPropagation()}
+                  >
+                    <span className={styles['selection-footer-count']}>
+                      {dict(
+                        'PC.Pages.CloudComputerManage.selectedCount',
+                        selectedPaths.size,
+                      )}
+                    </span>
+                    <Button
+                      danger
+                      icon={<DeleteOutlined />}
+                      onClick={() =>
+                        handleBatchDelete(Array.from(selectedPaths))
+                      }
+                    >
+                      {dict('PC.Pages.CloudComputerManage.contextDelete')}
+                    </Button>
+                  </div>
+                )}
               </div>
             </>
           ) : computersLoading ? (

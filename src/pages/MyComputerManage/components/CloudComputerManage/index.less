@@ -200,6 +200,7 @@
 }
 
 .table-card {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -210,6 +211,28 @@
   overflow: hidden;
   container-name: file-table;
   container-type: inline-size;
+}
+
+.selection-footer {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border: 1px solid #eef0f3;
+  border-radius: 12px;
+  background-color: #fff;
+  box-shadow: 0 8px 24px -12px rgba(20, 20, 22, 22%);
+}
+
+.selection-footer-count {
+  font-size: 13px;
+  color: #3f3e48;
 }
 
 .table-scroll {
@@ -225,7 +248,7 @@
 
 .table-header {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 130px 76px;
+  grid-template-columns: 32px minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
@@ -246,9 +269,15 @@
   flex-direction: column;
 }
 
+.check-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .file-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 90px 130px 76px;
+  grid-template-columns: 32px minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
   height: 68px;
@@ -449,20 +478,27 @@
 @container file-table (max-width: 560px) {
   .table-header,
   .file-row {
-    grid-template-columns: minmax(0, 1fr) 72px 100px 64px;
-    gap: 8px;
-    padding: 12px 14px;
+    grid-template-columns: 28px minmax(0, 1fr) 72px 100px 56px;
+    gap: 6px;
+    padding: 12px 10px;
   }
 }
 
 @container file-table (max-width: 420px) {
   .table-header,
   .file-row {
-    grid-template-columns: minmax(0, 1fr) 92px 56px;
+    /* 窄容器仍给名称列留出图标和文字宽度，避免被勾选列挤没 */
+    grid-template-columns: 24px minmax(72px, 1fr) 80px 44px;
+    gap: 6px;
+    padding: 12px 8px;
   }
 
   .size-cell {
     display: none;
+  }
+
+  .name-cell {
+    gap: 8px;
   }
 }
 

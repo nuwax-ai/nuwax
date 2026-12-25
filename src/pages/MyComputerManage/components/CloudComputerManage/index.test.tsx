@@ -869,8 +869,13 @@ it('空白区域拖拽框选多个条目，右键显示批量菜单并可多选�
     } as DOMRect);
   });
 
-  const header = screen.getByText('PC.Pages.CloudComputerManage.columnName');
-  fireEvent.mouseDown(header, { button: 0, clientX: 0, clientY: 0 });
+  const fileList = document.querySelector('[data-file-list]');
+  expect(fileList).toBeTruthy();
+  fireEvent.mouseDown(fileList as HTMLElement, {
+    button: 0,
+    clientX: 0,
+    clientY: 0,
+  });
   await act(async () => {
     fireEvent.mouseMove(window, { clientX: 100, clientY: 70 });
     fireEvent.mouseUp(window);
@@ -882,8 +887,8 @@ it('空白区域拖拽框选多个条目，右键显示批量菜单并可多选�
     clientY: 100,
   });
   expect(
-    screen.getByText('PC.Pages.CloudComputerManage.contextDelete'),
-  ).toBeInTheDocument();
+    screen.getAllByText('PC.Pages.CloudComputerManage.contextDelete').length,
+  ).toBeGreaterThan(0);
   expect(
     screen.queryByText('PC.Pages.CloudComputerManage.contextRename'),
   ).not.toBeInTheDocument();
@@ -1002,6 +1007,97 @@ it('切换筛选 tab 时展示加载中并携带类型重新请求列表', async
       screen.queryByText('PC.Common.Global.loading'),
     ).not.toBeInTheDocument(),
   );
+});
+
+it('表头全选与行勾选可切换选中状态，且不会打开文件', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+
+  const selectAll = screen.getByRole('checkbox', {
+    name: 'PC.Pages.CloudComputerManage.selectAll',
+  });
+  const folderCheckbox = screen.getByRole('checkbox', {
+    name: 'PC.Pages.CloudComputerManage.selectItem:docs',
+  });
+  const fileCheckbox = screen.getByRole('checkbox', {
+    name: 'PC.Pages.CloudComputerManage.selectItem:brief.md',
+  });
+
+  fireEvent.click(selectAll);
+  expect(folderCheckbox).toBeChecked();
+  expect(fileCheckbox).toBeChecked();
+  expect(selectAll).toBeChecked();
+
+  fireEvent.click(selectAll);
+  expect(folderCheckbox).not.toBeChecked();
+  expect(fileCheckbox).not.toBeChecked();
+
+  fireEvent.click(fileCheckbox);
+  expect(fileCheckbox).toBeChecked();
+  expect(folderCheckbox).not.toBeChecked();
+  expect(selectAll).not.toBeChecked();
+  expect(selectAll).toBePartiallyChecked();
+  expect(screen.queryByTestId('file-preview')).not.toBeInTheDocument();
+
+  // 点表头文字不应清掉已勾选项
+  fireEvent.mouseDown(
+    screen.getByText('PC.Pages.CloudComputerManage.columnName'),
+    { button: 0, clientX: 80, clientY: 10 },
+  );
+  fireEvent.mouseUp(window);
+  expect(fileCheckbox).toBeChecked();
+  expect(folderCheckbox).not.toBeChecked();
+  expect(selectAll).toBePartiallyChecked();
+
+  // 点列表空白处也不应清掉已勾选项
+  const fileList = document.querySelector('[data-file-list]');
+  expect(fileList).toBeTruthy();
+  fireEvent.mouseDown(fileList as HTMLElement, {
+    button: 0,
+    clientX: 20,
+    clientY: 200,
+  });
+  fireEvent.mouseUp(window);
+  expect(fileCheckbox).toBeChecked();
+  expect(folderCheckbox).not.toBeChecked();
+  expect(selectAll).toBePartiallyChecked();
+});
+
+it('勾选后在列表下方显示删除栏，确认后走批量删除', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+
+  expect(
+    document.querySelector('[data-selection-footer]'),
+  ).not.toBeInTheDocument();
+
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: 'PC.Pages.CloudComputerManage.selectItem:brief.md',
+    }),
+  );
+  expect(document.querySelector('[data-selection-footer]')).toBeInTheDocument();
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.selectedCount:1'),
+  ).toBeInTheDocument();
+
+  const footer = document.querySelector(
+    '[data-selection-footer]',
+  ) as HTMLElement;
+  fireEvent.click(footer.querySelector('button') as HTMLButtonElement);
+  const okButton = await screen.findByRole('button', {
+    name: 'PC.Common.Global.confirm',
+  });
+  await act(async () => {
+    fireEvent.click(okButton);
+  });
+  await waitFor(() =>
+    expect(deleteSandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      paths: ['brief.md'],
+    }),
+  );
+  await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
 });
 
 it('再次点击当前云电脑仍会刷新并展示数据，不出现空白', async () => {
