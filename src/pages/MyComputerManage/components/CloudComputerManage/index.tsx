@@ -57,7 +57,6 @@ import {
   Modal,
   Progress,
   Radio,
-  Skeleton,
   Space,
   Spin,
   Tooltip,
@@ -268,6 +267,18 @@ const PREVIEW_TYPE_BY_EXTENSION: Record<string, FileType> = {
 };
 
 const TEXTUAL_PREVIEW_TYPES: FileType[] = ['text', 'markdown', 'html'];
+// 图片 / 音视频由浏览器直接请求 src，带不上本地开发的 Authorization，需先鉴权拉取再预览
+const NATIVE_MEDIA_PREVIEW_TYPES: FileType[] = ['image', 'video', 'audio'];
+
+/** 未登录时静态接口可能仍返回 200 + JSON 信封；真正的 .json 文件不能按 Content-Type 误判。 */
+const isPreviewAuthErrorText = (text: string): boolean => {
+  try {
+    const data = JSON.parse(text) as { code?: string | number };
+    return String(data?.code) === '4010';
+  } catch {
+    return false;
+  }
+};
 
 const getPreviewFileType = (entry: SandboxFileEntryRes): FileType | null => {
   const ext = getExtension(entry);
@@ -390,7 +401,8 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   onBack,
 }) => {
   const [computers, setComputers] = useState<UserComputerDto[]>([]);
-  const [computersLoading, setComputersLoading] = useState(false);
+  // 进入页面即请求云电脑列表，首屏先进入 loading，避免闪出空态
+  const [computersLoading, setComputersLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [currentPath, setCurrentPath] = useState('');
@@ -423,8 +435,10 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     null,
   );
   const [previewText, setPreviewText] = useState('');
+  const [previewObjectUrl, setPreviewObjectUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState(false);
+  const previewObjectUrlRef = useRef<string | null>(null);
 
   const uploadInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetPathRef = useRef('');
@@ -677,7 +691,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     setCurrentPath('');
     setFilter('all');
     setEntries([]);
-    setListMeta(null);
+    // 保留上次 counts，避免顶部 tab 数字先变成 0 再回填造成左右闪动
   };
 
   /** 重命名聚焦时：文件夹全选，文件只选中扩展名前的主体部分 */
@@ -698,11 +712,20 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     setCurrentPath(entry.path);
   };
 
+  const replacePreviewObjectUrl = (next: string | null) => {
+    const prev = previewObjectUrlRef.current;
+    if (prev && prev !== next) URL.revokeObjectURL(prev);
+    previewObjectUrlRef.current = next;
+    setPreviewObjectUrl(next);
+  };
+
   const handlePreview = (entry: SandboxFileEntryRes) => {
     if (entry.isProtected || entry.isDir) return;
     setPreviewEntry(entry);
     setPreviewText('');
+    replacePreviewObjectUrl(null);
     setPreviewError(false);
+    setPreviewLoading(true);
   };
 
   const handleEntryOpen = (entry: SandboxFileEntryRes) => {
@@ -732,27 +755,59 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     handleEntryOpen(entry);
   };
 
-  // 文本类文件在线预览：通过静态文件地址拉取文本内容
+  // 文本与图片 / 音视频预览：静态地址需带登录态拉取。img/video 直接请求带不上 Authorization
   useEffect(() => {
-    if (!previewEntry || selectedId === null) return;
+    if (!previewEntry || selectedId === null) {
+      replacePreviewObjectUrl(null);
+      return;
+    }
     const fileType = getPreviewFileType(previewEntry);
-    if (!fileType || !TEXTUAL_PREVIEW_TYPES.includes(fileType)) return;
+    const isTextPreview =
+      !!fileType && TEXTUAL_PREVIEW_TYPES.includes(fileType);
+    const isNativeMediaPreview =
+      !!fileType && NATIVE_MEDIA_PREVIEW_TYPES.includes(fileType);
+    if (!isTextPreview && !isNativeMediaPreview) return;
     let active = true;
     const url = getSandboxFileStaticUrl(selectedId, previewEntry.path);
     const auth = getBusinessFileRequestAuth(url);
     setPreviewLoading(true);
     setPreviewText('');
     setPreviewError(false);
+    replacePreviewObjectUrl(null);
     fetch(url, {
       credentials: auth.credentials,
       headers: auth.headers,
     })
-      .then((res) => {
-        if (!res.ok) throw new Error(`preview failed: ${res.status}`);
-        return res.text();
+      .then(async (res) => {
+        const contentType = res.headers.get('content-type') || '';
+        if (!res.ok) {
+          throw new Error(`preview failed: ${res.status}`);
+        }
+        if (isTextPreview) {
+          const text = await res.text();
+          // .json 本身就是 application/json，只有未登录信封才算失败
+          if (
+            contentType.includes('application/json') &&
+            isPreviewAuthErrorText(text)
+          ) {
+            throw new Error(`preview failed: ${res.status}`);
+          }
+          return { text } as const;
+        }
+        // 音视频 / 图片若拿到 JSON，说明静态地址没有返回文件内容
+        if (contentType.includes('application/json')) {
+          throw new Error(`preview failed: ${res.status}`);
+        }
+        const blob = await res.blob();
+        return { objectUrl: URL.createObjectURL(blob) } as const;
       })
-      .then((text) => {
-        if (active) setPreviewText(text);
+      .then((result) => {
+        if (!active) {
+          if ('objectUrl' in result) URL.revokeObjectURL(result.objectUrl);
+          return;
+        }
+        if ('text' in result) setPreviewText(result.text);
+        if ('objectUrl' in result) replacePreviewObjectUrl(result.objectUrl);
       })
       .catch((error) => {
         if (active) {
@@ -1614,7 +1669,10 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       );
     }
     const url = getSandboxFileStaticUrl(selectedId, previewEntry.path);
-    if (TEXTUAL_PREVIEW_TYPES.includes(fileType)) {
+    if (
+      TEXTUAL_PREVIEW_TYPES.includes(fileType) ||
+      NATIVE_MEDIA_PREVIEW_TYPES.includes(fileType)
+    ) {
       if (previewLoading) {
         return (
           <div className={styles['preview-loading']}>
@@ -1634,9 +1692,26 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
           </div>
         );
       }
+      if (TEXTUAL_PREVIEW_TYPES.includes(fileType)) {
+        return (
+          <FilePreview
+            content={previewText}
+            fileType={fileType}
+            height="60vh"
+            width="100%"
+          />
+        );
+      }
+      if (!previewObjectUrl) {
+        return (
+          <div className={styles['preview-loading']}>
+            <Spin />
+          </div>
+        );
+      }
       return (
         <FilePreview
-          content={previewText}
+          src={previewObjectUrl}
           fileType={fileType}
           height="60vh"
           width="100%"
@@ -1702,7 +1777,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             {dict('PC.Pages.CloudComputerManage.sidebarTitle')}
           </div>
           {computersLoading ? (
-            <Skeleton active paragraph={{ rows: 4 }} title={false} />
+            <div className={styles['sidebar-loading']}>
+              <Loading />
+            </div>
           ) : computers.length > 0 ? (
             <div className={styles['computer-list']}>
               {computers.map((item) => (
@@ -1722,7 +1799,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                   <EllipsisTooltip
                     className={styles['computer-name']}
                     text={item.name}
-                    placement="topLeft"
+                    placement="right"
                   />
                   <span
                     className={cx(styles['status-dot'], {
@@ -1883,6 +1960,10 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 </div>
               </div>
             </>
+          ) : computersLoading ? (
+            <div className={styles['loading-wrap']}>
+              <Loading />
+            </div>
           ) : (
             <div className={styles['empty-wrap']}>
               <Empty
