@@ -56,7 +56,7 @@ import {
   Input,
   Modal,
   Progress,
-  Radio,
+  Segmented,
   Space,
   Spin,
   Tooltip,
@@ -72,6 +72,19 @@ const cx = classNames.bind(styles);
 
 interface CloudComputerManageProps {
   onBack: () => void;
+  /** 我的电脑页是否已经查过云电脑列表 */
+  cacheReady?: boolean;
+  /** 已缓存的云电脑列表，有数据时进入本页不再重复请求 */
+  cachedComputers?: UserComputerDto[];
+  /** 已缓存的资源，按 sandboxId 存放 */
+  cachedResources?: Record<number, SandboxPodResourcesRes>;
+  /** 第一台云电脑的资源是否仍在查询 */
+  cachedResourcesLoading?: boolean;
+  /** 本页新查到的资源写回我的电脑页缓存 */
+  onResourcesLoaded?: (
+    sandboxId: number,
+    resources: SandboxPodResourcesRes,
+  ) => void;
 }
 
 interface CloudComputerClipboardItem {
@@ -399,10 +412,22 @@ const EntryName: React.FC<EntryNameProps> = ({ name, isProtected, suffix }) => (
  */
 const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   onBack,
+  cacheReady,
+  cachedComputers,
+  cachedResources,
+  cachedResourcesLoading,
+  onResourcesLoaded,
 }) => {
-  const [computers, setComputers] = useState<UserComputerDto[]>([]);
+  const usingCache = cacheReady !== undefined;
+  const onResourcesLoadedRef = useRef(onResourcesLoaded);
+  onResourcesLoadedRef.current = onResourcesLoaded;
+  const [computers, setComputers] = useState<UserComputerDto[]>(
+    cacheReady ? cachedComputers || [] : [],
+  );
   // 进入页面即请求云电脑列表，首屏先进入 loading，避免闪出空态
-  const [computersLoading, setComputersLoading] = useState(true);
+  const [computersLoading, setComputersLoading] = useState(
+    cacheReady === undefined ? true : !cacheReady,
+  );
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [currentPath, setCurrentPath] = useState('');
@@ -551,6 +576,30 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
   // 加载云电脑列表（仅展示云沙箱 scope=GLOBAL）
   useEffect(() => {
+    const applyComputers = (cloudComputers: UserComputerDto[]) => {
+      setComputers(cloudComputers);
+      setSelectedId((prev) => {
+        if (
+          prev !== null &&
+          cloudComputers.some((item) => item.sandboxId === prev)
+        ) {
+          return prev;
+        }
+        return cloudComputers[0]?.sandboxId ?? null;
+      });
+    };
+
+    // 我的电脑页已经查过列表时直接复用，没有数据才重新请求
+    if (usingCache) {
+      if (!cacheReady) {
+        setComputersLoading(true);
+        return;
+      }
+      applyComputers(cachedComputers || []);
+      setComputersLoading(false);
+      return;
+    }
+
     let active = true;
     const loadComputers = async () => {
       setComputersLoading(true);
@@ -558,19 +607,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
         const res = await getMyComputers();
         if (!active) return;
         if (res.code === SUCCESS_CODE) {
-          const cloudComputers = (res.data || []).filter(
-            (item) => item.scope === 'GLOBAL',
+          applyComputers(
+            (res.data || []).filter((item) => item.scope === 'GLOBAL'),
           );
-          setComputers(cloudComputers);
-          setSelectedId((prev) => {
-            if (
-              prev !== null &&
-              cloudComputers.some((item) => item.sandboxId === prev)
-            ) {
-              return prev;
-            }
-            return cloudComputers[0]?.sandboxId ?? null;
-          });
         }
       } catch (error) {
         if (active) {
@@ -585,18 +624,16 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     return () => {
       active = false;
     };
-  }, []);
+  }, [usingCache, cacheReady, cachedComputers]);
 
-  // 切换云电脑时加载上传配置与磁盘资源
+  // 切换云电脑时加载上传配置
   useEffect(() => {
     if (selectedId === null) {
       setFileConfig(null);
-      setResources(null);
       return;
     }
     let active = true;
     setFileConfig(null);
-    setResources(null);
     getSandboxFileConfig({ sandboxId: selectedId })
       .then((res) => {
         if (active && res.code === SUCCESS_CODE) {
@@ -606,10 +643,41 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       .catch((error) => {
         console.error('[cloudComputer] load file config failed', error);
       });
+    return () => {
+      active = false;
+    };
+  }, [selectedId]);
+
+  // 资源有缓存则复用，没有才请求
+  useEffect(() => {
+    if (selectedId === null) {
+      setResources(null);
+      return;
+    }
+    const cached = cachedResources?.[selectedId];
+    if (cached) {
+      setResources(cached);
+      return;
+    }
+
+    let active = true;
+    setResources(null);
+    // 第一台云电脑的资源还在路上时先等缓存，避免重复请求
+    if (
+      usingCache &&
+      cachedResourcesLoading &&
+      selectedId === cachedComputers?.[0]?.sandboxId
+    ) {
+      return () => {
+        active = false;
+      };
+    }
+
     getSandboxResources({ sandboxId: selectedId, includeProcesses: false })
       .then((res) => {
-        if (active && res.code === SUCCESS_CODE) {
+        if (active && res.code === SUCCESS_CODE && res.data) {
           setResources(res.data);
+          onResourcesLoadedRef.current?.(selectedId, res.data);
         }
       })
       .catch((error) => {
@@ -618,7 +686,13 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     return () => {
       active = false;
     };
-  }, [selectedId]);
+  }, [
+    selectedId,
+    cachedComputers,
+    cachedResources,
+    cachedResourcesLoading,
+    usingCache,
+  ]);
 
   // 加载当前目录一层子项
   useEffect(() => {
@@ -1431,27 +1505,38 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     ? Math.min(100, Math.max(0, disk.usedPercent))
     : 0;
 
-  const filterOptions: Array<{
-    value: SandboxFileSearchType;
-    label: string;
-    count: number;
-  }> = [
-    {
-      value: 'all',
-      label: dict('PC.Pages.CloudComputerManage.filterAll'),
-      count: counts.total,
-    },
-    {
-      value: 'dir',
-      label: dict('PC.Pages.CloudComputerManage.filterDirs'),
-      count: counts.dirs,
-    },
-    {
-      value: 'file',
-      label: dict('PC.Pages.CloudComputerManage.filterFiles'),
-      count: counts.files,
-    },
-  ];
+  const filterOptions = useMemo(
+    () => [
+      {
+        value: 'all' as const,
+        label: (
+          <>
+            {dict('PC.Pages.CloudComputerManage.filterAll')}
+            <span className={styles['tab-count']}>{counts.total}</span>
+          </>
+        ),
+      },
+      {
+        value: 'dir' as const,
+        label: (
+          <>
+            {dict('PC.Pages.CloudComputerManage.filterDirs')}
+            <span className={styles['tab-count']}>{counts.dirs}</span>
+          </>
+        ),
+      },
+      {
+        value: 'file' as const,
+        label: (
+          <>
+            {dict('PC.Pages.CloudComputerManage.filterFiles')}
+            <span className={styles['tab-count']}>{counts.files}</span>
+          </>
+        ),
+      },
+    ],
+    [counts.dirs, counts.files, counts.total],
+  );
 
   const renderEntry = (entry: SandboxFileEntryRes) => {
     const ext = getExtension(entry);
@@ -1728,19 +1813,11 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       title={dict('PC.Pages.CloudComputerManage.pageTitle')}
       hideScroll
       leftSlot={
-        <Radio.Group
-          className={styles['filter-tabs']}
+        <Segmented
           value={filter}
-          onChange={(event) => setFilter(event.target.value)}
-          buttonStyle="solid"
-        >
-          {filterOptions.map((option) => (
-            <Radio.Button key={option.value} value={option.value}>
-              {option.label}
-              <span className={styles['tab-count']}>{option.count}</span>
-            </Radio.Button>
-          ))}
-        </Radio.Group>
+          options={filterOptions}
+          onChange={(value) => setFilter(value as SandboxFileSearchType)}
+        />
       }
       rightSlot={
         <Space size={8}>
@@ -1823,10 +1900,11 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 <span>{storageText}</span>
               </div>
               <Progress
+                className={styles['storage-progress']}
                 percent={storagePercent}
                 showInfo={false}
-                strokeColor="#1f2329"
-                trailColor="#eef0f3"
+                strokeColor="#b9bac6"
+                trailColor="#eeeef3"
                 size="small"
               />
             </div>

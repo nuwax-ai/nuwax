@@ -15,13 +15,16 @@ import { copyTextToClipboard } from '@/utils/clipboard';
 import eventBus from '@/utils/eventBus';
 import {
   CloudOutlined,
+  CloudServerOutlined,
   DeleteOutlined,
   DesktopOutlined,
   EditOutlined,
   ExclamationCircleOutlined,
   KeyOutlined,
+  LaptopOutlined,
   MessageOutlined,
   PlusOutlined,
+  ReloadOutlined,
 } from '@ant-design/icons';
 import {
   Button,
@@ -29,8 +32,8 @@ import {
   Col,
   Empty,
   Modal,
-  Radio,
   Row,
+  Segmented,
   Skeleton,
   Space,
   Switch,
@@ -47,8 +50,29 @@ import styles from './index.less';
 const { confirm } = Modal;
 const cx = classNames.bind(styles);
 
+import CloudComputerBanner from './components/CloudComputerBanner';
 import CloudComputerManage from './components/CloudComputerManage';
 import EditComputerModal from './components/EditComputerModal';
+import { useCloudComputers } from './useCloudComputers';
+
+/**
+ * 按名称和描述挑选卡片封面图标，贴近设计稿中的台式机 / 笔记本 / 服务器。
+ * @param item 个人电脑配置
+ * @returns 对应的图标节点
+ */
+const getComputerCoverIcon = (item: SandboxItem): React.ReactNode => {
+  const text = `${item.name} ${item.description || ''}`.toLowerCase();
+  if (
+    /server|服务器|伺服器|docker/.test(text) ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(item.name.trim())
+  ) {
+    return <CloudServerOutlined />;
+  }
+  if (/macbook|laptop|笔记本|筆記本|book/.test(text)) {
+    return <LaptopOutlined />;
+  }
+  return <DesktopOutlined />;
+};
 
 /**
  * 我的电脑管理页面
@@ -63,10 +87,11 @@ const MyComputerManage: React.FC = () => {
   const location = useLocation();
   const { workCommercialEdition } = useCommercialEdition();
   const requestGeneration = useRef(0);
+  const cloudComputers = useCloudComputers(location);
 
-  const fetchList = async () => {
+  const fetchList = async (silent = false) => {
     const generation = ++requestGeneration.current;
-    setLoading(true);
+    if (!silent) setLoading(true);
     try {
       const res = await apiGetSandboxUserConfigList();
       if (
@@ -78,13 +103,20 @@ const MyComputerManage: React.FC = () => {
     } catch (error) {
       console.error('[myComputer] load failed', error);
     } finally {
-      if (generation === requestGeneration.current) setLoading(false);
+      // 静默刷新若取代了首屏请求，也要把 loading 关掉，否则会一直停在骨架屏
+      if (generation === requestGeneration.current) {
+        setLoading(false);
+      }
     }
   };
 
+  const fetchListRef = useRef(fetchList);
+  fetchListRef.current = fetchList;
+
   useEffect(() => {
-    const handleSandboxOnline = () => void fetchList();
+    const handleSandboxOnline = () => void fetchListRef.current(true);
     eventBus.on(EventTypeEnum.SandboxOnline, handleSandboxOnline);
+    // 进入页面查询一次个人电脑列表，之后只在上线事件、手动刷新或操作成功后更新
     void fetchList();
     return () => {
       eventBus.off(EventTypeEnum.SandboxOnline, handleSandboxOnline);
@@ -110,6 +142,48 @@ const MyComputerManage: React.FC = () => {
       deactivated: list.filter((item) => !item.isActive).length,
     }),
     [list],
+  );
+
+  const filterOptions = useMemo(
+    () => [
+      {
+        value: 'all' as const,
+        label: (
+          <>
+            {dict('PC.Pages.MyComputerManage.filterAll')}
+            <span className={styles['tab-count']}>{counts.all}</span>
+          </>
+        ),
+      },
+      {
+        value: 'online' as const,
+        label: (
+          <>
+            {dict('PC.Pages.MyComputerManage.filterOnline')}
+            <span className={styles['tab-count']}>{counts.online}</span>
+          </>
+        ),
+      },
+      {
+        value: 'offline' as const,
+        label: (
+          <>
+            {dict('PC.Pages.MyComputerManage.filterOffline')}
+            <span className={styles['tab-count']}>{counts.offline}</span>
+          </>
+        ),
+      },
+      {
+        value: 'deactivated' as const,
+        label: (
+          <>
+            {dict('PC.Pages.MyComputerManage.filterDeactivated')}
+            <span className={styles['tab-count']}>{counts.deactivated}</span>
+          </>
+        ),
+      },
+    ],
+    [counts],
   );
 
   // 切换在线/离线状态
@@ -212,35 +286,29 @@ const MyComputerManage: React.FC = () => {
   };
 
   if (view === 'cloud') {
-    return <CloudComputerManage onBack={() => setView('computers')} />;
+    return (
+      <CloudComputerManage
+        onBack={() => setView('computers')}
+        cacheReady={cloudComputers.ready}
+        cachedComputers={cloudComputers.computers}
+        cachedResources={cloudComputers.resourcesBySandboxId}
+        cachedResourcesLoading={cloudComputers.resourcesLoading}
+        onResourcesLoaded={cloudComputers.rememberResources}
+      />
+    );
   }
 
   return (
     <WorkspaceLayout
       title={dict('PC.Pages.MyComputerManage.pageTitle')}
       leftSlot={
-        <Radio.Group
+        <Segmented
           value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          buttonStyle="solid"
-        >
-          <Radio.Button value="all">
-            {dict('PC.Pages.MyComputerManage.filterAll')}
-            <span className={styles['tab-count']}>{counts.all}</span>
-          </Radio.Button>
-          <Radio.Button value="online">
-            {dict('PC.Pages.MyComputerManage.filterOnline')}
-            <span className={styles['tab-count']}>{counts.online}</span>
-          </Radio.Button>
-          <Radio.Button value="offline">
-            {dict('PC.Pages.MyComputerManage.filterOffline')}
-            <span className={styles['tab-count']}>{counts.offline}</span>
-          </Radio.Button>
-          <Radio.Button value="deactivated">
-            {dict('PC.Pages.MyComputerManage.filterDeactivated')}
-            <span className={styles['tab-count']}>{counts.deactivated}</span>
-          </Radio.Button>
-        </Radio.Group>
+          options={filterOptions}
+          onChange={(value) =>
+            setFilter(value as 'all' | 'online' | 'offline' | 'deactivated')
+          }
+        />
       }
       rightSlot={
         <Space size={8}>
@@ -260,6 +328,26 @@ const MyComputerManage: React.FC = () => {
         </Space>
       }
     >
+      <CloudComputerBanner
+        loading={cloudComputers.loading}
+        computer={cloudComputers.bannerComputer}
+        onOpenFileManage={() => setView('cloud')}
+      />
+      <div className={styles['status-bar']}>
+        <div className={styles['status-bar-left']}>
+          <span className={styles['status-dot']} />
+          <span>
+            {dict(
+              'PC.Pages.MyComputerManage.onlineSummary',
+              counts.online,
+              counts.all,
+            )}
+          </span>
+        </div>
+        <span className={styles['status-bar-right']}>
+          {dict('PC.Pages.MyComputerManage.allDevices')}
+        </span>
+      </div>
       {loading ? (
         <Row gutter={[24, 24]}>
           {[1, 2, 3, 4].map((item) => (
@@ -301,16 +389,14 @@ const MyComputerManage: React.FC = () => {
               <Card
                 className={styles['computer-card']}
                 cover={
-                  <div className={styles['cover-wrapper']}>
-                    {item.online ? (
-                      <div className={styles['placeholder-cover']}>
-                        <DesktopOutlined />
-                      </div>
-                    ) : (
-                      <div className={styles['placeholder-cover']}>
-                        <DesktopOutlined />
-                      </div>
-                    )}
+                  <div
+                    className={cx(styles['cover-wrapper'], {
+                      [styles['cover-offline']]: !item.online || !item.isActive,
+                    })}
+                  >
+                    <div className={styles['placeholder-cover']}>
+                      {getComputerCoverIcon(item)}
+                    </div>
                     <Tag
                       className={cx(styles['status-tag'], {
                         [styles['deactivated-tag']]: !item.isActive,
@@ -371,6 +457,17 @@ const MyComputerManage: React.FC = () => {
                       </Tooltip>
                     </Space>
                     <Space size={8}>
+                      <Tooltip
+                        title={dict('PC.Pages.MyComputerManage.refreshTooltip')}
+                      >
+                        <Button
+                          icon={<ReloadOutlined />}
+                          onClick={() => {
+                            void fetchList(true);
+                          }}
+                          className="action-btn"
+                        />
+                      </Tooltip>
                       <Tooltip
                         title={dict('PC.Pages.MyComputerManage.sessionTooltip')}
                       >

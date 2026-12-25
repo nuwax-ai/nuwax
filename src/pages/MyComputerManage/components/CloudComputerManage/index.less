@@ -126,6 +126,19 @@
   }
 }
 
+.storage-progress {
+  :global {
+    .ant-progress-inner {
+      background: #eeeef3;
+    }
+
+    .ant-progress-bg {
+      background: #b9bac6;
+      transition: width 0.3s ease;
+    }
+  }
+}
+
 .main {
   flex: 1;
   min-width: 0;
@@ -417,15 +430,6 @@
   align-items: center;
   justify-content: center;
   padding: 80px 20px;
-}
-
-.filter-tabs {
-  :global {
-    .ant-radio-button-wrapper {
-      display: inline-flex;
-      align-items: center;
-    }
-  }
 }
 
 .tab-count {

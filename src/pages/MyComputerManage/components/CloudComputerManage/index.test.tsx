@@ -226,6 +226,39 @@ it('仅展示云电脑，自动选中并加载当前目录列表', async () => {
   expect(screen.getByText('brief.md')).toBeInTheDocument();
 });
 
+it('已有云电脑和资源缓存时不再重复查询列表和资源', async () => {
+  render(
+    <CloudComputerManage
+      onBack={vi.fn()}
+      cacheReady
+      cachedComputers={[cloudComputer]}
+      cachedResources={{
+        11: {
+          alive: true,
+          disk: {
+            totalBytes: 100,
+            usedBytes: 40,
+            availableBytes: 60,
+            usedPercent: 40,
+            provisionedBytes: null,
+            source: 'volume',
+            sampledAt: '',
+          },
+        },
+      }}
+    />,
+  );
+  await act(async () => {});
+  expect(getMyComputers).not.toHaveBeenCalled();
+  expect(getSandboxResources).not.toHaveBeenCalled();
+  expect(listSandboxFiles).toHaveBeenCalledWith({
+    sandboxId: 11,
+    path: undefined,
+    type: undefined,
+  });
+  expect(screen.getAllByText('云电脑-Win11').length).toBeGreaterThan(0);
+});
+
 it('点击文件夹进入下一层目录', async () => {
   render(<CloudComputerManage onBack={vi.fn()} />);
   await act(async () => {});
