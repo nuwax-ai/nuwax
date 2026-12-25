@@ -241,6 +241,47 @@ test('dual-remote push reports failure when GitLab rejects the second publish', 
   assert.equal(await git(state.root, 'rev-parse', 'HEAD'), localHead);
 });
 
+test('an origin on GitHub stops the chain before the worktree, fetch or any push', async (t) => {
+  const state = await fixture(t);
+  // 合并式 test 流程会把 test 推到 origin；origin 是 GitHub 时 test 不能出现在那里
+  await git(
+    state.root,
+    'remote',
+    'set-url',
+    'origin',
+    'https://github.com/nuwax-ai/nuwax.git',
+  );
+  const before = await snapshot(state.root);
+  for (const dryRun of ['0', '1']) {
+    const failure = await deploy(state, state.root, { DRY_RUN: dryRun }).then(
+      () => assert.fail('origin 指向 GitHub 时必须停止提测'),
+      (error) => error,
+    );
+    assert.match(failure.stderr, /origin 指向 GitHub/);
+    assert.match(failure.stderr, /deploy_test_clean\.sh/);
+  }
+  assert.deepEqual(await snapshot(state.root), before);
+  await assert.rejects(fs.stat(state.deploy), { code: 'ENOENT' });
+  assert.deepEqual(await logLines(state.env.FIXTURE_BUILD_LOG), []);
+});
+
+test('a gitlab on GitHub stops the chain for SSH-style addresses too', async (t) => {
+  const state = await fixture(t);
+  await git(
+    state.root,
+    'remote',
+    'set-url',
+    'gitlab',
+    'git@github.com:nuwax-ai/nuwax.git',
+  );
+  const failure = await deploy(state, state.root).then(
+    () => assert.fail('gitlab 指向 GitHub 时必须停止提测'),
+    (error) => error,
+  );
+  assert.match(failure.stderr, /gitlab 指向 GitHub/);
+  assert.deepEqual(await logLines(state.env.FIXTURE_BUILD_LOG), []);
+});
+
 test('dirty dry-run preserves foreign worktrees, refs, index and mismatched adapter bytes', async (t) => {
   const state = await fixture(t);
   const foreign = path.join(state.temporary, '.nuwax-deploy-worktree');

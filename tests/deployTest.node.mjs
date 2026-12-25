@@ -378,6 +378,68 @@ test('a missing gitlab remote is auto-configured and the delivery still succeeds
   );
 });
 
+test('an origin on GitHub stops the fast lane before any fetch, merge or push', async (t) => {
+  const state = await fixture(t);
+  // 裸仓库仍在本机，只把配置地址改成 GitHub：test 不得推到 GitHub，脚本必须在任何 Git 写操作前停下
+  await git(
+    state.root,
+    'remote',
+    'set-url',
+    'origin',
+    'https://github.com/nuwax-ai/nuwax.git',
+  );
+  const before = await snapshot(state.root);
+  const heads = {
+    origin: await remoteHead(state, 'origin', 'test'),
+    gitlab: await remoteHead(state, 'gitlab', 'test'),
+  };
+  const failure = await deploy(state).then(
+    () => assert.fail('origin 指向 GitHub 时必须停止提测'),
+    (error) => error,
+  );
+  assert.match(failure.stderr, /origin 指向 GitHub/);
+  assert.match(failure.stderr, /deploy_test_clean\.sh/);
+  assert.deepEqual(await snapshot(state.root), before);
+  assert.equal(await remoteHead(state, 'origin', 'test'), heads.origin);
+  assert.equal(await remoteHead(state, 'gitlab', 'test'), heads.gitlab);
+  assert.deepEqual(await logLines(state.env.FIXTURE_GATE_LOG), []);
+  assert.deepEqual(await logLines(state.env.FIXTURE_BUILD_LOG), []);
+});
+
+test('a gitlab on GitHub stops real runs and rehearsals for every URL form', async (t) => {
+  const state = await fixture(t);
+  const before = await snapshot(state.root);
+  for (const [form, url] of [
+    ['scp', 'git@github.com:nuwax-ai/nuwax.git'],
+    ['ssh', 'ssh://git@github.com/nuwax-ai/nuwax.git'],
+  ]) {
+    await git(state.root, 'remote', 'set-url', 'gitlab', url);
+    for (const dryRun of ['0', '1']) {
+      const failure = await deploy(state, { DRY_RUN: dryRun }).then(
+        () => assert.fail(`gitlab 指向 GitHub（${form} 写法）时必须停止提测`),
+        (error) => error,
+      );
+      assert.match(failure.stderr, /gitlab 指向 GitHub/);
+    }
+  }
+  assert.deepEqual(await snapshot(state.root), before);
+});
+
+test('an origin on the internal host still delivers test to both remotes', async (t) => {
+  const state = await fixture(t);
+  const bare = await git(state.root, 'remote', 'get-url', 'origin');
+  const internal = 'https://git.yichamao.com/agent-platform/nuwax.git';
+  // 配置地址写成内网主机，insteadOf 把传输引回本机裸仓库
+  await git(state.root, 'config', '--add', `url.${bare}.insteadOf`, internal);
+  await git(state.root, 'remote', 'set-url', 'origin', internal);
+  const result = await deploy(state);
+  assert.match(result.stdout, /快速通道提测完成/);
+  assert.equal(
+    await remoteHead(state, 'origin', 'test'),
+    await remoteHead(state, 'gitlab', 'test'),
+  );
+});
+
 test('a clone without the local test branch gets it rebuilt from the remote', async (t) => {
   const state = await fixture(t);
   await remoteCommit(
