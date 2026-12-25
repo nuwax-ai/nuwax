@@ -1100,6 +1100,61 @@ it('勾选后在列表下方显示删除栏，确认后走批量删除', async (
   await waitFor(() => expect(listSandboxFiles).toHaveBeenCalledTimes(2));
 });
 
+it('勾选多项后删除其中一项，底部已选数量同步减少', async () => {
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: 'PC.Pages.CloudComputerManage.selectItem:docs',
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole('checkbox', {
+      name: 'PC.Pages.CloudComputerManage.selectItem:brief.md',
+    }),
+  );
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.selectedCount:2'),
+  ).toBeInTheDocument();
+
+  listSandboxFiles.mockResolvedValueOnce({
+    ...listResponse,
+    data: {
+      ...listResponse.data,
+      entries: [folder],
+      counts: { total: 1, dirs: 1, files: 0 },
+      returned: 1,
+    },
+  });
+
+  fireEvent.click(screen.getAllByRole('img', { name: 'delete' })[1]);
+  const okButton = await screen.findByRole('button', {
+    name: 'PC.Common.Global.confirm',
+  });
+  await act(async () => {
+    fireEvent.click(okButton);
+  });
+
+  await waitFor(() =>
+    expect(deleteSandboxFiles).toHaveBeenCalledWith({
+      sandboxId: 11,
+      paths: ['brief.md'],
+    }),
+  );
+  await waitFor(() =>
+    expect(screen.queryByText('brief.md')).not.toBeInTheDocument(),
+  );
+  expect(
+    screen.getByText('PC.Pages.CloudComputerManage.selectedCount:1'),
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('checkbox', {
+      name: 'PC.Pages.CloudComputerManage.selectItem:docs',
+    }),
+  ).toBeChecked();
+});
+
 it('再次点击当前云电脑仍会刷新并展示数据，不出现空白', async () => {
   render(<CloudComputerManage onBack={vi.fn()} />);
   await act(async () => {});

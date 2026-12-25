@@ -1030,6 +1030,13 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             result?.success !== false
           ) {
             message.success(dict('PC.Pages.CloudComputerManage.deleteSuccess'));
+            // 行内/右键删除成功后，把已删路径从多选里拿掉，底部数量才会跟着变
+            setSelectedPaths((prev) => {
+              if (!prev.has(entry.path)) return prev;
+              const next = new Set(prev);
+              next.delete(entry.path);
+              return next;
+            });
             setRefreshTick((tick) => tick + 1);
           } else {
             message.error(
