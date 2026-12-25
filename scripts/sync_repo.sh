@@ -753,7 +753,8 @@ if [ -n "${CURRENT}" ]; then
     else
       warn "${CURRENT} 快进失败：有未提交的改动与要更新的文件重叠，未处理"
     fi
-  elif [ -n "${TIP_SHA}" ]; then
+  elif [ -n "${TIP_SHA}" ] && [ "$(local_tip "${CURRENT}")" != "${TIP_SHA}" ]; then
+    # 与远端完全一致不是「没有自动合并」，不提示
     log "ℹ️  ${CURRENT} 与 ${TIP_REF} 不是快进关系（本地有未推送提交，或两边各有新提交），没有自动合并"
   fi
 

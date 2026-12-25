@@ -609,3 +609,32 @@ test('远端没被重写时只做日常同步；备份引用可以清理', async
   assert.equal(await f.backups(), 0);
   assert.equal(await w(['rev-parse', 'origin/test']), old.testTip);
 });
+
+test('当前分支与远端一致时不提示「不是快进关系」', async (t) => {
+  const f = await build(t);
+  const { w } = f;
+  // 当前分支就是版本分支本身，和远端一模一样
+  await w(['checkout', '-q', '-b', 'feat-2026.1.1', 'origin/feat-2026.1.1']);
+  const before = await w(['rev-parse', 'HEAD']);
+
+  const daily = await sync(f.work);
+  assert.equal(daily.code, 0, daily.out);
+  assert.doesNotMatch(daily.out, /不是快进关系/, daily.out);
+  assert.equal(await w(['rev-parse', 'HEAD']), before);
+
+  // 迁移之后当前分支仍与远端一致，同样不提示
+  await f.rewriteRemotes();
+  const migrated = await sync(f.work);
+  assert.equal(migrated.code, 0, migrated.out);
+  assert.doesNotMatch(migrated.out, /不是快进关系/, migrated.out);
+  assert.equal(
+    await w(['rev-parse', 'HEAD']),
+    await w(['rev-parse', 'origin/feat-2026.1.1']),
+  );
+
+  // 本地确实比远端多提交时才提示
+  await put(f.work, 'src/local.ts', 'local\n');
+  await commitAt(f.work, 'feat: local', 1_800_000_000);
+  const ahead = await sync(f.work);
+  assert.match(ahead.out, /feat-2026\.1\.1 与 \S+ 不是快进关系/);
+});
