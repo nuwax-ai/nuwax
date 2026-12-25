@@ -305,32 +305,6 @@ expect_remote() {
   [ "$actual" = "$3" ] || die "$1/$2 出现并发更新（预期 ${3:-不存在}，实际 ${actual:-不存在}），停止；不自动合入或覆盖"
 }
 
-# 配置里的远程地址。不用 git remote get-url：它会套用 insteadOf，
-# 把 https://git.yichamao.com 改写成实际传输地址后，主机判断会落空。
-configured_remote_url() {
-  git config --get "remote.${1}.url" 2>/dev/null || true
-}
-
-# 从远程 URL 解析主机名，用来区分内网仓库和 GitHub。
-# https、ssh:// 与 git@host:path 都能解析，端口会被去掉。
-# file:// 和本地路径没有可识别的主机，返回空字符串。
-url_host() {
-  local url="$1" host
-  url="${url%.git}"
-  url="${url%/}"
-  if [[ "$url" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+@)?([^/:]+) ]]; then
-    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
-    printf '%s' "${host%%:*}"
-    return 0
-  fi
-  if [[ "$url" =~ ^([^@]+@)?([^:]+):(.+)$ ]]; then
-    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
-    printf '%s' "${host%%:*}"
-    return 0
-  fi
-  printf ''
-}
-
 # 内网仓库主机。默认 git.yichamao.com；设置 GITLAB_REMOTE_URL 时跟该地址的主机走。
 internal_repository_host() {
   url_host "${GITLAB_REMOTE_URL:-https://git.yichamao.com/agent-platform/nuwax.git}"
