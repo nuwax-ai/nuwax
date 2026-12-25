@@ -301,6 +301,8 @@ export interface ChatMessageDto {
   finished?: boolean;
   // 完成原因
   finishReason?: string;
+  // 失败轮展示用错误原因（平台单独落库，不进入模型上下文）
+  errorMessage?: string;
   // 执行过程输出数据
   componentExecutedList: any[];
   metadata?: unknown;

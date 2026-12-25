@@ -1,3 +1,4 @@
+import { hydrateHistoryFailureStatus } from '@/features/conversation/domain/historyFailureStatus';
 import { AssistantRoleEnum, MessageTypeEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
 import type { MessageInfo } from '@/types/interfaces/conversationInfo';
@@ -971,6 +972,321 @@ describe('preserveOptimisticMessageTail', () => {
       status: MessageStatusEnum.Complete,
       thinkingFinished: true,
     });
+  });
+
+  it('漏收 ERROR 后，同一失败快照补入 errorMessage 且保留本地正文与 finalResult', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: '本地已收到的部分正文',
+        status: MessageStatusEnum.Error,
+        finalResult: {
+          success: false,
+          error: limitError,
+          outputText: '本地已收到的部分正文',
+        } as MessageInfo['finalResult'],
+      }),
+    );
+    const incoming = [
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '本地已收到的部分正文',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ];
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `本地已收到的部分正文\n\n${limitError}`,
+      errorMessage: limitError,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `本地已收到的部分正文\n\n${limitError}`,
+      },
+    });
+    // 再次收到同一失败快照不重复追加错误原因。
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1]).toMatchObject({
+      text: `本地已收到的部分正文\n\n${limitError}`,
+      finalResult: {
+        outputText: `本地已收到的部分正文\n\n${limitError}`,
+      },
+    });
+  });
+
+  it('本地最终回答和流式正文都无可见内容时，用失败快照的可见回答补最终回答并保留本地工具轨迹', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: toolTag,
+        status: MessageStatusEnum.Error,
+        finalResult: {
+          success: false,
+          error: limitError,
+          outputText: ' \n',
+        } as MessageInfo['finalResult'],
+      }),
+    );
+    const incoming = [
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '快照中已落库的完整回答',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ];
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `${toolTag}\n\n${limitError}`,
+      errorMessage: limitError,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `快照中已落库的完整回答\n\n${limitError}`,
+      },
+    });
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(`${toolTag}\n\n${limitError}`);
+    expect(repeated[1].finalResult?.outputText).toBe(
+      `快照中已落库的完整回答\n\n${limitError}`,
+    );
+  });
+
+  it('先收到 ERROR 再合并失败快照时，排除已追加错误提示后仍采用快照完整回答', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const localAfterError = `${toolTag}\n\n${limitError}`;
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: localAfterError,
+        status: MessageStatusEnum.Error,
+        finalResult: {
+          success: false,
+          error: limitError,
+          outputText: localAfterError,
+        } as MessageInfo['finalResult'],
+      }),
+    );
+    const incoming = [
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '快照中已落库的完整回答',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ];
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: localAfterError,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `快照中已落库的完整回答\n\n${limitError}`,
+      },
+    });
+  });
+
+  it('漏收 FINAL_RESULT：PROCESSING/ERROR 后空最终结果合并快照保留本地工具轨迹并补最终回答', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const toolTag =
+      '<div><markdown-custom-process executeId="e1" type="Mcp" status="FINISHED"></markdown-custom-process></div>';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${toolTag}\n\n${limitError}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        text: '快照已落库的完整回答',
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1]).toMatchObject({
+      clientRenderKey: optimisticAsstId,
+      status: MessageStatusEnum.Error,
+      text: `${toolTag}\n\n快照已落库的完整回答\n\n${limitError}`,
+      finalResult: {
+        success: false,
+        error: limitError,
+        outputText: `快照已落库的完整回答\n\n${limitError}`,
+      },
+    });
+    // 同一失败快照再次到达时，V1 正文与最终回答都不重复追加正文或错误原因。
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(
+      `${toolTag}\n\n快照已落库的完整回答\n\n${limitError}`,
+    );
+    expect(repeated[1].finalResult?.outputText).toBe(
+      `快照已落库的完整回答\n\n${limitError}`,
+    );
+  });
+
+  it('漏收 FINAL_RESULT：本地两张工具卡而快照只含第一张卡时，恢复不重复也不重排轨迹', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}\n\n${limitError}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 断连后落库的快照只带第一张卡和完整回答，第二张卡只在本地流式轨迹里。
+        text: `${card('e1')}\n\n快照完整回答`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    // e1 只出现一次且仍在 e2 之前；e2 保留；快照里本地没有的内容（完整回答）接在轨迹之后。
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card('e2')}\n\n快照完整回答\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `快照完整回答\n\n${limitError}`,
+    );
+    const repeated = reconcileConversationSnapshotMessages(merged, incoming);
+    expect(repeated[1].text).toBe(merged[1].text);
+  });
+
+  it('漏收 FINAL_RESULT：去掉快照里重复的工具卡后保留块边界，列表仍从独立行开始', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 快照正文：说明段、本地已有的 e1 卡、紧跟一个列表。
+        text: `已有说明\n\n${card('e1')}\n\n- 列表正文`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    // 删除重复卡不能把说明段和列表粘成一行。
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card(
+        'e2',
+      )}\n\n已有说明\n\n- 列表正文\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `已有说明\n\n- 列表正文\n\n${limitError}`,
+    );
+  });
+
+  it('漏收 FINAL_RESULT：去掉重复工具卡只动卡片区间，后面代码块里的空行原样保留', () => {
+    const limitError =
+      '模型输出达到上限，回答未完整生成。请分步重试，或缩小本次任务范围。';
+    const card = (executeId: string) =>
+      `<div><markdown-custom-process executeId="${executeId}" type="Mcp" status="FINISHED"></markdown-custom-process></div>`;
+    const codeBlock = '```python\na = 1\n\n\n\nb = 2\n```';
+    const current = appendOutgoingConversationMessages(
+      [],
+      optimisticUser('失败任务'),
+      optimisticAsst({
+        text: `${card('e1')}\n\n${card('e2')}`,
+        status: MessageStatusEnum.Error,
+      }),
+    );
+    const incoming = hydrateHistoryFailureStatus([
+      persistedUser('失败任务', 101),
+      {
+        id: 103,
+        index: 2,
+        role: AssistantRoleEnum.ASSISTANT,
+        // 快照以重复卡开头，后面正文里的代码块带有多个连续空行。
+        text: `${card('e1')}\n\n说明\n\n${codeBlock}`,
+        finished: true,
+        finishReason: 'ERROR',
+        errorMessage: limitError,
+      } as MessageInfo,
+    ]);
+
+    const merged = reconcileConversationSnapshotMessages(current, incoming);
+
+    expect(merged[1].text).toBe(
+      `${card('e1')}\n\n${card('e2')}\n\n说明\n\n${codeBlock}\n\n${limitError}`,
+    );
+    expect(merged[1].finalResult?.outputText).toBe(
+      `说明\n\n${codeBlock}\n\n${limitError}`,
+    );
   });
 });
 

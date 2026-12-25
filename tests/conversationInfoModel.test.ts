@@ -577,9 +577,12 @@ describe('conversationInfo model', () => {
 
     expect(mockSyncTerminalConversationTaskStatus).not.toHaveBeenCalled();
     expect(result.current.isConversationActive).toBe(false);
-    expect(
-      result.current.messageList.some((item) => item.id === assistantId),
-    ).toBe(true);
+    const failedMessage = result.current.messageList.find(
+      (item) => item.id === assistantId,
+    );
+    expect(failedMessage).toBeTruthy();
+    // 明确失败不能再落成 Complete（否则绿勾“运行完毕”覆盖失败终态）。
+    expect(failedMessage?.status).toBe(MessageStatusEnum.Error);
   });
 
   it('SSE onClose：终态查询未返回时也立即释放本地活跃态', async () => {

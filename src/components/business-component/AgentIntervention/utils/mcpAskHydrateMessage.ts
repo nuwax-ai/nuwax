@@ -1,3 +1,4 @@
+import { hydrateHistoryFailureStatus } from '@/features/conversation/domain/historyFailureStatus';
 import type { MessageInfo } from '@/types/interfaces/conversationInfo';
 import { mcpAskResolutionKey } from '@/utils/mcpAskResolution';
 import type { McpAskInteraction } from '../types/mcpAskIntervention';
@@ -65,13 +66,17 @@ export function hydrateMcpAskInteractionsInMessageList(
   messageList: MessageInfo[] = [],
   contextMessageList: MessageInfo[] = messageList,
 ): MessageInfo[] {
-  const hydratedList = messageList.map((message) =>
+  // 历史接口只带落库字段（finished/finishReason），先按平台失败标记恢复失败轮状态，
+  // 再做 MCP Ask 水合，避免重开历史会话把失败轮显示成“运行完毕”。
+  const statusHydratedList = hydrateHistoryFailureStatus(messageList);
+  const statusHydratedContext = hydrateHistoryFailureStatus(contextMessageList);
+  const hydratedList = statusHydratedList.map((message) =>
     hydrateMcpAskInteractionsFromExecutedComponents(message),
   );
 
   // 回执匹配依赖完整上下文中同标题 Ask 的数量与顺序。不能把未 hydrate 的
   // 原始历史传入，否则旧表单的「我已填写…」会误匹配到最新的同标题 Ask。
-  const hydratedContext = contextMessageList.map((message) =>
+  const hydratedContext = statusHydratedContext.map((message) =>
     hydrateMcpAskInteractionsFromExecutedComponents(message),
   );
 

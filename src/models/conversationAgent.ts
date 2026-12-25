@@ -2,6 +2,7 @@ import {
   findProcessingOwnerIndex,
   reduceProcessingEvent,
 } from '@/features/conversation/domain/reduceProcessingEvent';
+import { reduceTerminalEvent } from '@/features/conversation/domain/reduceTerminalEvent';
 import { useConversationStopRequest } from '@/hooks/useConversationStopRequest';
 import { usePageModel } from '@/modelScopes/usePageModel';
 /**
@@ -706,12 +707,23 @@ export default () => {
           );
         }
 
+        const terminalTaskStatus = resolveTerminalTaskStatus(
+          data?.success,
+          data,
+          res,
+        );
         newMessage = {
           ...(reconcileFinalMessageState(currentMessage, data) || {}),
           // 终态兜底收口：流若结束于思考中，text 里的思考标签保持 finished 形态
           text: closeOpenThinkBlock(),
           thinkingFinished: true,
-          status: MessageStatusEnum.Complete,
+          // 与 runtime 线 reduceTerminalEvent 同口径：明确失败（FINAL_RESULT
+          // success=false 且非取消/任务冲突）不能再被写成 Complete，否则绿勾“运行完毕”
+          // 会覆盖失败终态。
+          status:
+            terminalTaskStatus === TaskStatus.FAILED
+              ? MessageStatusEnum.Error
+              : MessageStatusEnum.Complete,
           finalResult: data,
           requestId: res.requestId,
         };
@@ -729,7 +741,7 @@ export default () => {
         applyTerminalTaskStatus(
           setConversationInfo,
           params.conversationId,
-          resolveTerminalTaskStatus(data?.success, data, res),
+          terminalTaskStatus,
         );
 
         // 用户主动取消任务
@@ -748,12 +760,13 @@ export default () => {
       }
       // ERROR事件
       if (eventType === ConversationEventTypeEnum.ERROR) {
-        newMessage = {
-          ...currentMessage,
-          text: closeOpenThinkBlock(),
-          thinkingFinished: true,
-          status: MessageStatusEnum.Error,
-        };
+        newMessage = reduceTerminalEvent(
+          list,
+          currentMessage?.id?.toString(),
+          res,
+          (message) => message,
+          () => closeOpenThinkBlock(),
+        ).message;
         // 会话出错即终态：立即把会话 taskStatus 落为 FAILED（等同已停止），
         // 否则本地会固化在 EXECUTING，导致停止按钮常驻、队列因 taskExecuting 永不消费。
         // 同步补偿侧栏「最近使用/会话记录」列表，清除其「执行中」标记。
