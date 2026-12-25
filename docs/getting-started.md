@@ -35,7 +35,7 @@ npm run dev                               # 默认 http://localhost:3000，PORT=
 | 改类型门覆盖的域 | `npm run typecheck`（分域，见 [typecheck-domains](./typecheck-domains.md)；全库 `tsc` 有存量错误，不作门） |
 | 改 scripts/ 或提测脚本 | `npm run test:scripts` |
 | 提交 | `git commit` 走 husky：prettier + conventional message（`type(scope): subject`） |
-| 提测 | 全链 `bash scripts/deploy_sync_test.sh`；代码已在 dev 用快速通道 `bash deploy_test.sh`，见 [提测 runbook](./deploy-sync-test-runbook.md) |
+| 提测 | `bash deploy_test_clean.sh`（当前入口，test 只推内网 GitLab）；旧的全链、快速通道仅在内网克隆可用，见 [提测 runbook](./deploy-sync-test-runbook.md) |
 
 ## 4. 需求流程（按大小）
 
