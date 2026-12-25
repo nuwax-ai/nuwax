@@ -13,6 +13,7 @@ import {
   clearLegacyConversationDebugSettings,
   CONVERSATION_RENDERER_DEFAULT,
   loadConversationRendererPreferences,
+  resolveConversationDisplay,
   resolveConversationRenderer,
   setConversationRendererUrlOverride,
 } from '@/utils/conversationRendererPreference';
@@ -132,14 +133,34 @@ describe('renderPreferences', () => {
     expect(hiddenCount).toBe(2);
   });
 
-  it('外层轨迹默认态：运行轮展开；终态与历史轮均收起', () => {
-    expect(defaultTraceExpanded({ running: true }, 'focused')).toBe(true);
-    expect(defaultTraceExpanded({ running: false }, 'focused')).toBe(false);
-    expect(defaultTraceExpanded({ running: false }, 'balanced')).toBe(false);
-    expect(defaultTraceExpanded({ running: false }, 'detailed')).toBe(false);
-    expect(defaultTraceExpanded({ running: false }, 'balanced', true)).toBe(
-      false,
-    );
+  it('外层轨迹默认态：collapsed 运行中也收起；standard 保持旧默认', () => {
+    // 缺省即 collapsed：运行中、终态一律收起
+    expect(defaultTraceExpanded({ running: true }, {})).toBe(false);
+    expect(
+      defaultTraceExpanded({ running: true }, { disclosure: 'collapsed' }),
+    ).toBe(false);
+    expect(
+      defaultTraceExpanded({ running: false }, { disclosure: 'collapsed' }),
+    ).toBe(false);
+
+    // standard：运行轮展开，终态有最终回答时收起
+    expect(
+      defaultTraceExpanded({ running: true }, { disclosure: 'standard' }),
+    ).toBe(true);
+    expect(
+      defaultTraceExpanded({ running: false }, { disclosure: 'standard' }),
+    ).toBe(false);
+    // standard：终态无最终回答但有过程节点时展开
+    expect(
+      defaultTraceExpanded(
+        {
+          running: false,
+          finalAnswer: { text: '', source: 'none' },
+          nodes: [node('tool')],
+        },
+        { disclosure: 'standard' },
+      ),
+    ).toBe(true);
   });
 });
 
@@ -147,6 +168,8 @@ describe('conversationRendererPreference', () => {
   afterEach(() => {
     localStorage.clear();
     setSearch('');
+    delete (window as Window & { __NUWAX_HOST_CONFIG__?: unknown })
+      .__NUWAX_HOST_CONFIG__;
     vi.restoreAllMocks();
   });
 
@@ -167,6 +190,46 @@ describe('conversationRendererPreference', () => {
     expect(loadConversationRendererPreferences()).toEqual({
       preset: 'balanced',
       nodeOverrides: {},
+      disclosure: 'collapsed',
+    });
+  });
+
+  it('展示配置优先级：URL 调试 > 客户端注入 > 默认', () => {
+    expect(resolveConversationDisplay()).toEqual({
+      preset: 'balanced',
+      disclosure: 'collapsed',
+    });
+
+    (
+      window as Window & {
+        __NUWAX_HOST_CONFIG__?: { conversation?: Record<string, unknown> };
+      }
+    ).__NUWAX_HOST_CONFIG__ = {
+      conversation: { preset: 'detailed', disclosure: 'standard' },
+    };
+    expect(resolveConversationDisplay()).toEqual({
+      preset: 'detailed',
+      disclosure: 'standard',
+    });
+
+    setSearch('?conversationPreset=focused&conversationDisclosure=collapsed');
+    expect(resolveConversationDisplay()).toEqual({
+      preset: 'focused',
+      disclosure: 'collapsed',
+    });
+  });
+
+  it('忽略客户端注入的非法值，回落默认', () => {
+    (
+      window as Window & {
+        __NUWAX_HOST_CONFIG__?: { conversation?: Record<string, unknown> };
+      }
+    ).__NUWAX_HOST_CONFIG__ = {
+      conversation: { preset: 'verbose', disclosure: 'open' },
+    };
+    expect(resolveConversationDisplay()).toEqual({
+      preset: 'balanced',
+      disclosure: 'collapsed',
     });
   });
 
