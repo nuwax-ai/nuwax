@@ -57,7 +57,6 @@ import {
   Modal,
   Progress,
   Radio,
-  Skeleton,
   Space,
   Spin,
   Tooltip,
@@ -390,7 +389,8 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
   onBack,
 }) => {
   const [computers, setComputers] = useState<UserComputerDto[]>([]);
-  const [computersLoading, setComputersLoading] = useState(false);
+  // 进入页面即请求云电脑列表，首屏先进入 loading，避免闪出空态
+  const [computersLoading, setComputersLoading] = useState(true);
   const [selectedId, setSelectedId] = useState<number | null>(null);
 
   const [currentPath, setCurrentPath] = useState('');
@@ -677,7 +677,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     setCurrentPath('');
     setFilter('all');
     setEntries([]);
-    setListMeta(null);
+    // 保留上次 counts，避免顶部 tab 数字先变成 0 再回填造成左右闪动
   };
 
   /** 重命名聚焦时：文件夹全选，文件只选中扩展名前的主体部分 */
@@ -1702,7 +1702,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
             {dict('PC.Pages.CloudComputerManage.sidebarTitle')}
           </div>
           {computersLoading ? (
-            <Skeleton active paragraph={{ rows: 4 }} title={false} />
+            <div className={styles['sidebar-loading']}>
+              <Loading />
+            </div>
           ) : computers.length > 0 ? (
             <div className={styles['computer-list']}>
               {computers.map((item) => (
@@ -1722,7 +1724,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                   <EllipsisTooltip
                     className={styles['computer-name']}
                     text={item.name}
-                    placement="topLeft"
+                    placement="right"
                   />
                   <span
                     className={cx(styles['status-dot'], {
@@ -1883,6 +1885,10 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 </div>
               </div>
             </>
+          ) : computersLoading ? (
+            <div className={styles['loading-wrap']}>
+              <Loading />
+            </div>
           ) : (
             <div className={styles['empty-wrap']}>
               <Empty
