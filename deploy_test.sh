@@ -1,9 +1,10 @@
 #!/bin/bash
 #
-# deploy_test.sh —— 快速通道：dev → test 一键提测（构建 + 推 origin/test 与 gitlab/test）
+# deploy_test.sh —— 快速通道：dev → test 一键提测（构建 + 推 test 到 origin 与 gitlab，仅限两个远端都是内网仓库的克隆）
 #
 # 适用：代码已经在 dev（双远端任一侧）上，只想尽快出一版测试环境。
 # 个人分支 → 版本分支 → dev → test 的全链提测走 scripts/deploy_sync_test.sh。
+# origin 或 gitlab 指向 GitHub 时启动即停止：test 只在内网仓库维护，改用 deploy_test_clean.sh。
 #
 # 流程：
 #   1. 预检：主仓/子仓无文件改动、无未解决冲突；子模块版本偏差自动对齐；fetch 双远端
@@ -72,6 +73,7 @@ main() {
   CURRENT_STEP="预检"
   # 同事克隆可能没配 gitlab 远端：缺失时自动补配（内网测试环境落点），否则第一步 fetch 就挂
   ensure_gitlab_remote
+  assert_test_stays_internal
 
   log "快速通道提测：${DEV_BRANCH} → ${TEST_BRANCH}（推 origin + gitlab，M 端源 ${MOBILE_BUILD_REPO:-nuwax-mobile@origin}，质量门 GATE=${GATE}）"
 

@@ -88,6 +88,44 @@ ensure_gitlab_remote() {
   log "已自动补配 gitlab 远端 → ${url}"
 }
 
+# 远端在配置里的地址。不用 git remote get-url：它会套用 insteadOf，
+# 把 https://git.yichamao.com 改写成实际传输地址后，主机判断会落空。
+configured_remote_url() {
+  git config --get "remote.${1}.url" 2>/dev/null || true
+}
+
+# 从远程 URL 解析主机名，用来区分内网仓库和 GitHub。
+# https、ssh:// 与 git@host:path 都能解析，端口会被去掉。
+# file:// 和本地路径没有可识别的主机，返回空字符串。
+url_host() {
+  local url="$1" host
+  url="${url%.git}"
+  url="${url%/}"
+  if [[ "$url" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+@)?([^/:]+) ]]; then
+    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
+    printf '%s' "${host%%:*}"
+    return 0
+  fi
+  if [[ "$url" =~ ^([^@]+@)?([^:]+):(.+)$ ]]; then
+    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
+    printf '%s' "${host%%:*}"
+    return 0
+  fi
+  printf ''
+}
+
+# deploy_test.sh 与 scripts/deploy_sync_test.sh 沿用合并式 test 流程，会把 test（含构建产物）
+# 同时推到 origin 与 gitlab。test 只在内网仓库维护、GitHub 不放 test，所以任一远端指向 GitHub
+# 就在启动时停止，不做任何合并或推送，并引导到只推内网的 deploy_test_clean.sh。
+# origin 与 gitlab 都是内网地址的克隆不受影响。调用前提：已执行 ensure_gitlab_remote，TEST_BRANCH 已确定。
+assert_test_stays_internal() {
+  local name
+  for name in origin gitlab; do
+    [ "$(url_host "$(configured_remote_url "$name")")" != "github.com" ] ||
+      die "${name} 指向 GitHub：test 只在内网仓库维护，而本脚本会把 ${TEST_BRANCH} 连同构建产物推到 origin 与 gitlab，已停止，未做任何合并或推送。请改用只推内网的入口：bash deploy_test_clean.sh [目标分支]"
+  done
+}
+
 # 共享分支（版本/dev/test）在同事克隆里可能未检出（单分支克隆常态）：缺失时从远端补建。
 # 基底引用由调用方先校验存在；个人分支是提测输入，不走此函数。
 ensure_local_branch() { # ensure_local_branch <分支> <基底引用>
