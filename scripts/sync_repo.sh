@@ -5,6 +5,8 @@
 #
 # 用法（在仓库任意目录下运行一次即可）：
 #   bash scripts/sync_repo.sh
+# 当前分支上还没有这个文件时，直接用远端版本分支上的那一份（origin 换成你的远端名）：
+#   bash <(git show origin/feat-2026.12.24:scripts/sync_repo.sh)
 #
 # 不假设远端叫什么名字：origin 指向 GitHub 还是内网 GitLab、或者另起名，都按实际配置处理。
 # 只读取远端、只改本地分支指针和标签，不推送。每个被移动的分支都先在 refs/sync-backup/<时间>/ 留一份旧指针。
@@ -59,7 +61,24 @@ while [ $# -gt 0 ]; do
       shift
       ;;
     -h | --help)
-      sed -n '3,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+      # 脚本是普通文件时，用法说明就取文件头的注释；经管道运行（例如 bash <(git show …)）时读不到自己，用下面的简版
+      if [ -f "$0" ]; then
+        sed -n '3,/^$/p' "$0" | sed 's/^# \{0,1\}//'
+      else
+        cat <<'USAGE'
+scripts/sync_repo.sh —— 同步本地仓库：拉取所有远端、快进当前分支、合入最新版本分支；
+远端历史被重写后，先把本地分支逐个迁到新历史（分支上的提交按原内容复制，未提交的改动保留）。
+
+用法：bash scripts/sync_repo.sh [--dry-run] [--no-merge] [--version-branch X] [--rewritten] [--prune-backups]
+当前分支上没有这个文件时：bash <(git show origin/feat-2026.12.24:scripts/sync_repo.sh)
+
+  --dry-run            只打印将要做什么（仍会 git fetch）
+  --no-merge           不把最新版本分支合进当前分支
+  --version-branch X   指定要合入的版本分支（默认取远端上日期最新的 feat-YYYY.M.D）
+  --rewritten          脚本找不到重写记录、但远端确实重写过时，明确按「已重写」迁移（所有远端都按已重写处理）
+  --prune-backups      删除本脚本以前留下的备份引用
+USAGE
+      fi
       exit 0
       ;;
     *) echo "未知参数：$1（--help 查看用法）" >&2; exit 2 ;;
