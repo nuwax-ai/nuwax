@@ -153,6 +153,56 @@ const IMAGE_EXTENSIONS = new Set([
   'ico',
   'tiff',
   'tif',
+  'heic',
+  'heif',
+  'avif',
+]);
+// 仅浏览器 / FilePreview 能直接渲染的图片；heic、tiff 等先不拉文件，直接提示不支持预览
+const PREVIEW_IMAGE_EXTENSIONS = new Set([
+  'png',
+  'jpg',
+  'jpeg',
+  'gif',
+  'webp',
+  'bmp',
+  'svg',
+  'ico',
+]);
+const PREVIEW_VIDEO_EXTENSIONS = new Set(['mp4', 'webm', 'mov', 'avi', 'mkv']);
+const PREVIEW_AUDIO_EXTENSIONS = new Set([
+  'mp3',
+  'wav',
+  'ogg',
+  'm4a',
+  'aac',
+  'flac',
+]);
+const PREVIEW_IMAGE_MIMES = new Set([
+  'image/jpeg',
+  'image/png',
+  'image/gif',
+  'image/webp',
+  'image/svg+xml',
+  'image/bmp',
+  'image/x-icon',
+  'image/vnd.microsoft.icon',
+]);
+const PREVIEW_VIDEO_MIMES = new Set([
+  'video/mp4',
+  'video/webm',
+  'video/quicktime',
+  'video/x-msvideo',
+  'video/x-matroska',
+]);
+const PREVIEW_AUDIO_MIMES = new Set([
+  'audio/mpeg',
+  'audio/wav',
+  'audio/ogg',
+  'audio/mp4',
+  'audio/aac',
+  'audio/flac',
+  'audio/x-wav',
+  'audio/x-m4a',
 ]);
 const AUDIO_EXTENSIONS = new Set([
   'mp3',
@@ -299,13 +349,15 @@ const getPreviewFileType = (entry: SandboxFileEntryRes): FileType | null => {
   if (PREVIEW_TYPE_BY_EXTENSION[ext]) return PREVIEW_TYPE_BY_EXTENSION[ext];
   // 扩展名优先于 MIME：避免 .ts 被 video/mp2t 误判为视频
   if (TEXT_PREVIEW_EXTENSIONS.has(ext)) return 'text';
-  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
-  if (VIDEO_EXTENSIONS.has(ext)) return 'video';
-  if (AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  if (PREVIEW_IMAGE_EXTENSIONS.has(ext)) return 'image';
+  if (PREVIEW_VIDEO_EXTENSIONS.has(ext)) return 'video';
+  if (PREVIEW_AUDIO_EXTENSIONS.has(ext)) return 'audio';
+  // 已知扩展名但不在预览白名单里（heic / tiff / flv 等）直接视为不支持，不再按 MIME 回落去加载
+  if (ext) return null;
   if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('image/')) return 'image';
-  if (mime.startsWith('video/')) return 'video';
-  if (mime.startsWith('audio/')) return 'audio';
+  if (PREVIEW_IMAGE_MIMES.has(mime)) return 'image';
+  if (PREVIEW_VIDEO_MIMES.has(mime)) return 'video';
+  if (PREVIEW_AUDIO_MIMES.has(mime)) return 'audio';
   if (mime === 'text/html') return 'html';
   if (mime === 'text/markdown') return 'markdown';
   if (
@@ -1959,19 +2011,18 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 onContextMenu={handleOpenBlankContextMenu}
                 onMouseDown={handleBlankMouseDown}
               >
+                {/* 表头固定在滚动容器外，滚动条只出现在文件列表区域 */}
+                <div className={styles['table-header']}>
+                  <span>{dict('PC.Pages.CloudComputerManage.columnName')}</span>
+                  <span className={styles['size-cell']}>
+                    {dict('PC.Pages.CloudComputerManage.columnSize')}
+                  </span>
+                  <span className={styles['modified-cell']}>
+                    {dict('PC.Pages.CloudComputerManage.columnModified')}
+                  </span>
+                  <span />
+                </div>
                 <div ref={tableScrollRef} className={styles['table-scroll']}>
-                  <div className={styles['table-header']}>
-                    <span>
-                      {dict('PC.Pages.CloudComputerManage.columnName')}
-                    </span>
-                    <span className={styles['size-cell']}>
-                      {dict('PC.Pages.CloudComputerManage.columnSize')}
-                    </span>
-                    <span className={styles['modified-cell']}>
-                      {dict('PC.Pages.CloudComputerManage.columnModified')}
-                    </span>
-                    <span />
-                  </div>
                   <div className={styles['table-body']}>
                     {listLoading ? (
                       <div className={styles['loading-wrap']}>

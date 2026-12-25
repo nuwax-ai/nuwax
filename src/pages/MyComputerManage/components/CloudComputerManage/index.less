@@ -219,14 +219,11 @@
   flex-direction: column;
   overflow-y: auto;
 
-  /* 预留滚动条槽位，避免列表从 loading 变为可滚动时表头左右跳动 */
+  /* 预留滚动条槽位，避免列表从 loading 变为可滚动时列宽跳动 */
   scrollbar-gutter: stable;
 }
 
 .table-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
@@ -237,6 +234,10 @@
   background-color: #fff;
   border-bottom: 1px solid #f3f4f6;
   flex-shrink: 0;
+  overflow: hidden;
+
+  /* 与文件列表预留同样的滚动条槽，避免表头和行列对不齐 */
+  scrollbar-gutter: stable;
 }
 
 .table-body {

@@ -657,6 +657,39 @@ it('点击 JSON 文件按文本预览，不因 application/json 误判为未登�
   }
 });
 
+it('heic 等不支持预览的图片不拉取文件，直接提示不支持预览', async () => {
+  const heicFile = {
+    ...file,
+    name: '测试heic.heic',
+    path: '测试heic.heic',
+    extension: 'heic',
+    mimeType: 'image/heic',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [heicFile],
+      counts: { total: 1, dirs: 0, files: 1 },
+      returned: 1,
+    },
+  });
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('测试heic.heic'));
+    expect(
+      screen.getByText('PC.Pages.CloudComputerManage.previewUnsupported'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('file-preview')).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it('doc、xls、ppt 旧格式提示不支持预览而非预览失败', async () => {
   const legacyFiles = [
     {
