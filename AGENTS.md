@@ -5,9 +5,10 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 ## 常用命令
 
 - 开发:`npm run dev`(max dev;predev 跑 `doctor --quick` 提醒微应用产物/子模块问题,不拦截);构建:`build:prod` / `build:dev` 会先获取并预检两个子模块登记分支最新提交,升级失败则停止;环境体检:`npm run doctor`(只读,子模块/pin/产物/工具链)
-- 全量测试:`npx vitest run`(裸 `npm run test` 是 watch 模式);脚本层测试(提测/微应用构建升级/doctor/类型门,不联网):`npm run test:scripts`
+- 全量测试:`npx vitest run`(裸 `npm run test` 是 watch 模式);脚本层测试(提测/微应用构建升级/doctor/类型门/仓库同步,不联网):`npm run test:scripts`
 - 会话合同网:`npm run test:conversation`;会话 E2E:`e2e:conversation`(需 dev server + ego-browser 登录态)、`e2e:mock-chat`(mock 场景走查);组合 `verify:conversation`
 - 分层依赖检查:`npm run lint:arch`(depcruise;存量豁免基线 `.dependency-cruiser-known-violations.json`)
+- 同步本地仓库:`bash scripts/sync_repo.sh` —— 拉取全部远端(不假设远端叫什么名字)、快进落后的分支、把最新版本分支合进当前分支;远端历史被重写过时先把本地分支迁到新历史(分支上的提交按原内容复制,未提交改动保留,旧指针留在 `refs/sync-backup/`,不推送);`--dry-run` 演练
 - 提交:husky 钩子自动 prettier;commit message 走 conventional(`type(scope): subject`,verify-commit 校验);`standard-version` 发版
 - 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 当前版本分支(以 `gh pr list --state merged --limit 5` 为准，双远端)→dev→test 级联合并+质量门+构建,test 推 origin+gitlab;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置;仅限 origin 与 gitlab 都是内网仓库的克隆(见下方交付规范)
 - 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成;同样仅限 origin 与 gitlab 都是内网仓库的克隆。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
