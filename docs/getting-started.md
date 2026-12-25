@@ -29,6 +29,7 @@ npm run dev                               # 默认 http://localhost:3000，PORT=
 | 场景 | 命令 |
 | --- | --- |
 | 拉代码 / 切分支后 | `pnpm install`（锁文件变了才需要）→ `git submodule update --init` → `npm run doctor` 按提示处理 |
+| 远端历史被重写后（会提前通知），或想一次对齐所有远端 | `bash scripts/sync_repo.sh`（可先加 `--dry-run` 看将做什么；说明见 [scripts/README](../scripts/README.md)） |
 | 改会话相关代码 | `npm run test:conversation`（必跑，约 20 秒） |
 | 改其他代码 | `npx vitest run <相关测试目录或文件>`；全量 `npx vitest run` |
 | 改分层敏感代码 | `npm run lint:arch`（只拦新增违规） |

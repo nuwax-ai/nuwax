@@ -2,7 +2,7 @@
 
 按用途分组；「入口」列是推荐的调用方式（`npm run <x>` 或直接命令）。新增脚本请同步登记到本表，一次性脚本用完请删除或标注。
 
-脚本层自身的测试：`npm run test:scripts`（doctor + 提测 + 微应用构建/升级 + 类型门，全部 `node --test`，不依赖网络）。
+脚本层自身的测试：`npm run test:scripts`（doctor + 提测 + 微应用构建/升级 + 类型门 + 仓库同步，全部 `node --test`，不依赖网络）。
 
 ## 环境与日常开发
 
@@ -11,6 +11,7 @@
 | `doctor.mjs` | `npm run doctor`；`predev` 自动跑 `--quick` | 只读体检：Node/pnpm 版本、`node_modules`、`src/.umi`、子模块初始化与 HEAD、gitlink↔`adapter.pin` 一致性、patch 合并残留、本地微应用产物是否过期、gitlab 远端与提测配置。每条问题附一条修复命令；`--quick` 永不拦截启动 |
 | `generate-version.js` | `predev` / `prebuild:*` 自动 | 生成 `src/constants/version.ts`（只含 APP_VERSION/APP_NAME，不烤 git 哈希） |
 | `write-dist-version.js` | `postbuild:*` 自动 | 构建后写 `dist/version.json` 与入口 HTML 版本标记（gitHash 运行时从这里读） |
+| `sync_repo.sh` | `bash scripts/sync_repo.sh` | 同步本地仓库：拉取全部远端（不假设远端叫什么名字）、把落后的本地分支快进、非主干分支合入最新的 `feat-YYYY.M.D`。远端历史被重写过时（清掉构建产物的那次）还会把本地分支逐个迁到新历史：分支上的提交按原内容复制到新基点，未提交的改动保留，旧指针留在 `refs/sync-backup/`，定不了怎么迁的分支原样不动并提示。只改本地、不推送；`--dry-run` 演练，`--help` 看全部选项 |
 | `sync-openui-runtime.sh` | `npm run sync:openui-runtime` | 从 `@nuwax-ai/openui-runtime` 同步 OpenUI 运行时资源到 public |
 | `build-file-preview-pptx.mjs` | `npm run build:file-preview-pptx` / `check:file-preview-pptx` | 构建（或校验）打过补丁的 pptx 预览产物 |
 | `generateThemeCssVariables.js` | `node scripts/generateThemeCssVariables.js` | 由主题 token 生成 CSS 变量 |
