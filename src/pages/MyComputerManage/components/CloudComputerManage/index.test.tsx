@@ -133,6 +133,19 @@ const listResponse = {
   },
 };
 
+const previewResponse = (
+  body: { text?: string; blob?: Blob },
+  contentType: string,
+) => ({
+  ok: true,
+  headers: {
+    get: (name: string) =>
+      name.toLowerCase() === 'content-type' ? contentType : null,
+  },
+  text: () => Promise.resolve(body.text ?? ''),
+  blob: () => Promise.resolve(body.blob ?? new Blob()),
+});
+
 beforeEach(() => {
   getMyComputers.mockReset().mockResolvedValue({
     code: '0000',
@@ -512,7 +525,7 @@ it('拖动文件到文件夹调用移动接口', async () => {
 it('点击文件打开在线预览，文本文件展示内容', async () => {
   const fetchMock = vi
     .fn()
-    .mockResolvedValue({ ok: true, text: () => Promise.resolve('# preview') });
+    .mockResolvedValue(previewResponse({ text: '# preview' }, 'text/markdown'));
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CloudComputerManage onBack={vi.fn()} />);
@@ -525,6 +538,87 @@ it('点击文件打开在线预览，文本文件展示内容', async () => {
       ),
     );
     expect(await screen.findByText('# preview|markdown')).toBeInTheDocument();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it('点击图片会带登录态拉取静态文件并交给预览组件', async () => {
+  const imageFile = {
+    ...file,
+    name: 'image.png',
+    path: 'image.png',
+    extension: 'png',
+    mimeType: 'image/png',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [imageFile],
+      counts: { total: 1, dirs: 0, files: 1 },
+      returned: 1,
+    },
+  });
+  const imageBlob = new Blob(['png'], { type: 'image/png' });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue(previewResponse({ blob: imageBlob }, 'image/png'));
+  const originalCreateObjectURL = URL.createObjectURL;
+  const originalRevokeObjectURL = URL.revokeObjectURL;
+  const createObjectURL = vi.fn(() => 'blob:preview-image');
+  URL.createObjectURL = createObjectURL;
+  URL.revokeObjectURL = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('image.png'));
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/sandbox-files/static/11/image.png',
+        expect.objectContaining({ credentials: expect.any(String) }),
+      ),
+    );
+    expect(
+      await screen.findByText('blob:preview-image|image'),
+    ).toBeInTheDocument();
+    expect(createObjectURL).toHaveBeenCalled();
+  } finally {
+    URL.createObjectURL = originalCreateObjectURL;
+    URL.revokeObjectURL = originalRevokeObjectURL;
+    vi.unstubAllGlobals();
+  }
+});
+
+it('点击 JSON 文件按文本预览，不因 application/json 误判为未登录', async () => {
+  const jsonFile = {
+    ...file,
+    name: 'package.json',
+    path: 'package.json',
+    extension: 'json',
+    mimeType: 'application/json',
+  };
+  listSandboxFiles.mockResolvedValue({
+    code: '0000',
+    data: {
+      ...listResponse.data,
+      entries: [jsonFile],
+      counts: { total: 1, dirs: 0, files: 1 },
+      returned: 1,
+    },
+  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue(
+      previewResponse({ text: '{"name":"demo"}' }, 'application/json'),
+    );
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    render(<CloudComputerManage onBack={vi.fn()} />);
+    await act(async () => {});
+    fireEvent.click(screen.getByText('package.json'));
+    expect(await screen.findByText('{"name":"demo"}|text')).toBeInTheDocument();
   } finally {
     vi.unstubAllGlobals();
   }
@@ -592,10 +686,9 @@ it('点击 .ts 文件按文本源码预览，不因 video/mp2t 误判为视频',
       returned: 1,
     },
   });
-  const fetchMock = vi.fn().mockResolvedValue({
-    ok: true,
-    text: () => Promise.resolve('const a = 1;'),
-  });
+  const fetchMock = vi
+    .fn()
+    .mockResolvedValue(previewResponse({ text: 'const a = 1;' }, 'text/plain'));
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CloudComputerManage onBack={vi.fn()} />);
@@ -639,14 +732,10 @@ it('Dockerfile 与 .mjs 等源码扩展名按文本预览', async () => {
   });
   const fetchMock = vi
     .fn()
-    .mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve('FROM node'),
-    })
-    .mockResolvedValueOnce({
-      ok: true,
-      text: () => Promise.resolve('export {}'),
-    });
+    .mockResolvedValueOnce(previewResponse({ text: 'FROM node' }, 'text/plain'))
+    .mockResolvedValueOnce(
+      previewResponse({ text: 'export {}' }, 'text/javascript'),
+    );
   vi.stubGlobal('fetch', fetchMock);
   try {
     render(<CloudComputerManage onBack={vi.fn()} />);
