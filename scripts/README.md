@@ -31,10 +31,10 @@
 | --- | --- | --- |
 | `deploy-asset-retention.mjs` | 手动调用 | 历史资源保留工具；构建和提测流程不再调用，不作为旧页面兼容方案 |
 | `download-mobile-build.js` | `npm run build:m`；`build:prod:m` 尾段 | 下载 M 端已提交的 H5 产物到 `dist/m/`，不重新编译 M 源码；默认分支 `feat-2026.11`，`MOBILE_BUILD_BRANCH` 覆写；来源优先本地 nuwax-mobile 检出的 origin，无检出回退 GitHub，`MOBILE_BUILD_REPO` 覆写 |
-| `deploy_sync_test.sh` | `bash scripts/deploy_sync_test.sh` | 全链提测：个人分支 → 版本分支 → dev → test → 构建 → 推 gitlab/test。见 [runbook](../docs/deploy-sync-test-runbook.md) |
-| `../deploy_test.sh` | `bash deploy_test.sh` | 旧快速提测入口，保留兼容：先合入 dev，再 dev → test → 子模块自动升级到最新 main（适配预检）→ 质量门 → 构建 → 推双远端；起跑时仅子模块版本偏差不拦截 |
+| `deploy_sync_test.sh` | `bash scripts/deploy_sync_test.sh` | 旧全链提测，保留兼容：个人分支 → 版本分支 → dev → test → 构建推送 origin+gitlab。仅限 origin 与 gitlab 都是内网仓库的克隆，任一指向 GitHub 时启动即停止。见 [runbook](../docs/deploy-sync-test-runbook.md) |
+| `../deploy_test.sh` | `bash deploy_test.sh` | 旧快速提测入口，保留兼容：先合入 dev，再 dev → test → 子模块自动升级到最新 main（适配预检）→ 质量门 → 构建 → 推双远端；起跑时仅子模块版本偏差不拦截。仅限 origin 与 gitlab 都是内网仓库的克隆，任一指向 GitHub 时启动即停止 |
 | `../deploy_test_clean.sh` | `bash deploy_test_clean.sh [目标分支]` | **当前提测入口，不经过 dev**：省略目标时使用当前分支；多个功能先合入本次目标分支。全部非 dist 改动与 pin 提交在目标分支，目标分支构建、双推成功后才保存本机恢复文件并只删除内网旧 test；新 test 仅增加 dist 并只推内网。成功保留最近一份恢复文件，不创建 backup 分支。新旧流程图及步骤见 [runbook](../docs/deploy-sync-test-runbook.md) |
-| `deploy/lib.sh` | 被上面两个脚本 source | 共用函数：重试、机器产物冲突消化、pin 撕裂修复、质量门、push/pull 自愈 |
+| `deploy/lib.sh` | 被上面三个脚本 source | 共用函数：重试、机器产物冲突消化、pin 撕裂修复、质量门、push/pull 自愈；`assert_test_stays_internal` 在远端指向 GitHub 时拦住会推 test 的两个旧入口 |
 
 ## 质量门与检查
 

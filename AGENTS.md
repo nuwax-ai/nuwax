@@ -9,18 +9,18 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 - 会话合同网:`npm run test:conversation`;会话 E2E:`e2e:conversation`(需 dev server + ego-browser 登录态)、`e2e:mock-chat`(mock 场景走查);组合 `verify:conversation`
 - 分层依赖检查:`npm run lint:arch`(depcruise;存量豁免基线 `.dependency-cruiser-known-violations.json`)
 - 提交:husky 钩子自动 prettier;commit message 走 conventional(`type(scope): subject`,verify-commit 校验);`standard-version` 发版
-- 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 当前版本分支(以 `gh pr list --state merged --limit 5` 为准，双远端)→dev→test 级联合并+质量门+构建,推 gitlab/test 内网测试环境;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置
-- 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
-- 临时 test 提测:`bash deploy_test_clean.sh [目标分支]` —— 省略目标时使用当前分支；目标分支提交全部非 dist 改动（含已有业务改动）、升级子模块并完成质量门和构建；目标分支双推成功后，将旧 test 保存到本机恢复文件，再只删除并重建内网 test，不推 GitHub。成功保留最近一份恢复文件，不创建 backup 分支。旧入口保留；`DRY_RUN=1` 完全只读，规则与失败恢复见 [提测手册](./docs/deploy-sync-test-runbook.md#临时-test-通道从指定分支重建)。
+- 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 当前版本分支(以 `gh pr list --state merged --limit 5` 为准，双远端)→dev→test 级联合并+质量门+构建,test 推 origin+gitlab;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置;仅限 origin 与 gitlab 都是内网仓库的克隆(见下方交付规范)
+- 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成;同样仅限 origin 与 gitlab 都是内网仓库的克隆。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
+- 临时 test 提测:`bash deploy_test_clean.sh [目标分支]` —— 省略目标时使用当前分支；目标分支提交全部非 dist 改动（含已有业务改动）、升级子模块并完成质量门和构建；目标分支双推成功后，将旧 test 保存到本机恢复文件，再只删除并重建内网 test，不推 GitHub。成功保留最近一份恢复文件，不创建 backup 分支。日常提测用这个入口;`DRY_RUN=1` 完全只读,规则与失败恢复见 [提测手册](./docs/deploy-sync-test-runbook.md#临时-test-通道从指定分支重建)。
 - 提测提速三约定(2026-09-30):① 主区不干净时脚本自动转入 `.deploy-worktree` 隔离跑全链(主区/并行开发零互抢,`USE_WORKTREE=0/1` 控制)② 网络抖动(SSL 瞬断/fetch 断)脚本自动退避重试,勿手工重启整链;提测前**不再本地预跑质量门**(脚本步骤 4 即门,断点续跑免重付)
 - 产物哈希稳定性:① `src/constants/version.ts` 不烤 git 哈希;gitHash 从 `dist/version.json` 运行时读取 ② 构建不制作或合并旧资源快照，旧页面跨版本资源保留由发布端另行处理 ③ webpack runtime 已抽 `runtimeChunk: 'single'`，未改动页面的缓存可命中
 
 ## Git 远端与提交交付规范（2026-11-02）
 
 - `origin` 为 GitHub `https://github.com/nuwax-ai/nuwax.git`，是默认拉取/推送及分支上游；`gitlab` 为内网 `https://git.yichamao.com/agent-platform/nuwax.git`，推送时显式指定。
-- **每次代码合并与提交完成后，必须同步推送 GitHub 和 GitLab 的对应分支**，包括个人分支、当前版本分支、`dev` 与构建产物提交。不能只推一个远端后报告完成。`deploy_test_clean.sh` 发布的 `test` 是例外：这条带 dist 的新分支只推内网，供测试环境扫描。
+- **每次代码合并与提交完成后，必须同步推送 GitHub 和 GitLab 的对应分支**，包括个人分支、当前版本分支与 `dev`。不能只推一个远端后报告完成。`test` 是例外：这条带 dist 的分支只存在于内网 GitLab，供测试环境扫描；GitHub 与 Gitee 不放 `test`。
 - 先 fetch 两端并保留双方已有提交，普通推送，不强推。手动交付用 `git push origin <分支>` 与 `git push gitlab <分支>`；任一失败保留现场、补齐另一个远端，并核对两个远端 HEAD 一致后才算交付完成。
-- 两条提测脚本使用共享 `push_both_remotes`，第二端并发更新产生合并时会回推第一端；失败不得绕过质量门或把单端成功记为双端成功。
+- 两个旧提测脚本(`deploy_test.sh`、`scripts/deploy_sync_test.sh`)使用共享 `push_both_remotes`，第二端并发更新产生合并时会回推第一端；失败不得绕过质量门或把单端成功记为双端成功。它们会把 test 推到 origin 与 gitlab，所以任一远端指向 GitHub(含 SSH 地址)时启动即停止，不做任何合并或推送(`DRY_RUN=1` 演练同样停止);需要提测改用 `deploy_test_clean.sh`。
 - `deploy_test_clean.sh` 专门重建临时 test：旧 test 先写入并核验本机 Git bundle 后才删除，不创建 backup 分支；成功仅保留最近一份常规恢复文件，失败运行的 bundle 和产物留在运行目录。构建后禁止通过自愈合并改变已验证源码，并发更新即停止，目标分支仍普通双推。test 只推内网仓库：按 URL 识别，`origin` 已是 `git.yichamao.com` 时推这一次；`origin` 是 GitHub 时不删、不推 GitHub 的 test。
 
 ## 当前交付排除项（2026-11-02）
@@ -38,6 +38,7 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 - 会话逻辑或会话测试改动：`test:conversation` 必跑全绿；改变会话行为或调整保护网时，合入前过对应 E2E。仅文案、样式、纯注释和文档按影响范围验证，不机械运行完整 E2E。CI(`.github/workflows/conversation-tests.yml`)继续守门。
 - tsc 全库有预存错误基线,**不作门**(改动路径零新增即可);vitest 不能 import umi 模块(含传递依赖,测试需 mock)
+- 构建产物只进内网 `test`:`dist/` 已被 `.gitignore` 忽略，主干、版本与个人分支不得跟踪或提交 `dist/`;提测产物由 `deploy_test_clean.sh` 只写进内网 `test`。
 - 自动请求和 UI 事件发起的 Promise 必须消费拒绝；请求层已提示的业务失败不能泄漏为全局未处理异常。账号解绑、验证码发码等失败后重试路径需用真实页面验证。
 - 分层依赖禁令、命名、I18n 规范见 [docs/engineering-conventions.md](./docs/engineering-conventions.md);会话模块页面层只消费 `features/conversation/react/*`
 
