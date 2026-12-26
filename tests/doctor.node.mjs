@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { collectDoctorReport, formatDoctorReport } from '../scripts/doctor.mjs';
@@ -9,70 +8,15 @@ import {
   readMicroAppRegistry,
   runCommand,
 } from '../scripts/sync-micro-apps.mjs';
-
-const git = (cwd, args) => runCommand('git', args, { cwd, capture: true });
+import { createMicroAppFixture } from './microApps/fixture.mjs';
 
 async function fixture(t) {
-  const temporary = await fs.mkdtemp(path.join(os.tmpdir(), 'doctor-'));
-  t.after(() => fs.rm(temporary, { recursive: true, force: true }));
-  const upstream = path.join(temporary, 'upstream');
-  const root = path.join(temporary, 'host');
-  await fs.mkdir(upstream);
-  await fs.mkdir(root);
-  await git(upstream, ['init', '-b', 'main']);
-  await git(upstream, ['config', 'user.name', 'Doctor Fixture']);
-  await git(upstream, ['config', 'user.email', 'doctor@example.invalid']);
-  await fs.writeFile(path.join(upstream, 'source.txt'), 'main\n');
-  await git(upstream, ['add', '.']);
-  await git(upstream, ['commit', '-m', 'fixture']);
-  const pin = await git(upstream, ['rev-parse', 'HEAD']);
-  await git(root, ['init', '-b', 'fixture']);
-  await git(root, [
-    '-c',
-    'protocol.file.allow=always',
-    'submodule',
-    'add',
-    '-b',
-    'main',
-    upstream,
-    'submodules/child',
-  ]);
-  const adapterRoot = path.join(root, 'micro-frontends/fixture');
-  await fs.mkdir(path.join(adapterRoot, 'overlay'), { recursive: true });
-  await fs.writeFile(
-    path.join(adapterRoot, 'adapter.patch'),
-    'diff --git a/source.txt b/source.txt\n--- a/source.txt\n+++ b/source.txt\n@@ -1 +1 @@\n-main\n+adapted\n',
-  );
-  await fs.writeFile(path.join(adapterRoot, 'overlay/marker.txt'), 'overlay\n');
-  const adapter = {
-    appName: 'nuwax-repo-web',
-    sourceDir: 'submodules/child',
-    branch: 'main',
-    pin,
-    patch: 'adapter.patch',
-    overlay: 'overlay',
-    entry: '/micro-apps/repo/index.html',
-    assetBase: '/micro-apps/repo/',
-    businessBase: '/repo',
-  };
-  await fs.writeFile(
-    path.join(adapterRoot, 'adapter.json'),
-    JSON.stringify(adapter),
-  );
-  await fs.writeFile(
-    path.join(root, 'micro-frontends/apps.json'),
-    JSON.stringify([
-      { id: 'repo', adapter: 'micro-frontends/fixture/adapter.json' },
-    ]),
-  );
-  await fs.writeFile(
-    path.join(root, 'package.json'),
-    JSON.stringify({ packageManager: 'pnpm@10.27.0' }),
-  );
+  const f = await createMicroAppFixture(t);
+  const { root } = f;
   await fs.mkdir(path.join(root, 'node_modules'));
   await fs.mkdir(path.join(root, 'src/.umi'), { recursive: true });
   await fs.writeFile(path.join(root, 'src/.umi/tsconfig.json'), '{}');
-  return { root, pin, adapter, adapterRoot };
+  return f;
 }
 
 async function writeArtifact(f, commit) {

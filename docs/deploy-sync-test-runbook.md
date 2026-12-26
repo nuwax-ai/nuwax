@@ -127,21 +127,14 @@ GitHub/test → 无（GitHub 不放 test；历史遗留的旧提交保持不动�
 
 ### M 端产物源：跟着本地 nuwax-mobile 的 origin 走
 
-npm 会把附加参数接到复合命令的最后一段（`deploy-asset-retention.mjs merge`），传不到 M 端下载脚本。2026-10-14 起，下载脚本不再配置 GitLab/GitHub 地址，解析顺序为：**本地 nuwax-mobile 检出的 origin 远端 > GitHub 的 nuwax-mobile 仓库**。前者跟着各机器的本地 git 配置走（origin 指向 GitHub 还是内网 GitLab 都行，M 端后续会默认同步到 GitLab）；本地没有该检出（普通用户打本包的常态）时回退 GitHub 地址并打印警告。需要临时覆写用环境变量：
+移动端来源依次取 `MOBILE_BUILD_REPO`、本地 nuwax-mobile 检出的 origin、GitHub 上的 nuwax-mobile。分支由 [download-mobile-build.js](../scripts/download-mobile-build.js) 的 `DEFAULT_BRANCH` 指定，不跟随 PC 分支。复合命令用环境变量覆写。
 
 ```bash
 MOBILE_BUILD_REPO=<仓库地址> npm run build:prod:m
+MOBILE_BUILD_BRANCH=<M端分支名> bash deploy_test_clean.sh <目标分支>
 ```
 
-M 端默认分支为 `feat-2026.11`，不会跟随前端当前分支或目标分支名；`MOBILE_BUILD_BRANCH` 可覆盖。`npm run build:prod:m` 构建 PC 前端后，下载 M 端所选分支已提交的 `unpackage/dist/build/web` 到 `dist/m`，不会在此重新编译 M 端源码。M 端源码更新后，需先在 nuwax-mobile 完成 H5 构建，并将产物提交、推送到所选分支，再运行前端提测。
-
-```bash
-# 前端使用 release 分支，M 端沿用默认 feat-2026.11 产物
-bash deploy_test_clean.sh release-2026.11.05
-
-# 按需指定 M 端分支；不改变前端目标分支的选取规则
-MOBILE_BUILD_BRANCH=<M端分支名> bash deploy_test_clean.sh release-2026.11.05
-```
+`build:prod:m` 下载所选分支已提交的 `unpackage/dist/build/web` 到 `dist/m`。M 端源码有变化时，先在 nuwax-mobile 完成 H5 构建并提交、推送产物。
 
 构建日志会打印实际使用的来源、分支与拉到的 M 端提交号。
 
@@ -153,7 +146,7 @@ M 端下载的 clone、稀疏检出和 checkout 遇到网络中断时，自动�
 bash scripts/deploy_sync_test.sh
 ```
 
-- 首次运行交互生成配置（`scripts/deploy_sync_test.env`，之后免输入）
+- 首次运行交互生成配置 `scripts/deploy_sync_test.env`，模板见同名 `.example`。必填 `FEATURE_BRANCH` 和 `VERSION_BRANCH`，无默认值。
 - 总耗时受构建缓存和网络影响，以本次输出为准
 - `DRY_RUN=1` 演练不执行写操作；`INIT_ONLY=1` 只生成配置
 
@@ -161,7 +154,7 @@ bash scripts/deploy_sync_test.sh
 
 | 场景 | 脚本行为 |
 | --- | --- |
-| 主区有未提交代码（并行开发/构建现场） | 自动转入 `.nuwax-deploy-worktree` 隔离跑全链，主区零接触 |
+| 主区有未提交代码（并行开发/构建现场） | 全链默认转入仓库旁的 `.nuwax-deploy-<分支摘要>` 隔离执行。`USE_WORKTREE=1` 强制隔离，`0` 原地执行 |
 | 子模块（nuwax-im / repo-web）远端 main 领先 | 两条通道均走 `upgrade:micro-apps` 正规通道，适配预检通过后升级并提交；快速通道在组合 test 过门前执行 |
 | 快速通道起跑时子模块检出版本偏离登记 | 无文件改动时自动对齐后继续；子仓文件改动或已暂存输入仍保护并报错 |
 | 网络抖动（SSL 瞬断 / fetch 断） | 自动退避重试（10s/20s × 3），不要手工重启 |

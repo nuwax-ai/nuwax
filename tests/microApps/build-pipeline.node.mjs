@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { promises as fs } from 'node:fs';
 import { createRequire } from 'node:module';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import {
@@ -11,96 +10,11 @@ import {
   runCommand,
   syncMicroApps,
 } from '../../scripts/sync-micro-apps.mjs';
+import { createMicroAppFixture, git } from './fixture.mjs';
 
-async function fixture(t, { projectDir = '', ownWorkspace = false } = {}) {
-  const temporary = await fs.mkdtemp(
-    path.join(os.tmpdir(), 'micro-app-build-'),
-  );
-  t.after(() => fs.rm(temporary, { recursive: true, force: true }));
-  const upstream = path.join(temporary, 'upstream');
-  const root = path.join(temporary, 'host');
-  const git = (cwd, args) => runCommand('git', args, { cwd, capture: true });
-  await fs.mkdir(upstream);
-  await fs.mkdir(root);
-  await git(upstream, ['init', '-b', 'main']);
-  await git(upstream, ['config', 'user.name', 'Build Fixture']);
-  await git(upstream, [
-    'config',
-    'user.email',
-    'build-fixture@example.invalid',
-  ]);
-  const project = path.join(upstream, projectDir);
-  await fs.mkdir(project, { recursive: true });
-  await fs.writeFile(path.join(project, 'source.txt'), 'fixed main\n');
-  await fs.writeFile(
-    path.join(project, 'pnpm-lock.yaml'),
-    "lockfileVersion: '9.0'\n",
-  );
-  await fs.writeFile(
-    path.join(project, 'package.json'),
-    '{"scripts":{"build":"fixture"}}\n',
-  );
-  if (ownWorkspace)
-    await fs.writeFile(
-      path.join(project, 'pnpm-workspace.yaml'),
-      "packages:\n  - '.'\n",
-    );
-  await git(upstream, ['add', '.']);
-  await git(upstream, ['commit', '-m', 'fixture']);
-  const pin = await git(upstream, ['rev-parse', 'HEAD']);
-  await git(root, ['init', '-b', 'fixture']);
-  await git(root, [
-    '-c',
-    'protocol.file.allow=always',
-    'submodule',
-    'add',
-    '-b',
-    'main',
-    upstream,
-    'submodules/child',
-  ]);
-  const adapterRoot = path.join(root, 'micro-frontends/fixture');
-  await fs.mkdir(path.join(adapterRoot, 'overlay'), { recursive: true });
-  const patchPath = projectDir ? `${projectDir}/source.txt` : 'source.txt';
-  await fs.writeFile(
-    path.join(adapterRoot, 'adapter.patch'),
-    `diff --git a/${patchPath} b/${patchPath}\n--- a/${patchPath}\n+++ b/${patchPath}\n@@ -1 +1 @@\n-fixed main\n+adapted fixed main\n`,
-  );
-  await fs.writeFile(
-    path.join(adapterRoot, 'overlay/marker.txt'),
-    'adapter overlay\n',
-  );
-  const adapter = {
-    appName: 'nuwax-repo-web',
-    sourceDir: 'submodules/child',
-    branch: 'main',
-    pin,
-    patch: 'adapter.patch',
-    overlay: 'overlay',
-    entry: '/micro-apps/repo/index.html',
-    assetBase: '/micro-apps/repo/',
-    businessBase: '/repo',
-    ...(projectDir ? { projectDir } : {}),
-  };
-  await fs.writeFile(
-    path.join(adapterRoot, 'adapter.json'),
-    JSON.stringify(adapter),
-  );
-  await fs.writeFile(
-    path.join(root, 'micro-frontends/apps.json'),
-    JSON.stringify([
-      { id: 'repo', adapter: 'micro-frontends/fixture/adapter.json' },
-    ]),
-  );
-  await fs.writeFile(
-    path.join(root, 'package.json'),
-    JSON.stringify({
-      packageManager: 'pnpm@10.27.0',
-      dependencies: { qiankun: '2.10.17-beta.0' },
-      devDependencies: { '@tiny-codes/vite-plugin-qiankun': '2.4.0' },
-    }),
-  );
-  const destination = path.join(root, 'public/micro-apps');
+async function fixture(t, options) {
+  const f = await createMicroAppFixture(t, options);
+  const { root, destination } = f;
   await fs.mkdir(path.join(destination, 'repo'), { recursive: true });
   await fs.writeFile(
     path.join(destination, 'repo/stale.js'),
@@ -111,16 +25,7 @@ async function fixture(t, { projectDir = '', ownWorkspace = false } = {}) {
     path.join(root, 'dist/micro-apps/repo/stale.js'),
     'previous packaged output',
   );
-  return {
-    root,
-    upstream,
-    pin,
-    adapter,
-    adapterRoot,
-    destination,
-    projectDir,
-    source: path.join(root, 'submodules/child'),
-  };
+  return f;
 }
 
 function fakeBuild({
@@ -493,22 +398,13 @@ const viteBins = [
 for (const [viteVersion, viteBin] of viteBins)
   test(`${viteVersion} 上游 CSS 提交变化时重建并生成新哈希，输入不变时复用缓存`, async (t) => {
     const f = await fixture(t);
-    const git = (cwd, args) => runCommand('git', args, { cwd, capture: true });
     const updateStyle = async (color) => {
       await fs.writeFile(
         path.join(f.source, 'theme.css'),
         `body { color: ${color}; }\n`,
       );
       await git(f.source, ['add', 'theme.css']);
-      await git(f.source, [
-        '-c',
-        'user.name=Build Fixture',
-        '-c',
-        'user.email=fixture@example.invalid',
-        'commit',
-        '-m',
-        `style ${color}`,
-      ]);
+      await git(f.source, ['commit', '-m', `style ${color}`]);
       const pin = await git(f.source, ['rev-parse', 'HEAD']);
       await git(f.source, ['update-ref', 'refs/remotes/origin/main', pin]);
       const adapter = { ...f.adapter, pin };

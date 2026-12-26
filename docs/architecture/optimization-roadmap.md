@@ -38,7 +38,7 @@
 | S8 | `scripts/deploy/lib.sh` 的机器产物冲突规则仍处理 `src/constants/version.ts` 烤哈希，但 10-08 起已不再烤哈希 | 规则保留（无害），注释改为「历史兼容」；确认两个版本周期都不再出现此冲突后删除 | L0 | `test:deploy` | 待办 |
 | S9 | `test:scripts`、`lint:arch` 没有 CI 守门，脚本回归只能靠提测时撞出来 | 新增 CI：`scripts/**`、`micro-frontends/**`、`deploy_test.sh` 变更时跑 `test:scripts`；`src/**` 变更时跑 `lint:arch` | L0 | 观察 CI 一周的误报率 | 待办 |
 | S10 | `dist/` 通过 `git add -f` 提交进 test 分支来部署，导致合并冲突、仓库膨胀，所以需要「机器产物冲突消化」这类补救逻辑 | 长期改为 CI 构建 + 制品发布（镜像或对象存储），test 分支只放源码 | L3（需运维配合） | 新旧部署并行一个周期 | 规划 |
-| S11 | 一次性脚本残留：`fix-i18n-keys.js`、`replace-nuwaxpc.js`；i18n 检查脚本没有 npm 入口 | 删除一次性脚本；为 `check-hardcoded-i18n`、`i18n-governance-report` 加 `npm run i18n:*` 入口 | L0 | — | 待办 |
+| S11 | i18n 前缀迁移工具和扫描快照残留，检查缺少 npm 入口 | 移除一次性脚本和旧快照，[检查与报告](../ch/i18n-contributing.md#验证命令)改用 npm 入口 | L0 | `npm run i18n:check`、`npm run i18n:report`，报告仅写本地缓存 | ✅ 2026-12-26 |
 
 ## 3. 文档（D）
 
@@ -93,7 +93,7 @@ git log --since=90.days --name-only --format= -- src | sort | uniq -c | sort -rn
 
 ## 6. 建议节奏
 
-- **第 1 阶段（本周，L0–L1）**：S1–S3 ✅、D1–D6 ✅；然后做 C2、C6、S8、S9、S11。
+- **第 1 阶段（本周，L0–L1）**：S1–S3 ✅、D1–D6 ✅、S11 ✅，然后做 C2、C6、S8、S9。
 - **第 2 阶段（两周内，L1）**：S5、S6、C1、C4 先做被引用最多的 AppDev 页面、C7、D7–D12。
 - **第 3 阶段（月度，L2）**：S4、C3、C8、C10、C11（每周拆 1–2 个热点文件）。
 - **第 4 阶段（季度，L3）**：C12–C15、S10，均需产品或运维确认后才开始。

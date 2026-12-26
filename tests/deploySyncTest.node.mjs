@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import {
+  createDeployFixture,
+  fileProtocol,
+  write,
+} from './helpers/deployFixture.mjs';
 
-const execute = promisify(execFile);
 const script = fileURLToPath(
   new URL('../scripts/deploy_sync_test.sh', import.meta.url),
 );
@@ -18,18 +19,19 @@ const library = fileURLToPath(
 const feature = 'fixture-feature';
 const version = 'fixture-version';
 
-// 每个场景使用独立 Git 仓库和本地 bare 远端，不读取用户配置或调用真实部署工具。
-function environment(extra = {}) {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_') || key.startsWith('DEPLOY_')) delete env[key];
-  }
-  return {
-    ...env,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_TERMINAL_PROMPT: '0',
-    LC_ALL: 'C',
+const {
+  run,
+  git,
+  init,
+  seedRemotes,
+  remoteHead,
+  snapshot: repoSnapshot,
+  setupDevSubmodule,
+} = createDeployFixture({
+  prefix: 'deploy-sync-test-',
+  branch: feature,
+  mergeOnPull: true,
+  defaults: {
     CONFIG_FILE: '/dev/null',
     FEATURE_BRANCH: feature,
     VERSION_BRANCH: version,
@@ -39,72 +41,24 @@ function environment(extra = {}) {
     UPGRADE_MICRO_APPS: '0',
     INIT_ONLY: '0',
     DRY_RUN: '0',
-    ...extra,
-  };
-}
-
-async function run(cwd, command, args, extra = {}) {
-  return execute(command, args, {
-    cwd,
-    env: environment(extra),
-    timeout: 30_000,
-    maxBuffer: 4 * 1024 * 1024,
-  });
-}
-
-async function git(cwd, ...args) {
-  return (await run(cwd, 'git', args)).stdout.trim();
-}
+  },
+});
 
 async function fixture(t) {
-  const temporary = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), 'deploy-sync-test-')),
-  );
-  t.after(() => fs.rm(temporary, { recursive: true, force: true }));
-  const root = path.join(temporary, 'source');
-  const tools = path.join(temporary, 'tools');
-  await fs.mkdir(root);
-  await fs.mkdir(tools);
-  await git(root, 'init', '-b', feature);
-  await git(root, 'config', 'user.name', 'Deploy Fixture');
-  await git(root, 'config', 'user.email', 'deploy@example.invalid');
-  await git(root, 'config', 'commit.gpgsign', 'false');
-  await git(root, 'config', 'core.hooksPath', '/dev/null');
-  await git(root, 'config', 'pull.rebase', 'false');
-  for (const dir of [
-    'scripts',
-    'src/constants',
-    'src/.umi',
-    'node_modules',
-    'micro-frontends',
-  ]) {
-    await fs.mkdir(path.join(root, dir), { recursive: true });
-  }
-  await fs.copyFile(script, path.join(root, 'scripts/deploy_sync_test.sh'));
+  const state = await init(t);
+  const { temporary, root, tools } = state;
   await fs.mkdir(path.join(root, 'scripts/deploy'), { recursive: true });
+  await fs.mkdir(path.join(root, 'node_modules'));
+  await fs.copyFile(script, path.join(root, 'scripts/deploy_sync_test.sh'));
   await fs.copyFile(library, path.join(root, 'scripts/deploy/lib.sh'));
-  await fs.writeFile(
-    path.join(root, '.gitignore'),
-    '/dist\n/node_modules\n/src/.umi\n',
-  );
-  await fs.writeFile(
-    path.join(root, 'src/constants/version.ts'),
-    'source hash\n',
-  );
-  await fs.writeFile(path.join(root, 'src/.umi/tsconfig.json'), '{}\n');
-  await fs.writeFile(path.join(root, 'micro-frontends/apps.json'), '[]\n');
-  await fs.writeFile(path.join(root, 'source.txt'), 'initial source\n');
+  await write(root, '.gitignore', '/dist\n/node_modules\n/src/.umi\n');
+  await write(root, 'src/constants/version.ts', 'source hash\n');
+  await write(root, 'src/.umi/tsconfig.json', '{}\n');
+  await write(root, 'micro-frontends/apps.json', '[]\n');
+  await write(root, 'source.txt', 'initial source\n');
   await git(root, 'add', '.');
   await git(root, 'commit', '-m', 'fixture seed');
-  for (const branch of [version, 'dev', 'test'])
-    await git(root, 'branch', branch);
-  for (const remote of ['origin', 'gitlab']) {
-    const bare = path.join(temporary, `${remote}.git`);
-    await git(root, 'init', '--bare', bare);
-    await git(root, 'remote', 'add', remote, bare);
-    await git(root, 'push', remote, '--all');
-    await git(root, 'fetch', remote);
-  }
+  await seedRemotes(state, [version, 'dev', 'test'], { push: ['--all'] });
   await fs.writeFile(path.join(tools, 'pnpm'), '#!/bin/sh\nexit 0\n', {
     mode: 0o755,
   });
@@ -119,9 +73,7 @@ async function fixture(t) {
     .digest('hex')
     .slice(0, 12);
   return {
-    temporary,
-    root,
-    tools,
+    ...state,
     deploy: path.join(temporary, `.nuwax-deploy-${hash}`),
     branch: `deploy-sync-${hash}`,
     record: path.join(root, '.git/nuwax-deploy', `${hash}.record`),
@@ -144,23 +96,12 @@ async function remoteCommit(state, remote, branch, file, contents) {
     writer,
     `${remote}/${branch}`,
   );
-  await fs.mkdir(path.dirname(path.join(writer, file)), { recursive: true });
-  await fs.writeFile(path.join(writer, file), contents);
+  await write(writer, file, contents);
   await git(writer, 'add', '-f', file);
   await git(writer, 'commit', '-m', `${remote}/${branch} independent source`);
   const head = await git(writer, 'rev-parse', 'HEAD');
   await git(writer, 'push', remote, `HEAD:refs/heads/${branch}`);
   return { writer, head };
-}
-
-async function remoteHead(state, remote, branch) {
-  return git(
-    state.root,
-    '--git-dir',
-    path.join(state.temporary, `${remote}.git`),
-    'rev-parse',
-    `refs/heads/${branch}`,
-  );
 }
 
 async function logLines(file) {
@@ -193,16 +134,9 @@ async function deploy(state, cwd = state.root, extra = {}) {
 }
 
 async function snapshot(root) {
-  const index = path.resolve(
-    root,
-    await git(root, 'rev-parse', '--git-path', 'index'),
-  );
   return {
-    refs: await git(root, 'show-ref'),
+    ...(await repoSnapshot(root)),
     worktrees: await git(root, 'worktree', 'list', '--porcelain'),
-    status: await git(root, 'status', '--porcelain'),
-    branch: await git(root, 'branch', '--show-current'),
-    index: (await fs.readFile(index)).toString('hex'),
   };
 }
 
@@ -231,7 +165,7 @@ test('dual-remote push reports failure when GitLab rejects the second publish', 
   await git(state.root, 'commit', '-m', 'local development');
   const localHead = await git(state.root, 'rev-parse', 'HEAD');
   const before = await remoteHead(state, 'gitlab', 'dev');
-  const bare = await git(state.root, 'remote', 'get-url', 'gitlab');
+  const bare = state.remotes.gitlab;
   await fs.writeFile(path.join(bare, 'hooks/pre-receive'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   await assert.rejects(run(state.root, 'bash', ['-c',
     'set -euo pipefail; source "$1"; retry_git() { shift; git "$@"; }; push_both_remotes dev',
@@ -974,39 +908,8 @@ test('keeps running the startup copy after checkout swaps the script on disk', a
 test('submodules follow every branch the chain builds on or hands back', async (t) => {
   const state = await fixture(t);
   await instrumentTools(state);
-  const fileProtocol = {
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'protocol.file.allow',
-    GIT_CONFIG_VALUE_0: 'always',
-  };
-  const upstream = path.join(state.temporary, 'micro-app');
-  await fs.mkdir(upstream);
-  await git(upstream, 'init', '-b', 'main');
-  await git(upstream, 'config', 'user.name', 'Fixture');
-  await git(upstream, 'config', 'user.email', 'fixture@example.invalid');
-  await fs.writeFile(path.join(upstream, 'app.txt'), 'v1\n');
-  await git(upstream, 'add', '.');
-  await git(upstream, 'commit', '-m', 'v1');
-  await fs.writeFile(path.join(upstream, 'app.txt'), 'v2\n');
-  await git(upstream, 'commit', '-am', 'v2');
-  const [v2, v1] = (await git(upstream, 'rev-list', 'main')).split('\n');
-
-  // 个人分支登记 v1，dev 登记 v2；从 dev 起跑（子模块停在 v2）。
-  await run(
-    state.root,
-    'git',
-    ['submodule', 'add', upstream, 'submodules/app'],
-    fileProtocol,
-  );
-  await git(path.join(state.root, 'submodules/app'), 'checkout', '-q', v1);
-  await git(state.root, 'add', '.gitmodules', 'submodules/app');
-  await git(state.root, 'commit', '-m', 'register app v1');
-  await git(state.root, 'checkout', '-q', 'dev');
-  await git(state.root, 'merge', '-q', feature);
-  await git(path.join(state.root, 'submodules/app'), 'checkout', '-q', v2);
-  await git(state.root, 'add', 'submodules/app');
-  await git(state.root, 'commit', '-m', 'dev moves app to v2');
-
+  // 从 dev 起跑，子模块停在 v2。
+  const v2 = await setupDevSubmodule(state);
   const result = await deploy(state, state.root, fileProtocol);
   assert.match(result.stdout, /同步测试流程完成/);
   assert.equal(await git(state.root, 'branch', '--show-current'), feature);
