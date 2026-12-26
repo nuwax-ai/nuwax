@@ -22,7 +22,6 @@ vi.mock('@/utils/router', () => ({
 vi.mock('@/utils/authNavigation', () => ({ navigateToAuthUrl: vi.fn() }));
 vi.mock('@/constants/home.constants', () => ({
   APP_VERSION: 'appVersion',
-  GLOBAL_POLLING_INTERVAL: 5000,
   USER_INFO: 'userInfo',
 }));
 vi.mock('@/services/i18nRuntime', () => ({ dict: (key: string) => key }));
@@ -30,6 +29,7 @@ vi.mock('@/utils/eventBus', () => ({
   default: { emit },
   EVENT_NAMES: { AUTH_SESSION_CLEARED: 'auth_session_cleared' },
 }));
+vi.mock('@ant-design/icons', () => ({ ExclamationCircleFilled: () => null }));
 vi.mock('antd', () => ({
   Modal: { useModal: () => [{ confirm: vi.fn() }, null] },
 }));
@@ -54,6 +54,23 @@ const login = () => UserService.saveUserInfoToStorage({ id: 1 });
 const emissionsFor = (type: string) =>
   emit.mock.calls.filter(([eventName]) => eventName === type);
 
+const interval = 30_000;
+async function advance(ms: number) {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+}
+
+function holdClear() {
+  let finish!: () => void;
+  clear.mockReturnValueOnce(
+    new Promise<void>((resolve) => {
+      finish = resolve;
+    }),
+  );
+  return finish;
+}
+
 describe('全局通知真实 React / Umi request 生命周期', () => {
   beforeEach(() => {
     vi.useFakeTimers();
@@ -66,6 +83,7 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     vi.useRealTimers();
   });
 
@@ -82,18 +100,41 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     expect(collect).toHaveBeenCalledTimes(1);
     expect(emissionsFor('test-event')).toHaveLength(0);
     expect(emissionsFor(EVENT_NAMES.AUTH_SESSION_CLEARED)).toHaveLength(0);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
-    expect(collect).toHaveBeenCalledTimes(3);
+    await advance(interval);
+    expect(collect).toHaveBeenCalledTimes(2);
     expect(emissionsFor('test-event')).toHaveLength(1);
     expect(clear).toHaveBeenCalledTimes(1);
+    await advance(interval);
+    expect(collect).toHaveBeenCalledTimes(3);
   });
+
+  it('隐藏状态下通过真实 useRequest 每 30 秒请求，处理事件后也遵守间隔，登出即停止', async () => {
+    vi.stubGlobal('NuwaClawBridge', { host: { getProduct: () => 'nuwax' } });
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    handleHostActivityPayload({ visible: false });
+    login();
+    collect.mockResolvedValueOnce(events);
+    renderHook(() => useEventPolling());
+    await advance(0);
+    expect(collect).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith('test-event', { id: 1 });
+    expect(clear).toHaveBeenCalledOnce();
+    await advance(interval - 1);
+    expect(collect).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(collect).toHaveBeenCalledTimes(2);
+    await advance(interval);
+    expect(collect).toHaveBeenCalledTimes(3);
+    act(() => {
+      UserService.logout();
+    });
+    await advance(2 * interval);
+    expect(collect).toHaveBeenCalledTimes(3);
+  });
+
   it('未登录挂载不首跑，也不在可见页反复重试', async () => {
     renderHook(() => useEventPolling());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(30_000);
-    });
+    await advance(interval);
     expect(collect).not.toHaveBeenCalled();
   });
 
@@ -104,14 +145,10 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
       await Promise.resolve();
     });
     expect(collect).toHaveBeenCalledTimes(1);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
+    await advance(interval);
     expect(collect).toHaveBeenCalledTimes(2);
     act(() => handleHostActivityPayload({ visible: false }));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
-    });
+    await advance(2 * interval);
     expect(collect).toHaveBeenCalledTimes(2);
     await act(async () => {
       handleHostActivityPayload({ visible: true });
@@ -119,9 +156,7 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     expect(collect).toHaveBeenCalledTimes(3);
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     act(() => document.dispatchEvent(new Event('visibilitychange')));
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(15_000);
-    });
+    await advance(2 * interval);
     expect(collect).toHaveBeenCalledTimes(3);
     hidden.mockReturnValue(false);
     await act(async () => {
@@ -135,12 +170,7 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     async (ending) => {
       login();
       collect.mockResolvedValue(events);
-      let resolve!: (value: object) => void;
-      clear.mockReturnValue(
-        new Promise((done) => {
-          resolve = done;
-        }),
-      );
+      const finish = holdClear();
       const { unmount } = renderHook(() => useEventPolling());
       await act(async () => {
         await Promise.resolve();
@@ -152,8 +182,8 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
         else unmount();
       });
       await act(async () => {
-        resolve({ code: '0000' });
-        await vi.advanceTimersByTimeAsync(15_000);
+        finish();
+        await vi.advanceTimersByTimeAsync(2 * interval);
       });
       expect(collect).toHaveBeenCalledTimes(1);
       expect(emissionsFor('test-event')).toHaveLength(1);
@@ -166,12 +196,7 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
   it('旧登录会话的 clear 不能干扰重新登录后的轮询', async () => {
     login();
     collect.mockResolvedValueOnce(events).mockResolvedValue(empty);
-    let resolve!: (value: object) => void;
-    clear.mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
-      }),
-    );
+    const finish = holdClear();
     renderHook(() => useEventPolling());
     await act(async () => {
       await Promise.resolve();
@@ -184,25 +209,18 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     expect(emissionsFor('test-event')).toHaveLength(1);
     expect(collect).toHaveBeenCalledTimes(2);
     await act(async () => {
-      resolve({ code: '0000' });
+      finish();
       await Promise.resolve();
     });
     expect(collect).toHaveBeenCalledTimes(2);
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(5000);
-    });
+    await advance(interval);
     expect(collect).toHaveBeenCalledTimes(3);
   });
 
   it('清理期间隐藏再恢复，清理完成后继续查询且不并发', async () => {
     login();
     collect.mockResolvedValueOnce(events).mockResolvedValue(empty);
-    let resolve!: (value: object) => void;
-    clear.mockReturnValue(
-      new Promise((done) => {
-        resolve = done;
-      }),
-    );
+    const finish = holdClear();
     renderHook(() => useEventPolling());
     await act(async () => {
       await Promise.resolve();
@@ -213,9 +231,12 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     });
     expect(collect).toHaveBeenCalledTimes(1);
     await act(async () => {
-      resolve({ code: '0000' });
+      finish();
       await Promise.resolve();
     });
+    await advance(interval - 1);
+    expect(collect).toHaveBeenCalledTimes(1);
+    await advance(1);
     expect(collect).toHaveBeenCalledTimes(2);
   });
 });

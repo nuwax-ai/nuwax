@@ -115,18 +115,8 @@ async function sameTree(cwd, a, b) {
   }
 }
 
-// 模拟远端历史重写：远端 repo 上除 skip 以外的分支和标签全部重写，原位替换。
-// 新提交在有工作区的 seed 里生成（整理文件树要用索引），再强推到远端。
-async function rewrite(repo, seed, skip = []) {
-  const rows = (
-    await git(repo, [
-      'for-each-ref',
-      '--format=%(objectname) %(objecttype) %(refname)',
-    ])
-  )
-    .split('\n')
-    .map((line) => line.split(' '))
-    .filter(([, , ref]) => !skip.includes(ref));
+// 两个远端共用 seed 的历史映射，各自只更新已有引用。内网 test 保持旧历史。
+async function rewriteRemotes({ seed, gl, gh }) {
   const index = path.join(seed, 'rewrite-index');
   const strip = async (tree) => {
     await run(seed, 'git', ['read-tree', tree], { GIT_INDEX_FILE: index });
@@ -204,21 +194,31 @@ async function rewrite(repo, seed, skip = []) {
     while (!image.get(cursor)) [cursor] = parentsOf.get(cursor);
     return image.get(cursor);
   };
-  for (const [sha, type, ref] of rows) {
-    let next;
-    if (type === 'tag') {
-      const raw = (await run(seed, 'git', ['cat-file', 'tag', sha])).stdout;
-      next = runInput(
-        seed,
-        ['mktag'],
-        raw.replace(
-          /^object [0-9a-f]+/,
-          `object ${surviving(raw.match(/^object ([0-9a-f]+)/)[1])}`,
-        ),
-      );
-    } else next = surviving(sha);
-    if (next !== sha)
-      await git(seed, ['push', '-q', '--force', repo, `${next}:${ref}`]);
+  for (const repo of [gl, gh]) {
+    const rows = await git(repo, [
+      'for-each-ref',
+      '--format=%(objectname) %(objecttype) %(refname)',
+    ]);
+    const updates = [];
+    for (const row of rows.split('\n')) {
+      const [sha, type, ref] = row.split(' ');
+      if (repo === gl && ref === 'refs/heads/test') continue;
+      let next;
+      if (type === 'tag') {
+        const raw = (await run(seed, 'git', ['cat-file', 'tag', sha])).stdout;
+        next = runInput(
+          seed,
+          ['mktag'],
+          raw.replace(
+            /^object ([0-9a-f]+)/,
+            (_, target) => `object ${surviving(target)}`,
+          ),
+        );
+      } else next = surviving(sha);
+      if (next !== sha) updates.push(`${next}:${ref}`);
+    }
+    if (updates.length)
+      await git(seed, ['push', '-q', '--force', repo, ...updates]);
   }
   await fs.rm(index, { force: true });
 }
@@ -301,24 +301,19 @@ async function build(t, { fork = true } = {}) {
   await git(seed, ['tag', 'v0', one]);
 
   const shared = ['main', 'dev', 'feat-2026.1.1', 'alpha'];
-  const publish = (remote, branches, tags) =>
-    Promise.all([
-      ...branches.map((name) =>
-        git(seed, ['push', '-q', remote, `${name}:refs/heads/${name}`]),
-      ),
-      ...tags.map((name) =>
-        git(seed, [
-          'push',
-          '-q',
-          remote,
-          `refs/tags/${name}:refs/tags/${name}`,
-        ]),
-      ),
+  const publish = (remote, ...extraBranches) =>
+    git(seed, [
+      'push',
+      '-q',
+      remote,
+      ...[...shared, ...extraBranches].map((name) => `refs/heads/${name}`),
+      'refs/tags/v1',
+      'refs/tags/v0',
     ]);
   for (const remote of [dir.gl, dir.gh])
     await git(root, ['init', '-q', '--bare', '-b', 'main', remote]);
-  await publish(dir.gl, [...shared, 'test'], ['v1', 'v0']);
-  await publish(dir.gh, [...shared, 'feat/x', 'beta', 'gamma'], ['v1', 'v0']);
+  await publish(dir.gl, 'test');
+  await publish(dir.gh, 'feat/x', 'beta', 'gamma');
   if (fork) await git(root, ['clone', '-q', '--bare', dir.gl, dir.fork]);
 
   await git(root, ['clone', '-q', dir.gl, dir.work]);
@@ -341,11 +336,6 @@ async function build(t, { fork = true } = {}) {
     testTip,
   };
   const w = (args) => git(dir.work, args);
-  // 两个仓库各自重写一遍（结果相同），先后进行，因为共用 seed 里的临时索引
-  const rewriteRemotes = async () => {
-    await rewrite(dir.gl, dir.seed, ['refs/heads/test']);
-    await rewrite(dir.gh, dir.seed);
-  };
   const backups = async () => {
     const refs = await w([
       'for-each-ref',
@@ -354,7 +344,7 @@ async function build(t, { fork = true } = {}) {
     ]);
     return refs ? refs.split('\n').length : 0;
   };
-  return { ...dir, root, old, w, rewriteRemotes, backups };
+  return { ...dir, root, old, w, backups };
 }
 
 test('远端名不固定时照样迁移：origin 是内网、github 是 GitHub', async (t) => {
@@ -389,7 +379,7 @@ test('远端名不固定时照样迁移：origin 是内网、github 是 GitHub',
     forkMain: await w(['rev-parse', 'fork/main']),
     v1: await w(['rev-parse', 'v1']),
   };
-  await f.rewriteRemotes();
+  await rewriteRemotes(f);
 
   // 演练：列出全部要动的分支，但什么都不改
   const dry = await sync(f.work, ['--dry-run']);
@@ -485,7 +475,7 @@ test('远端名不固定时照样迁移：origin 是内网、github 是 GitHub',
 test('找不到重写记录时不迁移；明确加 --rewritten 才迁移', async (t) => {
   const f = await build(t, { fork: false });
   const { w, old } = f;
-  await f.rewriteRemotes();
+  await rewriteRemotes(f);
   // 自己先把远端拉到最新，再清掉远端引用的日志，并去掉克隆时带出来的本地主干分支：
   // 引用日志里没有重写前的记录，本地也没有主干分支可以当证据
   await w(['fetch', '-q', 'origin']);
@@ -535,7 +525,7 @@ test('定不了对应提交的分支保持原样并提示，其它分支照常�
   await put(f.work, 'orphan.txt', 'orphan\n');
   const oldOrphan = await commitAt(f.work, 'feat: orphan', 1_800_000_200);
   await w(['checkout', '-q', 'feat/x']);
-  await f.rewriteRemotes();
+  await rewriteRemotes(f);
 
   const result = await sync(f.work);
   assert.equal(result.code, 1, result.out);
@@ -596,7 +586,7 @@ test('远端没被重写时只做日常同步；备份引用可以清理', async
   );
   assert.equal(await f.backups(), 0);
 
-  await f.rewriteRemotes();
+  await rewriteRemotes(f);
   const migrated = await sync(f.work);
   assert.equal(migrated.code, 0, migrated.out);
   assert.ok((await f.backups()) > 0);
@@ -623,7 +613,7 @@ test('当前分支与远端一致时不提示「不是快进关系」', async (t
   assert.equal(await w(['rev-parse', 'HEAD']), before);
 
   // 迁移之后当前分支仍与远端一致，同样不提示
-  await f.rewriteRemotes();
+  await rewriteRemotes(f);
   const migrated = await sync(f.work);
   assert.equal(migrated.code, 0, migrated.out);
   assert.doesNotMatch(migrated.out, /不是快进关系/, migrated.out);

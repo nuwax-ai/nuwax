@@ -1,72 +1,31 @@
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
+import {
+  createDeployFixture,
+  fileProtocol,
+  write,
+} from './helpers/deployFixture.mjs';
 
-const execute = promisify(execFile);
 const repo = fileURLToPath(new URL('../', import.meta.url));
 const target = 'fixture-target';
 const zero = '0'.repeat(40);
 
-function environment(extra = {}) {
-  const env = { ...process.env };
-  for (const key of Object.keys(env)) {
-    if (
-      /^(GIT_|DEPLOY_|MOBILE_BUILD_|DIST_|FIXTURE_|GATE)/.test(key) ||
-      key === 'DRY_RUN'
-    )
-      delete env[key];
-  }
-  return {
-    ...env,
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_CONFIG_COUNT: '1',
-    GIT_CONFIG_KEY_0: 'protocol.file.allow',
-    GIT_CONFIG_VALUE_0: 'always',
-    GIT_TERMINAL_PROMPT: '0',
-    LC_ALL: 'C',
-    ...extra,
-  };
-}
-
-async function run(cwd, command, args, extra = {}) {
-  return execute(command, args, {
-    cwd,
-    env: environment(extra),
-    timeout: 30_000,
-    maxBuffer: 3 * 1024 * 1024,
-  });
-}
-async function git(cwd, ...args) {
-  return (await run(cwd, 'git', args)).stdout.trim();
-}
-async function write(root, name, contents) {
-  const file = path.join(root, name);
-  if (contents === null) return fs.rm(file, { force: true, recursive: true });
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, contents);
-}
+const { run, git, init, seedRemotes, initUpstream } = createDeployFixture({
+  prefix: 'deploy-clean-',
+  branch: target,
+  defaults: fileProtocol,
+  excludeEnv: (key) =>
+    /^(MOBILE_BUILD_|DIST_|FIXTURE_|GATE)/.test(key) || key === 'DRY_RUN',
+  maxBuffer: 3 * 1024 * 1024,
+});
 
 async function fixture(t, { trackedDist = false } = {}) {
-  const temporary = await fs.realpath(
-    await fs.mkdtemp(path.join(os.tmpdir(), 'deploy-clean-')),
-  );
-  t.after(() => fs.rm(temporary, { force: true, recursive: true }));
-  const root = path.join(temporary, 'source');
-  const tools = path.join(temporary, 'tools');
-  await fs.mkdir(root);
-  await fs.mkdir(tools);
-  await git(root, 'init', '-b', target);
-  await git(root, 'config', 'user.name', 'Deploy Fixture');
-  await git(root, 'config', 'user.email', 'deploy@example.invalid');
-  await git(root, 'config', 'commit.gpgsign', 'false');
-  await git(root, 'config', 'core.hooksPath', '/dev/null');
+  const state = await init(t);
+  const { temporary, root, tools } = state;
   for (const file of [
     'deploy_test_clean.sh',
     'scripts/deploy/lib.sh',
@@ -89,15 +48,7 @@ async function fixture(t, { trackedDist = false } = {}) {
   if (trackedDist) await git(root, 'add', '-f', 'dist');
   await git(root, 'commit', '-m', 'fixture seed');
   const seed = await git(root, 'rev-parse', 'HEAD');
-  await git(root, 'branch', 'test');
-  await git(root, 'branch', 'dev');
-  const remotes = {};
-  for (const remote of ['origin', 'gitlab']) {
-    remotes[remote] = path.join(temporary, `${remote}.git`);
-    await git(root, 'init', '--bare', remotes[remote]);
-    await git(root, 'remote', 'add', remote, remotes[remote]);
-    await git(root, 'push', remote, target, 'test', 'dev');
-  }
+  await seedRemotes(state, ['test', 'dev'], { push: [target, 'test', 'dev'] });
   const env = {
     PATH: `${tools}:${process.env.PATH}`,
     FIXTURE_LOG: path.join(temporary, 'calls.jsonl'),
@@ -120,14 +71,13 @@ console.log(' Test Files 1 passed (1)\n Tests 1 passed (1)');
     path.join(tools, 'npm'),
     String.raw`#!/usr/bin/env node
 const fs = require('fs');
-const path = require('path');
 const cp = require('child_process');
 const git = (...args) => cp.execFileSync('git',args,{encoding:'utf8'}).trim();
 const log = (value) => fs.appendFileSync(process.env.FIXTURE_LOG, JSON.stringify(value)+'\n');
 (async () => {
   const action = process.argv[3];
-  const branch = git('branch','--show-current');
   if (action === 'generate:version') return;
+  const branch = git('branch','--show-current');
   if (action === 'upgrade:micro-apps') {
     log({kind:'upgrade',branch});
     if (JSON.parse(fs.readFileSync('micro-frontends/apps.json','utf8')).length) {
@@ -162,7 +112,7 @@ const log = (value) => fs.appendFileSync(process.env.FIXTURE_LOG, JSON.stringify
 `,
     { mode: 0o755 },
   );
-  return { temporary, root, tools, remotes, seed, env };
+  return { ...state, seed, env };
 }
 
 async function makeCommit(state, base, files) {
@@ -234,6 +184,19 @@ async function hook(state, remote, program) {
     { mode: 0o755 },
   );
 }
+
+// 只拦截指定故障，其他命令直接执行 Git，避免逐条启动 Node。
+async function interceptGit(state, script) {
+  state.env.FIXTURE_REAL_GIT = (
+    await run(state.root, 'sh', ['-c', 'command -v git'])
+  ).stdout.trim();
+  await fs.writeFile(
+    path.join(state.tools, 'git'),
+    `#!/bin/sh\n${script}\nexec "$FIXTURE_REAL_GIT" "$@"\n`,
+    { mode: 0o755 },
+  );
+}
+
 async function runDirectory(state) {
   const common = path.join(state.root, '.git/nuwax-deploy');
   const directories = await Promise.all(
@@ -270,24 +233,15 @@ test('UTF-8 locale completes publication and recovery logging without unbound va
 
 test('retries a transient index lock even after the competing process releases it', async (t) => {
   const state = await fixture(t);
-  const realGit = (await run(state.root, 'which', ['git'])).stdout.trim();
   const marker = path.join(state.root, '.git/fixture-index-retry');
-  await fs.writeFile(
-    path.join(state.tools, 'git'),
-    `#!/usr/bin/env node
-const fs = require('node:fs');
-const { spawnSync } = require('node:child_process');
-const args = process.argv.slice(2);
-if (args[0] === 'reset' && !fs.existsSync(${JSON.stringify(marker)})) {
-  fs.writeFileSync(${JSON.stringify(marker)}, 'released');
-  console.error("fatal: Unable to create '/fixture/.git/index.lock': File exists.");
-  process.exit(128);
-}
-process.exit(spawnSync(${JSON.stringify(
-      realGit,
-    )}, args, { stdio: 'inherit' }).status ?? 1);
-`,
-    { mode: 0o755 },
+  state.env.FIXTURE_INDEX_MARKER = marker;
+  await interceptGit(
+    state,
+    `if [ "$1" = reset ] && [ ! -e "$FIXTURE_INDEX_MARKER" ]; then
+  printf released > "$FIXTURE_INDEX_MARKER"
+  echo "fatal: Unable to create '/fixture/.git/index.lock': File exists." >&2
+  exit 128
+fi`,
   );
   const result = await deploy(state);
   assert.match(result.stderr, /Git 索引.*重试/);
@@ -863,20 +817,9 @@ test('a bundle failure keeps old tests and the previous recovery file, cleaning 
   const previousOrigin = await head(state, 'origin');
   const previousGitlab = await head(state, 'gitlab');
   const savedBundle = await fs.readFile(latestRollback(state));
-  const realGit = (
-    await run(state.root, 'sh', ['-c', 'command -v git'])
-  ).stdout.trim();
-  await fs.writeFile(
-    path.join(state.tools, 'git'),
-    `#!/usr/bin/env node
-const args = process.argv.slice(2);
-if (args[0] === 'bundle' && args[1] === 'create') process.exit(1);
-const result = require('child_process').spawnSync(${JSON.stringify(
-      realGit,
-    )}, args, {stdio:'inherit'});
-process.exit(result.status ?? 1);
-`,
-    { mode: 0o755 },
+  await interceptGit(
+    state,
+    'if [ "$1" = bundle ] && [ "$2" = create ]; then exit 1; fi',
   );
   assert.match(
     (await failure(deploy(state))).stderr,
@@ -929,6 +872,10 @@ test('a shallow single-branch clone completes history before creating a standalo
   await git(
     state.root,
     'clone',
+    '-c',
+    'user.name=Deploy Fixture',
+    '-c',
+    'user.email=deploy@example.invalid',
     '--depth=1',
     '--no-local',
     '--branch',
@@ -937,8 +884,6 @@ test('a shallow single-branch clone completes history before creating a standalo
     shallow,
   );
   state.root = shallow;
-  await git(shallow, 'config', 'user.name', 'Deploy Fixture');
-  await git(shallow, 'config', 'user.email', 'deploy@example.invalid');
   await git(shallow, 'remote', 'add', 'gitlab', state.remotes.gitlab);
   assert.equal(
     await git(shallow, 'rev-parse', '--is-shallow-repository'),
@@ -1080,14 +1025,7 @@ test('implicit test and detached HEAD targets fail before creating state or chan
 
 test('real submodule upgrades and pins are committed only on target; child file edits are protected', async (t) => {
   const state = await fixture(t);
-  const upstream = path.join(state.temporary, 'micro-app');
-  await fs.mkdir(upstream);
-  await git(upstream, 'init', '-b', 'main');
-  await git(upstream, 'config', 'user.name', 'Fixture');
-  await git(upstream, 'config', 'user.email', 'fixture@example.invalid');
-  await write(upstream, 'app.txt', 'initial app\n');
-  await git(upstream, 'add', '.');
-  await git(upstream, 'commit', '-m', 'v1');
+  const upstream = await initUpstream(state, 'initial app\n');
   const v1 = await git(upstream, 'rev-parse', 'HEAD');
   await git(
     state.root,
@@ -1129,18 +1067,9 @@ test('real submodule upgrades and pins are committed only on target; child file 
   await write(state.root, 'micro-frontends/repo/overlay/.gitkeep', '');
   await git(state.root, 'add', '.');
   await git(state.root, 'commit', '-m', 'fixture register app');
-  await publish(
-    state,
-    'origin',
-    target,
-    await git(state.root, 'rev-parse', 'HEAD'),
-  );
-  await publish(
-    state,
-    'gitlab',
-    target,
-    await git(state.root, 'rev-parse', 'HEAD'),
-  );
+  const registered = await git(state.root, 'rev-parse', 'HEAD');
+  for (const remote of ['origin', 'gitlab'])
+    await publish(state, remote, target, registered);
   await write(upstream, 'app.txt', 'remote app update\n');
   await git(upstream, 'commit', '-am', 'v2');
   const v2 = await git(upstream, 'rev-parse', 'HEAD');

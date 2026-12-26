@@ -12,27 +12,12 @@ import {
 import {
   keepRemoteConflictSides,
   omitUnavailablePatchFiles,
-  restoreUsedPatchImports,
   parseUpgradeArguments,
   upgradeMicroApps as performUpgradeMicroApps,
+  restoreUsedPatchImports,
 } from '../../scripts/upgrade-micro-apps.mjs';
+import { git, runFixtureCommand } from './fixture.mjs';
 
-function runFixtureCommand(command, args, options = {}) {
-  const env = { ...(options.env ?? process.env) };
-  // cwd 不能隔离 GIT_DIR / GIT_INDEX_FILE 等重定向；测试也不读取用户 Git 配置。
-  for (const key of Object.keys(env))
-    if (key.startsWith('GIT_')) delete env[key];
-  Object.assign(env, {
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_TERMINAL_PROMPT: '0',
-    LC_ALL: 'C',
-  });
-  return runCommand(command, args, { ...options, env });
-}
-
-const git = (cwd, args) =>
-  runFixtureCommand('git', args, { cwd, capture: true });
 const upgradeMicroApps = (options) =>
   performUpgradeMicroApps({
     execute: runFixtureCommand,
@@ -43,10 +28,6 @@ const upgradeMicroApps = (options) =>
 async function initRepository(directory, branch = 'main') {
   await fs.mkdir(directory, { recursive: true });
   await git(directory, ['init', '-b', branch]);
-  await git(directory, ['config', 'user.name', 'Upgrade Fixture']);
-  await git(directory, ['config', 'user.email', 'upgrade@example.invalid']);
-  await git(directory, ['config', 'commit.gpgsign', 'false']);
-  await git(directory, ['config', 'core.hooksPath', '/dev/null']);
 }
 
 async function commit(directory, message) {

@@ -30,19 +30,13 @@ npm run dev                               # 默认 http://localhost:3000，PORT=
 | --- | --- |
 | 拉代码 / 切分支后 | `pnpm install`（锁文件变了才需要）→ `git submodule update --init` → `npm run doctor` 按提示处理 |
 | 远端历史被重写后（会提前通知），或想一次对齐所有远端 | `bash scripts/sync_repo.sh`（可先加 `--dry-run` 看将做什么；说明见 [scripts/README](../scripts/README.md)） |
-| 改会话相关代码 | `npm run test:conversation`（必跑，约 20 秒） |
-| 改其他代码 | `npx vitest run <相关测试目录或文件>`；全量 `npx vitest run` |
-| 改分层敏感代码 | `npm run lint:arch`（只拦新增违规） |
-| 改类型门覆盖的域 | `npm run typecheck`（分域，见 [typecheck-domains](./typecheck-domains.md)；全库 `tsc` 有存量错误，不作门） |
-| 改 scripts/ 或提测脚本 | `npm run test:scripts` |
+| 改业务代码或脚本 | 按[测试策略](./testing-strategy.md#改什么跑什么)选命令。会话逻辑或测试改动必跑 `npm run test:conversation` |
 | 提交 | `git commit` 走 husky：prettier + conventional message（`type(scope): subject`） |
 | 提测 | `bash deploy_test_clean.sh`（当前入口，test 只推内网 GitLab）；旧的全链、快速通道仅在内网克隆可用，见 [提测 runbook](./deploy-sync-test-runbook.md) |
 
-## 4. 需求流程（按大小）
+## 4. 需求流程
 
-- 小修 / BUG（≤3 文件、无新接口、无需产品拍板）：直接改 + 跑对应质量门。
-- 中等需求：先写 `plans/<日期>-<slug>-plan.md`（模板 `templates/plan.md`）。
-- 新功能 / 跨模块：intent → spec → plan 完整链，见 [AGENTS.md](../AGENTS.md)「AI SDLC 规则层」。
+按[仓库规则](../AGENTS.md)评估行为风险。小修直接改，复杂需求最多维护一份计划。
 
 ## 5. 接下来读什么
 
