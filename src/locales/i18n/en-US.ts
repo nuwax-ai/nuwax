@@ -4210,6 +4210,7 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.SpaceDevelop.ApplicationItem.agentFlowType": "AgentFlow",
   "PC.Pages.SpaceDevelop.ApplicationItem.customType": "Custom",
   "PC.Pages.SpaceDevelop.ApplicationItem.agentGroupType": "AgentGroup",
+  "PC.Pages.SpaceDevelop.ApplicationItem.paType": "Personal Assistant",
   "PC.Pages.SpaceDevelop.ApplicationItem.lastEdited": "Last edited",
   "PC.Pages.SpaceDevelop.ApplicationItem.privateComputer": "Personal Computer",
   "PC.Pages.SpaceDevelop.ApplicationItem.published": "Published",

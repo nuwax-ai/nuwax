@@ -43,6 +43,8 @@ export enum AgentSubTypeEnum {
   Custom = 'Custom',
   Flow = 'Flow',
   Group = 'Group',
+  /** 个人助理 */
+  PA = 'PA',
 }
 
 // 过滤状态枚举

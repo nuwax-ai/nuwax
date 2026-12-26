@@ -30,6 +30,7 @@ const AGENT_SUB_TYPE_I18N_KEY: Record<AgentSubTypeEnum, string> = {
     'PC.Pages.SpaceDevelop.ApplicationItem.agentFlowType',
   [AgentSubTypeEnum.Group]:
     'PC.Pages.SpaceDevelop.ApplicationItem.agentGroupType',
+  [AgentSubTypeEnum.PA]: 'PC.Pages.SpaceDevelop.ApplicationItem.paType',
 };
 
 /** 子类型 Tag 颜色（与原先 type 展示风格对齐） */
@@ -39,6 +40,7 @@ const AGENT_SUB_TYPE_TAG_COLOR: Record<AgentSubTypeEnum, string> = {
   [AgentSubTypeEnum.Custom]: 'gold',
   [AgentSubTypeEnum.Flow]: 'purple',
   [AgentSubTypeEnum.Group]: 'blue',
+  [AgentSubTypeEnum.PA]: 'cyan',
 };
 
 /** 无 subType 时按 type 兜底，兼容旧数据 */
