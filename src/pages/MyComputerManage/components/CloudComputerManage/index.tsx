@@ -947,7 +947,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       credentials: auth.credentials,
       headers: auth.headers,
     })
-      .then(async (res) => {
+      .then(async (res): Promise<{ text: string } | { objectUrl: string }> => {
         const contentType = res.headers.get('content-type') || '';
         if (!res.ok) {
           throw new Error(`preview failed: ${res.status}`);
