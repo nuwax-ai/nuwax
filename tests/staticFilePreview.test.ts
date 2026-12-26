@@ -14,6 +14,7 @@ const html = source('public/static/file-preview.html').replace(
 );
 const utils = source('public/static/file-preview/file-preview-utils.js');
 const openui = source('public/static/file-preview/file-preview-openui.js');
+const xlsx = source('public/static/file-preview/file-preview-xlsx.js');
 const main = source('public/static/file-preview/file-preview.js');
 const origin = 'https://preview.example';
 const slideNames = [
@@ -249,6 +250,7 @@ async function createPage(
 
   win.eval(utils);
   win.eval(openui);
+  win.eval(xlsx);
   const notify = vi.fn();
   win.notifyParent = notify;
   const scriptLoads: string[] = [];
