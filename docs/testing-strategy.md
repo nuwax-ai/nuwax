@@ -4,7 +4,7 @@
 
 ## 改什么跑什么
 
-已知测试文件时用 `pnpm exec vitest run <文件或目录>`。只知道源码路径时可用 `pnpm exec vitest related --run <源码路径>` 找静态依赖它的测试。动态加载、脚本入口和约定式路由可能漏匹配，仍需按下表核对必跑项。只看结果可追加 `--silent --reporter=dot`，排错时恢复默认输出。
+局部排错用 `pnpm exec vitest run <测试文件或目录>`。例如 `pnpm exec vitest run src/services/i18nLangPolicy.test.ts --silent --reporter=dot` 只显示简要结果。只知道源码时先按模块名查找引用它的测试，再按下表核对必跑项。
 
 | 改动 | 验证入口 |
 | --- | --- |
