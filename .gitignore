@@ -12,6 +12,8 @@
 /dist
 # macOS 会在构建目录写入 .DS_Store。/dist 已忽略，提测脚本在 git add -f 前也会删掉它。
 /dist/.DS_Store
+# PC Web 编译产物 zip 属于本地发布产物，不进入功能分支。
+/artifacts/pc-web/
 /dist/**/.DS_Store
 /public/micro-apps/
 /.cache/micro-apps/
