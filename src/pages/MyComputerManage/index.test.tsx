@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('左侧筛选展示各状态数量，云电脑管理按钮可进入并返回', async () => {
+it('左侧筛选展示各状态数量，云电脑管理入口已关闭', async () => {
   fetchList.mockResolvedValue({
     code: '0000',
     data: [
@@ -125,16 +125,12 @@ it('左侧筛选展示各状态数量，云电脑管理按钮可进入并返回'
       .parentElement!.textContent,
   ).toContain('2');
 
-  fireEvent.click(
-    screen
-      .getByText('PC.Pages.MyComputerManage.cloudComputerManage')
-      .closest('button')!,
-  );
-  expect(screen.getByText('cloud-view')).toBeInTheDocument();
-  fireEvent.click(screen.getByText('cloud-back'));
+  // 临时关闭云电脑管理入口
   expect(
-    screen.getByText('PC.Pages.MyComputerManage.pageTitle'),
-  ).toBeInTheDocument();
+    screen.queryByText('PC.Pages.MyComputerManage.cloudComputerManage'),
+  ).not.toBeInTheDocument();
+  expect(getMyComputers).not.toHaveBeenCalled();
+  expect(getSandboxResources).not.toHaveBeenCalled();
 });
 
 const withAgent = { ...online, id: 7, agentId: 44 };
@@ -198,6 +194,7 @@ it('事件后的新列表不被迟到的旧请求覆盖', async () => {
   expect(screen.getByText('刚上线的电脑')).toBeInTheDocument();
 });
 
+/*
 it('云电脑资源加载中先占位，避免列表被顶下去', async () => {
   let resolveComputers!: (value: unknown) => void;
   getMyComputers.mockReturnValueOnce(
@@ -452,6 +449,7 @@ it('云电脑条先拉 my-computers，再按 sandboxId 查询资源', async () =
   );
   expect(screen.getByText('cloud-view')).toBeInTheDocument();
 });
+*/
 
 it('刷新失败保留已有电脑，下一次上线事件可以重试', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});

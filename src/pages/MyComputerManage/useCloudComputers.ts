@@ -1,16 +1,8 @@
-import { SUCCESS_CODE } from '@/constants/codes.constants';
 import type {
   SandboxPodResourcesRes,
   UserComputerDto,
 } from '@/services/sandboxResources';
-import {
-  getMyComputers,
-  getSandboxResources,
-} from '@/services/sandboxResources';
-import { useCallback, useEffect, useRef, useState } from 'react';
-
-/** CPU 首次查询常无基线，紧接着再查一次即可，不做定时轮询 */
-const CPU_BASELINE_RETRY_MS = 800;
+import { useCallback, useState } from 'react';
 
 export interface CloudComputerBannerItem extends UserComputerDto {
   resources: SandboxPodResourcesRes | null;
@@ -18,11 +10,46 @@ export interface CloudComputerBannerItem extends UserComputerDto {
 
 /**
  * 我的电脑页的云电脑缓存。
- * 进入页面或再次点击「我的电脑」菜单时请求一次列表，只查第一台云电脑的资源。
- * 列表成功后结束 loading，资源回来后再补上用量。
- * @param refreshKey 路由 location，变化时重新查询
+ * 临时关闭：进入页面不再请求 /api/sandbox/config/my-computers
+ * 和 /api/sandbox-files/resources，直接返回空缓存。
+ * 恢复时取消下方注释，并删掉当前空实现。
  * @returns 列表、资源缓存和首台云电脑展示数据
  */
+export const useCloudComputers = () => {
+  const [resourcesBySandboxId, setResourcesBySandboxId] = useState<
+    Record<number, SandboxPodResourcesRes>
+  >({});
+
+  /** 云电脑管理页补查到的资源写回缓存，避免来回切换时重复请求 */
+  const rememberResources = useCallback(
+    (sandboxId: number, resources: SandboxPodResourcesRes) => {
+      setResourcesBySandboxId((prev) => ({ ...prev, [sandboxId]: resources }));
+    },
+    [],
+  );
+
+  return {
+    loading: false,
+    ready: true,
+    computers: [] as UserComputerDto[],
+    resourcesBySandboxId,
+    resourcesLoading: false,
+    bannerComputer: null as CloudComputerBannerItem | null,
+    rememberResources,
+  };
+};
+
+/*
+import { SUCCESS_CODE } from '@/constants/codes.constants';
+import {
+  getMyComputers,
+  getSandboxResources,
+} from '@/services/sandboxResources';
+import { useEffect, useRef } from 'react';
+
+// CPU 首次查询常无基线，紧接着再查一次即可，不做定时轮询
+const CPU_BASELINE_RETRY_MS = 800;
+
 export const useCloudComputers = (refreshKey: unknown) => {
   const [loading, setLoading] = useState(true);
   const [ready, setReady] = useState(false);
@@ -133,7 +160,7 @@ export const useCloudComputers = (refreshKey: unknown) => {
       }
     : null;
 
-  /** 云电脑管理页补查到的资源写回缓存，避免来回切换时重复请求 */
+  // 云电脑管理页补查到的资源写回缓存，避免来回切换时重复请求
   const rememberResources = useCallback(
     (sandboxId: number, resources: SandboxPodResourcesRes) => {
       setResourcesBySandboxId((prev) => ({ ...prev, [sandboxId]: resources }));
@@ -151,3 +178,4 @@ export const useCloudComputers = (refreshKey: unknown) => {
     rememberResources,
   };
 };
+*/
