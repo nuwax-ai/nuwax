@@ -4,7 +4,7 @@
   "sourceDir": "submodules/nuwax-im",
   "projectDir": "nuwax-im-web",
   "branch": "main",
-  "pin": "ebcc4e80d40c01775eeedc6e4145203a5745b836",
+  "pin": "7a0908293f2e037dc8ba9c0a18a37bd797a122a5",
   "patch": "adapter.patch",
   "overlay": "overlay",
   "entry": "/micro-apps/message/index.html",
