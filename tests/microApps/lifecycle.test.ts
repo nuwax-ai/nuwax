@@ -15,14 +15,17 @@ describe('微应用异步生命周期', () => {
     const mounting = deferred();
     const unmounting = deferred();
     const order: string[] = [];
-    const first = queue.acquire('repo', async () => ({
-      mountPromise: mounting.promise,
-      unmount: async () => {
-        order.push('unmount');
-        await unmounting.promise;
-      },
-    }));
-    await Promise.resolve();
+    const first = queue.acquire('repo', async () => {
+      order.push('load-first');
+      return {
+        mountPromise: mounting.promise,
+        unmount: async () => {
+          order.push('unmount');
+          await unmounting.promise;
+        },
+      };
+    });
+    await vi.waitFor(() => expect(order).toContain('load-first'));
     first.dispose();
     const second = queue.acquire('repo', async () => {
       order.push('load-next');
@@ -37,8 +40,57 @@ describe('微应用异步生命周期', () => {
     expect(order).not.toContain('load-next');
     unmounting.resolve();
     await second.ready;
-    expect(order).toEqual(['unmount', 'load-next']);
+    expect(order).toEqual(['load-first', 'unmount', 'load-next']);
     second.dispose();
+  });
+
+  it('不同微应用的启动不重叠，失败后仍可启动下一个', async () => {
+    const queue = createMicroAppLifecycleQueue();
+    const mounting = deferred();
+    const firstLoad = vi.fn(async () => ({
+      mountPromise: mounting.promise,
+      unmount: async () => undefined,
+    }));
+    const secondLoad = vi.fn(async () => ({
+      mountPromise: Promise.resolve(),
+      unmount: async () => undefined,
+    }));
+    const first = queue.acquire('repo', firstLoad);
+    const second = queue.acquire('im', secondLoad);
+    await vi.waitFor(() => expect(firstLoad).toHaveBeenCalledOnce());
+    expect(secondLoad).not.toHaveBeenCalled();
+    mounting.resolve();
+    await second.ready;
+    expect(secondLoad).toHaveBeenCalledOnce();
+    first.dispose();
+    second.dispose();
+
+    const failing = queue.acquire('other', async () => {
+      throw new Error('启动失败');
+    });
+    const following = queue.acquire('another', secondLoad);
+    await expect(failing.ready).rejects.toThrow('启动失败');
+    expect(await following.ready).not.toBeNull();
+    failing.dispose();
+    following.dispose();
+  });
+
+  it('等待其他应用启动时被释放的实例不再加载', async () => {
+    const queue = createMicroAppLifecycleQueue();
+    const mounting = deferred();
+    const firstLoad = vi.fn(async () => ({
+      mountPromise: mounting.promise,
+      unmount: async () => undefined,
+    }));
+    const secondLoad = vi.fn();
+    const first = queue.acquire('repo', firstLoad);
+    await vi.waitFor(() => expect(firstLoad).toHaveBeenCalledOnce());
+    const second = queue.acquire('im', secondLoad);
+    second.dispose();
+    mounting.resolve();
+    expect(await second.ready).toBeNull();
+    expect(secondLoad).not.toHaveBeenCalled();
+    first.dispose();
   });
 
   it('StrictMode 清理尚未启动的 lease 时不执行加载', async () => {
