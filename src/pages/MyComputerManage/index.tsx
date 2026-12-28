@@ -14,7 +14,7 @@ import { SandboxConfigItem as SandboxItem } from '@/types/interfaces/systemManag
 import { copyTextToClipboard } from '@/utils/clipboard';
 import eventBus from '@/utils/eventBus';
 import {
-  CloudOutlined,
+  // CloudOutlined,
   CloudServerOutlined,
   DeleteOutlined,
   DesktopOutlined,
@@ -50,10 +50,11 @@ import styles from './index.less';
 const { confirm } = Modal;
 const cx = classNames.bind(styles);
 
-import CloudComputerBanner from './components/CloudComputerBanner';
-import CloudComputerManage from './components/CloudComputerManage';
+// 临时关闭云电脑资源条、云电脑管理页和进入页时的云电脑查询
+// import CloudComputerBanner from './components/CloudComputerBanner';
+// import CloudComputerManage from './components/CloudComputerManage';
 import EditComputerModal from './components/EditComputerModal';
-import { useCloudComputers } from './useCloudComputers';
+// import { useCloudComputers } from './useCloudComputers';
 
 /**
  * 按名称和描述挑选卡片封面图标，贴近设计稿中的台式机 / 笔记本 / 服务器。
@@ -83,11 +84,11 @@ const MyComputerManage: React.FC = () => {
   >('all');
   const [list, setList] = useState<SandboxItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [view, setView] = useState<'computers' | 'cloud'>('computers');
+  // const [view, setView] = useState<'computers' | 'cloud'>('computers');
   const location = useLocation();
   const { workCommercialEdition } = useCommercialEdition();
   const requestGeneration = useRef(0);
-  const cloudComputers = useCloudComputers(location);
+  // const cloudComputers = useCloudComputers(location);
 
   const fetchList = async (silent = false) => {
     const generation = ++requestGeneration.current;
@@ -285,18 +286,19 @@ const MyComputerManage: React.FC = () => {
     }
   };
 
-  if (view === 'cloud') {
-    return (
-      <CloudComputerManage
-        onBack={() => setView('computers')}
-        cacheReady={cloudComputers.ready}
-        cachedComputers={cloudComputers.computers}
-        cachedResources={cloudComputers.resourcesBySandboxId}
-        cachedResourcesLoading={cloudComputers.resourcesLoading}
-        onResourcesLoaded={cloudComputers.rememberResources}
-      />
-    );
-  }
+  // 临时关闭云电脑管理页
+  // if (view === 'cloud') {
+  //   return (
+  //     <CloudComputerManage
+  //       onBack={() => setView('computers')}
+  //       cacheReady={cloudComputers.ready}
+  //       cachedComputers={cloudComputers.computers}
+  //       cachedResources={cloudComputers.resourcesBySandboxId}
+  //       cachedResourcesLoading={cloudComputers.resourcesLoading}
+  //       onResourcesLoaded={cloudComputers.rememberResources}
+  //     />
+  //   );
+  // }
 
   return (
     <WorkspaceLayout
@@ -312,9 +314,11 @@ const MyComputerManage: React.FC = () => {
       }
       rightSlot={
         <Space size={8}>
+          {/* 临时关闭云电脑管理入口
           <Button icon={<CloudOutlined />} onClick={() => setView('cloud')}>
             {dict('PC.Pages.MyComputerManage.cloudComputerManage')}
           </Button>
+          */}
           <Button
             type="primary"
             icon={<PlusOutlined />}
@@ -328,11 +332,14 @@ const MyComputerManage: React.FC = () => {
         </Space>
       }
     >
+      {/* 临时关闭云电脑资源条（文件管理入口一并隐藏）
       <CloudComputerBanner
         loading={cloudComputers.loading}
         computer={cloudComputers.bannerComputer}
         onOpenFileManage={() => setView('cloud')}
       />
+      */}
+      {/* 临时关闭在线统计条
       <div className={styles['status-bar']}>
         <div className={styles['status-bar-left']}>
           <span className={styles['status-dot']} />
@@ -348,6 +355,7 @@ const MyComputerManage: React.FC = () => {
           {dict('PC.Pages.MyComputerManage.allDevices')}
         </span>
       </div>
+      */}
       {loading ? (
         <Row gutter={[24, 24]}>
           {[1, 2, 3, 4].map((item) => (
