@@ -25,6 +25,9 @@ export const upgradeUsage = `用法：npm run upgrade:micro-apps -- <message|rep
   all / --all                升级全部已登记应用
   --app <id>                 与位置参数选择应用等价
   --dry-run                  fetch 和预检，不改变 HEAD、pin 或 index
+  --offline                  离线模式：不访问远端，沿用已提交的 gitlink/pin，
+                               只校验 pin 一致且适配补丁可应用；供镜像构建/CI 等无远端凭证的环境使用，
+                               等价于环境变量 MICRO_APP_PINS_OFFLINE=1
   --ref <SHA或ref>            单应用选择登记分支历史中的快进提交
   --allow-overlay-changes    人工审查后允许上游 overlay 同名文件变化
   --no-rebase-patch          补丁贴不上时不要三方重算（默认会重算）
@@ -33,11 +36,16 @@ export const upgradeUsage = `用法：npm run upgrade:micro-apps -- <message|rep
 成功升级只暂存所选 gitlink、adapter.json，以及本次重算过的 adapter.patch；
 不会 commit、push 或构建。升级后运行 npm run build:prod 生成完整 dist，再进行功能验收。`;
 
-export function parseUpgradeArguments(argv) {
+export function parseUpgradeArguments(argv, env = process.env) {
   const options = {
     dryRun: false,
     allowOverlayChanges: false,
     rebasePatch: true,
+    // 与 pull-micro-app-pins.mjs 共用同一开关：镜像构建/CI 没有远端凭证，
+    // 置位时跳过 fetch，只校验已提交的 pin 与适配补丁。
+    offline: ['1', 'true'].includes(
+      String(env.MICRO_APP_PINS_OFFLINE ?? '').toLowerCase(),
+    ),
   };
   const setTarget = (target) => {
     if (options.target) throw new Error('只能指定一个应用或 all');
@@ -53,6 +61,7 @@ export function parseUpgradeArguments(argv) {
     if (arg === '--') continue;
     if (arg === '--help' || arg === '-h') options.help = true;
     else if (arg === '--dry-run') options.dryRun = true;
+    else if (arg === '--offline') options.offline = true;
     else if (arg === '--allow-overlay-changes')
       options.allowOverlayChanges = true;
     else if (arg === '--no-rebase-patch') options.rebasePatch = false;
@@ -66,6 +75,8 @@ export function parseUpgradeArguments(argv) {
   if (!options.target) throw new Error('请明确选择 message、repo 或 all');
   if (options.ref && options.target === 'all')
     throw new Error('--ref 仅支持单个应用');
+  if (options.offline && options.ref)
+    throw new Error('--offline 只校验已提交的 pin，不能与 --ref 同用');
   return options;
 }
 
@@ -302,7 +313,11 @@ export function restoreUsedPatchImports(source, patchSection) {
     // 注释里出现的旧名字（例如「旧 IconVoteSolid」）不算仍在使用。
     const body = stripComments(stripImportStatements(text));
     const names = importBindingNames(statement).filter((name) => {
-      if (!new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(body))
+      if (
+        !new RegExp(
+          `\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
+        ).test(body)
+      )
         return false;
       return !new RegExp(
         `\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
@@ -387,10 +402,18 @@ function importBindingNames(statement) {
   if (named) {
     return named[1]
       .split(',')
-      .map((part) => part.trim().split(/\s+as\s+/).pop().trim())
+      .map((part) =>
+        part
+          .trim()
+          .split(/\s+as\s+/)
+          .pop()
+          .trim(),
+      )
       .filter(Boolean);
   }
-  const fallback = statement.match(/^import\s+(?!type\b)([A-Za-z_$][\w$]*)\s+from\b/);
+  const fallback = statement.match(
+    /^import\s+(?!type\b)([A-Za-z_$][\w$]*)\s+from\b/,
+  );
   return fallback ? [fallback[1]] : [];
 }
 
@@ -439,10 +462,13 @@ function dropUnusedNamedImports(source) {
         // 内联 type 修饰符（import { type Foo }）不是绑定名：判使用前剥离，
         // 否则「type Foo」永远匹配不到使用处而被误删（Foo 在类型位置仍被引用）。
         const binding = part.replace(/^type\s+/, '');
-        const name = binding.split(/\s+as\s+/).pop().trim();
-        return new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`).test(
-          elsewhere,
-        );
+        const name = binding
+          .split(/\s+as\s+/)
+          .pop()
+          .trim();
+        return new RegExp(
+          `\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`,
+        ).test(elsewhere);
       });
       if (used.length === parts.length) return line;
       if (used.length === 0) return '';
@@ -644,6 +670,7 @@ export async function upgradeMicroApps({
   root: inputRoot = scriptRoot,
   target,
   dryRun = false,
+  offline = false,
   ref,
   allowOverlayChanges = false,
   rebasePatch = true,
@@ -654,6 +681,8 @@ export async function upgradeMicroApps({
   const root = await fs.realpath(inputRoot);
   if (!target || (ref && target === 'all'))
     throw new Error('必须选择单个应用或 all；--ref 仅支持单个应用');
+  if (offline && ref)
+    throw new Error('离线模式只校验已提交的 pin，不支持 --ref');
   const git = (cwd, args) => execute('git', args, { cwd, capture: true });
   const checked = async (cwd, args) => {
     signal?.throwIfAborted();
@@ -771,52 +800,58 @@ export async function upgradeMicroApps({
       const { app } = state;
       const branch = app.adapter.branch;
       const remoteRef = `refs/remotes/origin/${branch}`;
-      await checked(app.source, [
-        'fetch',
-        '--no-tags',
-        '--recurse-submodules=no',
-        'origin',
-        `+refs/heads/${branch}:${remoteRef}`,
-      ]);
-      state.newPin = await checked(app.source, [
-        'rev-parse',
-        '--verify',
-        '--end-of-options',
-        `${ref || remoteRef}^{commit}`,
-      ]);
-      try {
+      if (offline) {
+        // 离线模式不访问远端：pin 沿用已提交的 gitlink。下面的 archive + apply --check
+        // 仍会校验适配补丁能贴到该提交（构建同样依赖这一点），校验不过即停止。
+        state.newPin = state.oldPin;
+      } else {
         await checked(app.source, [
-          'merge-base',
-          '--is-ancestor',
-          state.oldPin,
-          state.newPin,
+          'fetch',
+          '--no-tags',
+          '--recurse-submodules=no',
+          'origin',
+          `+refs/heads/${branch}:${remoteRef}`,
         ]);
-        await checked(app.source, [
-          'merge-base',
-          '--is-ancestor',
-          state.newPin,
-          remoteRef,
-        ]);
-      } catch (cause) {
-        const tip = await checked(app.source, [
+        state.newPin = await checked(app.source, [
           'rev-parse',
           '--verify',
           '--end-of-options',
-          `${remoteRef}^{commit}`,
+          `${ref || remoteRef}^{commit}`,
         ]);
-        // --ref 可以指向分支上的旧提交或旁支。那种选择仍必须是快进，不能借分支切换绕过。
-        // 没指定 ref、候选就是 adapter.branch 的远端尖端时，pin 不在这条历史上就是切换子模块分支：
-        // 移到尖端并重算补丁，而不是把回退当成升级失败。
-        if (ref || state.newPin !== tip) {
-          throw new Error(
-            `${app.id} 候选必须在 ${branch} 历史中且相对原 pin 为快进；不自动回退或接收分叉提交`,
-            { cause },
+        try {
+          await checked(app.source, [
+            'merge-base',
+            '--is-ancestor',
+            state.oldPin,
+            state.newPin,
+          ]);
+          await checked(app.source, [
+            'merge-base',
+            '--is-ancestor',
+            state.newPin,
+            remoteRef,
+          ]);
+        } catch (cause) {
+          const tip = await checked(app.source, [
+            'rev-parse',
+            '--verify',
+            '--end-of-options',
+            `${remoteRef}^{commit}`,
+          ]);
+          // --ref 可以指向分支上的旧提交或旁支。那种选择仍必须是快进，不能借分支切换绕过。
+          // 没指定 ref、候选就是 adapter.branch 的远端尖端时，pin 不在这条历史上就是切换子模块分支：
+          // 移到尖端并重算补丁，而不是把回退当成升级失败。
+          if (ref || state.newPin !== tip) {
+            throw new Error(
+              `${app.id} 候选必须在 ${branch} 历史中且相对原 pin 为快进；不自动回退或接收分叉提交`,
+              { cause },
+            );
+          }
+          state.branchSwitch = true;
+          log(
+            `[upgrade] ${app.id} 按 ${branch} 切换子模块：当前 pin 不是 origin/${branch} 的快进，改到该分支尖端并重算适配补丁`,
           );
         }
-        state.branchSwitch = true;
-        log(
-          `[upgrade] ${app.id} 按 ${branch} 切换子模块：当前 pin 不是 origin/${branch} 的快进，改到该分支尖端并重算适配补丁`,
-        );
       }
       state.newAdapter = updatedAdapter(
         state.oldAdapter,
@@ -889,6 +924,10 @@ export async function upgradeMicroApps({
                 : ''),
             { cause },
           );
+        if (offline)
+          throw fail(
+            '\n离线模式不重算补丁：请在有凭证的开发机执行 npm run upgrade:micro-apps -- all 重算并提交。',
+          );
         if (!rebasePatch) throw fail();
         try {
           const remade = await rebasePatchOnto(
@@ -922,9 +961,7 @@ export async function upgradeMicroApps({
         );
       log(
         `[upgrade] ${app.id}: ${state.oldPin} -> ${state.newPin}${
-          state.branchSwitch
-            ? '（分支切换'
-            : ''
+          state.branchSwitch ? '（分支切换' : ''
         }${
           state.rebasedPatch
             ? `${state.branchSwitch ? '，' : '（'}适配补丁已自动重算）`
@@ -954,6 +991,12 @@ export async function upgradeMicroApps({
       patchRebased: Boolean(state.rebasedPatch),
       overlayChanged: state.overlayChanged,
     }));
+    if (offline) {
+      log(
+        `[upgrade] 离线模式：未访问远端，已校验 ${states.length} 个应用的 gitlink/pin 与适配补丁，沿用已提交的 pin。`,
+      );
+      return { status: 'unchanged', apps: summaries, offline: true };
+    }
     if (dryRun) return { status: 'dry-run', apps: summaries };
     const changed = states.filter(
       (state) =>
@@ -1147,7 +1190,7 @@ if (
       });
       if (result.status === 'dry-run')
         console.info('[upgrade] dry-run 完成，未改变 HEAD、pin 或 index。');
-      if (result.status === 'unchanged')
+      if (result.status === 'unchanged' && !result.offline)
         console.info('[upgrade] 选中应用已是目标提交。');
     }
   } catch (error) {

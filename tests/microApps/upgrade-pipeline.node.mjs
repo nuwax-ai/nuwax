@@ -278,10 +278,20 @@ async function assertPinned(f, id, expected) {
   );
 }
 
-test('CLI 解析显式目标、dry-run、commitish、人工审核 overlay 与帮助', () => {
+test('CLI 解析显式目标、dry-run、commitish、人工审核 overlay、离线开关与帮助', () => {
   assert.equal(parseUpgradeArguments(['repo']).target, 'repo');
   assert.equal(parseUpgradeArguments(['repo']).dryRun, false);
   assert.equal(parseUpgradeArguments(['repo']).rebasePatch, true);
+  assert.equal(parseUpgradeArguments(['repo'], {}).offline, false);
+  assert.equal(parseUpgradeArguments(['all', '--offline'], {}).offline, true);
+  assert.equal(
+    parseUpgradeArguments(['all'], { MICRO_APP_PINS_OFFLINE: 'TRUE' }).offline,
+    true,
+  );
+  assert.equal(
+    parseUpgradeArguments(['all'], { MICRO_APP_PINS_OFFLINE: '0' }).offline,
+    false,
+  );
   const options = parseUpgradeArguments([
     'message',
     '--dry-run',
@@ -301,15 +311,16 @@ test('CLI 解析显式目标、dry-run、commitish、人工审核 overlay 与帮
   assert.equal(parseUpgradeArguments(['--help']).help, true);
 });
 
-test('CLI 拒绝缺少目标、未知参数、重复目标及 all+ref', () => {
+test('CLI 拒绝缺少目标、未知参数、重复目标、all+ref 及 offline+ref', () => {
   for (const args of [
     [],
     ['repo', 'message'],
     ['repo', '--unknown'],
     ['repo', '--ref'],
     ['all', '--ref', 'main'],
+    ['repo', '--offline', '--ref', 'main'],
   ]) {
-    assert.throws(() => parseUpgradeArguments(args));
+    assert.throws(() => parseUpgradeArguments(args, {}));
   }
 });
 
@@ -696,6 +707,99 @@ test('main 没有前进时 unchanged 保留 HEAD、分支、adapter 原字节与
   assert.deepEqual(await snapshot(f), before);
 });
 
+test('离线模式不 fetch、不改动任何输入：上游已前进也沿用已提交 pin，但仍校验 patch', async (t) => {
+  const f = await fixture(t);
+  const before = await snapshot(f);
+  const events = [];
+  const logs = [];
+  const result = await upgradeMicroApps({
+    root: f.root,
+    target: 'all',
+    offline: true,
+    log: (line) => logs.push(line),
+    execute: observeExecution(f, events),
+  });
+  assert.equal(result.status, 'unchanged');
+  assert.equal(result.offline, true);
+  assert.ok(
+    result.apps.every((app) => !app.changed && app.oldPin === app.newPin),
+  );
+  assert.deepEqual(await snapshot(f), before);
+  assert.ok(
+    !events.some((event) => event.args[0] === 'fetch'),
+    '离线模式不得访问远端',
+  );
+  assert.ok(
+    !events.some((event) =>
+      ['checkout', 'add', 'worktree'].includes(event.args[0]),
+    ),
+    '离线模式不得改动 HEAD、index 或重算补丁',
+  );
+  assert.equal(
+    events.filter(
+      (event) => event.args[0] === 'apply' && event.args.includes('--check'),
+    ).length,
+    2,
+    '离线模式仍校验每个应用的适配补丁能否贴到已提交 pin',
+  );
+  for (const app of Object.values(f.apps))
+    assert.equal(
+      await git(app.source, ['rev-parse', 'refs/remotes/origin/main']),
+      app.oldPin,
+      '离线模式不得刷新远端跟踪引用',
+    );
+  assert.ok(logs.some((line) => line.includes('离线模式')));
+});
+
+test('离线模式 patch 贴不上时直接停止：不三方重算，也不改动任何输入', async (t) => {
+  const f = await fixture(t);
+  const app = f.apps.message;
+  // 已提交的补丁与已检出提交不匹配，模拟上游前进后适配未重算就提交。
+  const patchPath = path.join(app.adapterRoot, 'adapter.patch');
+  await fs.writeFile(
+    patchPath,
+    (
+      await fs.readFile(patchPath, 'utf8')
+    ).replace('-fixed main\n', '-fixed main before upstream rewrite\n'),
+  );
+  await commit(f.root, 'fixture stale adapter patch');
+  const before = await snapshot(f);
+  const events = [];
+  await assert.rejects(
+    upgradeMicroApps({
+      root: f.root,
+      target: 'all',
+      offline: true,
+      execute: observeExecution(f, events),
+    }),
+    /message adapter patch 与候选 main 冲突[\s\S]*离线模式不重算补丁/,
+  );
+  assert.deepEqual(await snapshot(f), before);
+  assert.ok(
+    !events.some((event) =>
+      ['fetch', 'worktree', 'checkout', 'add'].includes(event.args[0]),
+    ),
+  );
+});
+
+test('离线模式拒绝 --ref：只校验已提交 pin，不移动指针', async (t) => {
+  const f = await fixture(t);
+  const before = await snapshot(f);
+  const events = [];
+  await assert.rejects(
+    upgradeMicroApps({
+      root: f.root,
+      target: 'repo',
+      offline: true,
+      ref: 'origin/main',
+      execute: observeExecution(f, events),
+    }),
+    /离线模式.*--ref/,
+  );
+  assert.deepEqual(await snapshot(f), before);
+  assert.equal(events.length, 0, '须在任何 Git 操作前拒绝');
+});
+
 test('dry-run 更新所选远端引用并检查 patch，保留全部本地输入和产物', async (t) => {
   const f = await fixture(t);
   const before = await snapshot(f);
@@ -962,7 +1066,10 @@ test('omitUnavailablePatchFiles 只去掉目标上不存在的修改，保留新
     'rename to gone.upstream.config.ts',
     '',
   ].join('\n');
-  const result = omitUnavailablePatchFiles(patch, ['keep.txt', 'vite.config.ts']);
+  const result = omitUnavailablePatchFiles(patch, [
+    'keep.txt',
+    'vite.config.ts',
+  ]);
   assert.deepEqual(result.dropped, ['missing.txt', 'gone.config.ts']);
   assert.match(result.patch, /b\/keep\.txt/);
   assert.match(result.patch, /b\/added\.txt/);
@@ -1482,10 +1589,7 @@ async function retargetMessageContextDrift(f, { pinToDrifted = false } = {}) {
   const adapterFile = path.join(f.root, app.adapterRelative);
   const adapter = JSON.parse(await fs.readFile(adapterFile, 'utf8'));
   adapter.pin = pin;
-  await fs.writeFile(
-    adapterFile,
-    `${JSON.stringify(adapter, null, 4)}\n`,
-  );
+  await fs.writeFile(adapterFile, `${JSON.stringify(adapter, null, 4)}\n`);
   await git(app.source, ['fetch', 'origin']);
   await git(app.source, ['checkout', '--detach', pin]);
   await git(f.root, [
@@ -1628,12 +1732,18 @@ test('三方冲突段采用远端代码，并去掉因此不再使用的导入',
   const resolved = keepRemoteConflictSides(conflicted);
   assert.match(resolved, /window\.location\.replace\(authRedirectTarget\)/);
   assert.doesNotMatch(resolved, /redirectMessageAuth|<<<<<<<|>>>>>>>/);
-  assert.match(resolved, /import \{ getMessagePortalRoot \} from '\.\/hostRuntime';/);
+  assert.match(
+    resolved,
+    /import \{ getMessagePortalRoot \} from '\.\/hostRuntime';/,
+  );
 });
 
 test('无法识别的冲突标记不会被当成远端代码', () => {
   assert.throws(
-    () => keepRemoteConflictSides('<<<<<<< theirs\nremote\n=======\npatch\n>>>>>>> ours\n'),
+    () =>
+      keepRemoteConflictSides(
+        '<<<<<<< theirs\nremote\n=======\npatch\n>>>>>>> ours\n',
+      ),
     /无法按远端代码取舍/,
   );
 });

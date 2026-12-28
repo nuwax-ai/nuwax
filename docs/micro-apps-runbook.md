@@ -35,6 +35,7 @@ npm run dev
 
 - `npm run dev` 不会自动构建微应用（避免每次启动多等 40 秒），但 `predev` 会跑 `doctor --quick`：产物缺失或与登记版本不一致时打印提醒和修复命令，不拦截启动。
 - `npm run build:dev` 和 `npm run build:prod` 在构建前检查并升级两个子模块到各自登记分支的远端最新提交；提测与 `build:prod:m` 同样走此流程。需要网络及子仓访问权限，升级失败时构建停止。成功升级会暂存主仓的 gitlink、pin 和必要的适配变更；子项目源码不提交。
+- 镜像构建、CI 等没有远端凭证的环境设置 `MICRO_APP_PINS_OFFLINE=1`（或 `npm run upgrade:micro-apps -- all --offline`）：跳过远端刷新，沿用已提交的 gitlink/pin，只校验 pin 与 gitlink 一致且适配补丁能贴到已检出提交，校验不过同样停止；不改动任何文件。
 - 自动升级产生未提交的微应用输入时，构建产物不会将主仓 HEAD 写成 `gitHash`；逐个微应用的 `version.json` 仍记录实际来源提交。需要以主仓提交为准的客户端发布须先提交主仓 pin/适配，再重新构建。
 - 切分支后若 gitlink 变了：`git submodule update --init` 对齐子仓 → `npm run sync:micro-apps`。
 - 只调试子应用本身：适配 dev server 独立运行在 `http://localhost:7100/repo/`（资料库）/ `7110`（消息），见各 `micro-frontends/<id>/README.md`。

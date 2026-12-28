@@ -22,7 +22,7 @@
 | 脚本 | 入口 | 作用 |
 | --- | --- | --- |
 | `sync-micro-apps.mjs` | `npm run sync:micro-apps` | 按 gitlink 隔离构建到 `public/micro-apps/`，单独执行不拉取远端。`MICRO_APP_CACHE=0` 强制重建 |
-| `upgrade-micro-apps.mjs` | `npm run upgrade:micro-apps -- <message\|repo\|all> [--dry-run]` | 升级到登记分支并暂存适配，失败回滚。单应用可用 `--ref SHA` |
+| `upgrade-micro-apps.mjs` | `npm run upgrade:micro-apps -- <message\|repo\|all> [--dry-run] [--offline]` | 升级到登记分支并暂存适配，失败回滚。单应用可用 `--ref SHA`；`--offline`/`MICRO_APP_PINS_OFFLINE=1` 不访问远端，只校验已提交 pin 与补丁 |
 | `pull-micro-app-pins.mjs` | `npm run pull:micro-app-pins -- [repo\|message] [--offline]` | 适配负责人刷新 pin 和补丁，失败不自动回滚。`--offline` 只校验 |
 
 ## 构建与发布
