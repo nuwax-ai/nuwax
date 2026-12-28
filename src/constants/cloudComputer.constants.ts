@@ -4,4 +4,4 @@
  * 系统管理的沙箱配置不展示 Pod 概览，也不请求 pod/overview、pod/stop。
  * true：恢复上述入口、组件和接口。
  */
-export const ENABLE_CLOUD_COMPUTER = false;
+export const ENABLE_CLOUD_COMPUTER = true;
