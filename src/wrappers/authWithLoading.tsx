@@ -81,7 +81,13 @@ const AuthWithLoading: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [location.pathname, isExcludedPath]);
+  }, [
+    location.pathname,
+    location.search,
+    location.hash,
+    location.key,
+    isExcludedPath,
+  ]);
 
   // ===== 渲染逻辑 =====
   // 如果是排除的页面，直接渲染内容

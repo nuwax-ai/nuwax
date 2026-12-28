@@ -31,6 +31,13 @@ interface MicroAppInstanceProps {
   active: boolean;
 }
 
+class MicroAppSessionExpiredError extends Error {
+  constructor(message = '微应用会话已失效') {
+    super(message);
+    this.name = 'MicroAppSessionExpiredError';
+  }
+}
+
 const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
   entry,
   active,
@@ -109,10 +116,21 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
 
     const lease = microAppLifecycleQueue.acquire(entry.name, async () => {
       loadLog.phase('session-sync');
-      if (!(await prepareMicroAppAuthSession())) {
-        throw new Error('微应用会话同步失败');
-      }
+      const sessionReady = await prepareMicroAppAuthSession();
       if (!mounted) throw new Error('微应用加载已取消');
+      if (!sessionReady) {
+        authExpired = true;
+        stopRetry?.();
+        loadLog.authExpired();
+        const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        const target = `/login?redirect=${encodeURIComponent(returnPath)}`;
+        void expireMicroAppSession(target, entry.name, {
+          skipRecheck: true,
+        }).catch((error) =>
+          console.error('[micro-app] 会话同步失效认证跳转失败', error),
+        );
+        throw new MicroAppSessionExpiredError();
+      }
       loadLog.phase('qiankun-import');
       const { loadMicroApp } = await import('qiankun');
       if (!mounted) throw new Error('微应用加载已取消');
@@ -165,6 +183,10 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       },
       (error) => {
         if (!lease.isDisposed()) {
+          if (authExpired || error instanceof MicroAppSessionExpiredError) {
+            navigationEnabledRef.current = false;
+            return;
+          }
           loadLog.finish('failed');
           console.error('[micro-app] 加载失败', error);
           navigationEnabledRef.current = false;
@@ -219,6 +241,10 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       })
       .catch((error) => {
         if (!lease.isDisposed()) {
+          if (error instanceof MicroAppSessionExpiredError) {
+            navigationEnabledRef.current = false;
+            return;
+          }
           console.error('[micro-app] 路由同步失败', error);
           navigationEnabledRef.current = false;
           setStatus('failed');
@@ -288,12 +314,14 @@ const MicroAppHost: React.FC = () => {
   );
   // 子应用滚动条统一「滚动时才出现」：样式锚点 styles.host + 本 hook 的事件委托
   const hostRef = useDelegatedScrollbarScrollShow();
-  // 已挂载实例在授权撤销后也必须释放，不能仅隐藏路由出口。
-  const allowedEntries = snapshot.entries.filter(
-    (entry) =>
-      (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
-      (entry.name !== 'nuwax-im-web' || hasImMenu),
-  );
+  // 已挂载实例在授权撤销或登出后也必须释放，不能仅隐藏路由出口。
+  const allowedEntries = loggedIn
+    ? snapshot.entries.filter(
+        (entry) =>
+          (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
+          (entry.name !== 'nuwax-im-web' || hasImMenu),
+      )
+    : [];
   const hasActiveEntry = allowedEntries.some(
     (entry) => entry.name === snapshot.activeName,
   );

@@ -350,7 +350,16 @@ describe('匿名登录步骤的全局认证错误处理', () => {
           expect(mocks.emit).toHaveBeenCalledWith('auth_session_cleared');
           expect(mocks.clearHostAuth).toHaveBeenCalledOnce();
           expect(mocks.clearLoginStatusCache).toHaveBeenCalledOnce();
-          expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(loginUrl);
+          expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(loginUrl, {
+            force: true,
+          });
+          expect(localStorage.getItem('login-form-draft')).toBeNull();
+          expect(localStorage.getItem(I18N_STORAGE_KEYS.ACTIVE_LANG)).toBe(
+            'zh-cn',
+          );
+          expect(localStorage.getItem(STORAGE_KEYS.USER_THEME_CONFIG)).toBe(
+            'dark',
+          );
         },
       );
 
@@ -688,7 +697,10 @@ describe('匿名登录步骤的全局认证错误处理', () => {
         );
         if (code === USER_NO_LOGIN)
           expect(mocks.redirectToLogin).toHaveBeenCalledWith(-1);
-        else expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(loginUrl);
+        else
+          expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(loginUrl, {
+            force: true,
+          });
       },
     );
 

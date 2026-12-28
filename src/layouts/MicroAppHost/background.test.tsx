@@ -6,6 +6,15 @@ const mocks = vi.hoisted(() => ({
   allowed: true,
   menuTree: [{ code: 'message', path: '/instant-message', status: 1 }],
   loginListeners: new Set<() => void>(),
+  prepareSession: vi.fn<() => Promise<boolean>>(),
+  expireSession:
+    vi.fn<
+      (
+        target: string,
+        microApp?: string,
+        options?: { skipRecheck?: boolean },
+      ) => Promise<void>
+    >(),
   loadMicroApp: vi.fn<
     (
       options: {
@@ -34,9 +43,11 @@ vi.mock('@/services/i18nRuntime', () => ({ t: (key: string) => key }));
 vi.mock('@/services/imEventBridge', () => ({
   subscribeImEvents: () => () => {},
 }));
-vi.mock('@/services/microAppAuth', () => ({ expireMicroAppSession: vi.fn() }));
+vi.mock('@/services/microAppAuth', () => ({
+  expireMicroAppSession: mocks.expireSession,
+}));
 vi.mock('@/utils/businessAuth', () => ({
-  prepareMicroAppAuthSession: async () => true,
+  prepareMicroAppAuthSession: mocks.prepareSession,
 }));
 vi.mock('umi', () => ({
   history: { location: { pathname: '/', search: '', hash: '' } },
@@ -51,6 +62,10 @@ beforeEach(() => {
   mocks.loggedIn = true;
   mocks.allowed = true;
   mocks.menuTree = [{ code: 'message', path: '/instant-message', status: 1 }];
+  mocks.prepareSession.mockReset();
+  mocks.prepareSession.mockResolvedValue(true);
+  mocks.expireSession.mockReset();
+  mocks.expireSession.mockResolvedValue(undefined);
   mocks.loadMicroApp.mockReset();
   mocks.loadMicroApp.mockImplementation(() => ({
     mountPromise: Promise.resolve(),
@@ -240,6 +255,63 @@ describe('后台消息挂载恢复', () => {
       window.dispatchEvent(new Event('online'));
       await vi.advanceTimersByTimeAsync(30000);
     });
+    expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('未登录时即使显式 activate 也不发起会话同步或加载微应用', async () => {
+    mocks.loggedIn = false;
+    render(<MicroAppHost />);
+    act(() => {
+      microAppHostStore.activate({
+        name: 'nuwax-im-web',
+        path: '/instant-message',
+      });
+    });
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(mocks.prepareSession).not.toHaveBeenCalled();
+    expect(mocks.loadMicroApp).not.toHaveBeenCalled();
+  });
+
+  it('会话同步返回 false 时直接触发认证跳转，不展示重新加载也不后台重试', async () => {
+    vi.useFakeTimers();
+    window.history.replaceState({}, '', '/instant-message?convId=2');
+    mocks.prepareSession.mockResolvedValue(false);
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<MicroAppHost />);
+    });
+    expect(mocks.expireSession).toHaveBeenCalledWith(
+      '/login?redirect=%2Finstant-message%3FconvId%3D2',
+      'nuwax-im-web',
+      { skipRecheck: true },
+    );
+    expect(view.queryByText('PC.Components.MicroAppHost.retry')).toBeNull();
+    expect(mocks.loadMicroApp).not.toHaveBeenCalled();
+    await act(async () => {
+      window.dispatchEvent(new Event('online'));
+      await vi.advanceTimersByTimeAsync(30000);
+    });
+    expect(mocks.prepareSession).toHaveBeenCalledTimes(1);
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('会话同步抛错（服务暂不可用）仍展示重新加载并保留后台重试', async () => {
+    vi.useFakeTimers();
+    mocks.prepareSession
+      .mockRejectedValueOnce(new Error('Cookie session validation unavailable'))
+      .mockResolvedValueOnce(true);
+    let view!: ReturnType<typeof render>;
+    await act(async () => {
+      view = render(<MicroAppHost />);
+    });
+    expect(mocks.expireSession).not.toHaveBeenCalled();
+    expect(view.getByText('PC.Components.MicroAppHost.retry')).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(mocks.prepareSession).toHaveBeenCalledTimes(2);
     expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1);
   });
 });

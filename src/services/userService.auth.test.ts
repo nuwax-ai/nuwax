@@ -91,6 +91,7 @@ describe('用户资料查询失败与认证失效分离', () => {
       } else {
         expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(
           'https://sso.example/login',
+          { force: true },
         );
         expect(mocks.redirectToLogin).not.toHaveBeenCalled();
       }
