@@ -1,6 +1,7 @@
 import { XProTable } from '@/components/ProComponents';
 import LimitedTooltip from '@/components/ProComponents/LimitedTooltip';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
+import { ENABLE_CLOUD_COMPUTER } from '@/constants/cloudComputer.constants';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { t } from '@/services/i18nRuntime';
 import {
@@ -15,6 +16,7 @@ import { SandboxTypeEnum } from '@/types/enums/systemManage';
 import { SandboxConfigItem as SandboxItem } from '@/types/interfaces/systemManage';
 import {
   CheckCircleOutlined,
+  CloudServerOutlined,
   DeleteOutlined,
   EditOutlined,
   PlusOutlined,
@@ -26,6 +28,7 @@ import { Button, message, Modal, Spin, Tooltip } from 'antd';
 import classNames from 'classnames';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useModel } from 'umi';
+import PodOverviewDrawer from './components/PodOverviewDrawer';
 import SandboxModal from './components/SandboxModal';
 import styles from './index.less';
 
@@ -40,6 +43,9 @@ const SandboxConfig: React.FC = () => {
   const [tableLoading, setTableLoading] = useState(false);
   const [sandboxList, setSandboxList] = useState<SandboxItem[]>([]);
   const [testingIds, setTestingIds] = useState<Set<number | string>>(new Set());
+  const [podOverviewOpen, setPodOverviewOpen] = useState(false);
+  const [podOverviewSandbox, setPodOverviewSandbox] =
+    useState<SandboxItem | null>(null);
   const location = useLocation();
 
   // Fetch sandbox list
@@ -268,11 +274,26 @@ const SandboxConfig: React.FC = () => {
     {
       title: t('PC.Pages.SystemConfigSandboxConfig.columnAction'),
       valueType: 'option',
-      width: 190,
+      width: 230,
       align: 'center',
       fixed: 'right',
       render: (_, record) => (
         <div className={styles['action-btns']}>
+          {ENABLE_CLOUD_COMPUTER && (
+            <Tooltip
+              title={t('PC.Pages.SystemConfigSandboxConfig.podOverview')}
+            >
+              <div
+                className={styles['action-btn']}
+                onClick={() => {
+                  setPodOverviewSandbox(record);
+                  setPodOverviewOpen(true);
+                }}
+              >
+                <CloudServerOutlined />
+              </div>
+            </Tooltip>
+          )}
           <Tooltip
             title={
               record.isActive
@@ -389,9 +410,9 @@ const SandboxConfig: React.FC = () => {
             search={false}
             pagination={false}
             showQueryButtons={false}
-            // 列宽兜底（bug 2458）：六列显式宽度合计 1030，容器不足时横向
+            // 列宽兜底（bug 2458）：显式列宽合计 1070，容器不足时横向
             // 滚动而非压缩列（对齐 I18nManage/官方连接器等系统管理列表基线）
-            scroll={{ x: 1030 }}
+            scroll={{ x: 1070 }}
           />
           <div className={styles['footer-info']}>
             <span>
@@ -417,6 +438,18 @@ const SandboxConfig: React.FC = () => {
         onCancel={() => setModalVisible(false)}
         onFinish={handleSandboxSubmit}
       />
+      {ENABLE_CLOUD_COMPUTER && (
+        <PodOverviewDrawer
+          open={podOverviewOpen}
+          sandboxId={podOverviewSandbox?.id}
+          sandboxName={podOverviewSandbox?.name}
+          canStop={hasPermission('sandbox_config_modify')}
+          onClose={() => {
+            setPodOverviewOpen(false);
+            setPodOverviewSandbox(null);
+          }}
+        />
+      )}
     </WorkspaceLayout>
   );
 };
