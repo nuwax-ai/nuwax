@@ -1504,6 +1504,8 @@ describe('ChatCore / ChatPage', () => {
       expect(conversationPageCacheManager.getSnapshot().activeKey).toBe(
         'chat:100',
       );
+      // 缓存激活早于首屏 Loading 结束；LeftContent 未挂上时还没有 headerProps
+      expect(mockLeftContent.mock.calls.at(-1)?.[0]?.headerProps).toBeTruthy();
     });
     act(() => {
       const props = mockLeftContent.mock.calls.at(-1)?.[0];
