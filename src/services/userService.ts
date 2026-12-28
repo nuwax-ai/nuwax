@@ -124,7 +124,7 @@ export class UserService {
             break;
           // 重定向到登录页
           case REDIRECT_LOGIN:
-            void navigateToAuthUrl(errorMessage);
+            void navigateToAuthUrl(errorMessage, { force: true });
             break;
         }
         return null;

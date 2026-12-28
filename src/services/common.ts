@@ -12,11 +12,7 @@ import { dict } from '@/services/i18nRuntime';
 import type { RequestResponse } from '@/types/interfaces/request';
 import { navigateToAuthUrl } from '@/utils/authNavigation';
 import { clearStoragePreservingUserPrefs } from '@/utils/authStorageCleanup';
-import {
-  clearMicroAppDevSession,
-  getBusinessRequestAuth,
-} from '@/utils/businessAuth';
-import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
+import { getBusinessRequestAuth } from '@/utils/businessAuth';
 import { hostBridge } from '@/utils/hostBridge';
 import { isConversationMockPage } from '@/utils/isConversationMockPage';
 import {
@@ -259,8 +255,7 @@ const errorHandler = (error: any, opts: any) => {
           if (isAnonymousLoginStep()) return;
           {
             const expire = () => {
-              clearMicroAppDevSession();
-              eventBus.emit(EVENT_NAMES.AUTH_SESSION_CLEARED);
+              clearStoragePreservingUserPrefs();
               clearLoginStatusCache();
               void hostBridge.auth.clear({
                 source: 'web-request',
@@ -270,7 +265,7 @@ const errorHandler = (error: any, opts: any) => {
                 status: error?.response?.status ?? opts?.responseStatus,
                 code,
               });
-              void navigateToAuthUrl(errorMessage);
+              void navigateToAuthUrl(errorMessage, { force: true });
             };
             if (deferDesktopExpiry(error, expire)) throw error;
             expire();

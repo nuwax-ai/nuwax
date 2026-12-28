@@ -55,20 +55,42 @@ export async function resolveAuthRedirectUrl(url: string): Promise<string> {
   }
 }
 
+export interface NavigateToAuthUrlOptions {
+  /** 会话已确认失效时，避免在等待宿主桥期间因同站导航丢弃认证跳转。 */
+  force?: boolean;
+}
+
+const isCurrentAuthStepPage = (href: string): boolean => {
+  try {
+    return /^\/(?:login|verify-code|set-password|license-expired)(?:\/|$)/i.test(
+      new URL(href).pathname,
+    );
+  } catch {
+    return false;
+  }
+};
+
 let navigationGeneration = 0;
 
 /** 防止桥异步返回后覆盖用户刚完成的导航或另一条更新的认证跳转。 */
-export async function navigateToAuthUrl(url: string): Promise<void> {
+export async function navigateToAuthUrl(
+  url: string,
+  options?: NavigateToAuthUrlOptions,
+): Promise<void> {
   const generation = ++navigationGeneration;
   const sourceHref = window.location.href;
   const target = await resolveAuthRedirectUrl(url);
+  if (generation !== navigationGeneration) {
+    return;
+  }
+  const currentHref = window.location.href;
   if (
-    generation !== navigationGeneration ||
-    window.location.href !== sourceHref
+    currentHref !== sourceHref &&
+    (!options?.force || isCurrentAuthStepPage(currentHref))
   ) {
     return;
   }
-  const action = resolveAuthNavigationAction(sourceHref, target);
+  const action = resolveAuthNavigationAction(currentHref, target);
   switch (action.kind) {
     case 'none':
       return;

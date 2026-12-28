@@ -215,4 +215,42 @@ describe('认证导航同源映射', () => {
     await first;
     expect(window.location.href).toBe(`${context.gatewayOrigin}/new-login`);
   });
+
+  it('force 模式下等待桥期间发生同站业务页切换仍跳转到登录页', async () => {
+    let complete!: (value: HostAuthContext) => void;
+    getContext.mockReturnValue(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
+    window.location.href = `${context.gatewayOrigin}/instant-message`;
+    const pending = navigateToAuthUrl(`${context.businessOrigin}/login`, {
+      force: true,
+    });
+    window.location.href = `${context.gatewayOrigin}/instant-message?convId=2`;
+    complete(context);
+    await pending;
+    expect(history.replace).toHaveBeenCalledWith('/login');
+  });
+
+  it.each(['/login', '/verify-code'])(
+    'force 模式下已进入认证页 %s 时不覆盖导航',
+    async (path) => {
+      let complete!: (value: HostAuthContext) => void;
+      getContext.mockReturnValue(
+        new Promise((resolve) => {
+          complete = resolve;
+        }),
+      );
+      window.location.href = `${context.gatewayOrigin}/instant-message`;
+      const pending = navigateToAuthUrl(`${context.businessOrigin}/login`, {
+        force: true,
+      });
+      window.location.href = `${context.gatewayOrigin}${path}`;
+      complete(context);
+      await pending;
+      expect(history.replace).not.toHaveBeenCalled();
+      expect(window.location.href).toBe(`${context.gatewayOrigin}${path}`);
+    },
+  );
 });
