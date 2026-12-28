@@ -193,7 +193,7 @@ export const FILTER_STATUS_DEV = [
   },
 ];
 
-// 智能体开发 - 智能体子类型筛选（全部/问答型/通用型/AgentFlow/AgentGroup/自定义）
+// 智能体开发 - 智能体子类型筛选（全部/问答型/通用型/AgentFlow/AgentGroup/自定义/个人助理）
 export const AGENT_TYPE_LIST_DEV = [
   { value: 'All', label: dict('PC.Common.Global.all') },
   {
@@ -215,6 +215,10 @@ export const AGENT_TYPE_LIST_DEV = [
   {
     value: AgentSubTypeEnum.Custom,
     label: dict('PC.Pages.SpaceDevelop.ApplicationItem.customType'),
+  },
+  {
+    value: AgentSubTypeEnum.PA,
+    label: dict('PC.Pages.SpaceDevelop.ApplicationItem.paType'),
   },
 ];
 

@@ -1,0 +1,102 @@
+@import '@/styles/token.less';
+
+.guide-config-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.tabs {
+  :global {
+    .ant-tabs-nav {
+      margin-bottom: 12px;
+    }
+  }
+}
+
+.table-card {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: #fff;
+  border-radius: 12px;
+
+  :global {
+    .ant-pro-card {
+      border-radius: 12px;
+      box-shadow: none;
+    }
+
+    .ant-table-thead > tr > th {
+      background: #f7f8fa;
+      color: #4e5969;
+      font-weight: 500;
+    }
+  }
+}
+
+.prompt {
+  color: #1d2129;
+  font-size: 14px;
+}
+
+.description {
+  color: #4e5969;
+  font-size: 13px;
+}
+
+/* 轻应用「应用名称」单元格：图标 + 名称 */
+.app-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.app-icon {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+}
+
+.app-name-text {
+  color: #1d2129;
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.category-tag {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 4px;
+  background: #f0efff;
+  color: #5a4bff;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.category-empty {
+  color: #86909c;
+  font-size: 12px;
+}
+
+.status-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  :global {
+    .anticon-info-circle {
+      color: #86909c;
+      font-weight: normal;
+    }
+  }
+}

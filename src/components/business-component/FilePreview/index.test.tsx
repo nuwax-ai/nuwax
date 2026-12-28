@@ -74,6 +74,7 @@ vi.mock('ds-markdown', () => ({
 }));
 
 import jsPreviewExcel from '@js-preview/excel';
+import JSZip from 'jszip';
 import ReactMarkdown from 'react-markdown';
 import FilePreview from './index';
 
@@ -659,5 +660,45 @@ describe('FilePreview xlsx', () => {
     });
     expect(preview).toHaveBeenCalledTimes(1);
     expect(preview.mock.calls[0][0]).toBe(bytes);
+  });
+
+  it('带命名空间前缀和绝对关系路径的 xlsx 会先整理再交给插件', async () => {
+    vi.useRealTimers();
+    const zip = new JSZip();
+    zip.file(
+      'xl/workbook.xml',
+      '<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheets><x:sheet name="规则表" sheetId="1" r:id="rId1" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></x:sheets></x:workbook>',
+    );
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="/xl/worksheets/sheet1.xml"/></Relationships>',
+    );
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      '<x:worksheet xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheetData/></x:worksheet>',
+    );
+    const buffer = await zip.generateAsync({ type: 'arraybuffer' });
+    const preview = vi.fn().mockResolvedValue(undefined);
+    vi.mocked(jsPreviewExcel.init).mockReturnValue({
+      preview,
+      destroy: vi.fn(),
+      fileData: buffer,
+      workbookDataSource: [],
+      mediasSource: [],
+    });
+
+    render(<FilePreview src={buffer} fileType="xlsx" />);
+    await waitFor(() => {
+      expect(preview).toHaveBeenCalledTimes(1);
+    });
+    const previewInput = preview.mock.calls[0][0] as ArrayBuffer;
+    expect(previewInput).not.toBe(buffer);
+    const next = await JSZip.loadAsync(previewInput);
+    expect(await next.file('xl/workbook.xml')?.async('string')).toContain(
+      '<workbook>',
+    );
+    expect(
+      await next.file('xl/_rels/workbook.xml.rels')?.async('string'),
+    ).toContain('Target="worksheets/sheet1.xml"');
   });
 });

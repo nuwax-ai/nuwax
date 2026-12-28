@@ -1,10 +1,11 @@
 /* eslint-disable no-console */
 const { execSync } = require('child_process');
 const TEXT_FILE_RE = /\.(ts|tsx|js|jsx)$/;
+const TEST_FILE_RE = /\.(?:test|spec)\.[jt]sx?$/;
 const IGNORE_PATH_RE =
   /(^docs\/)|(^tests\/)|(^src\/locales\/)|(^dist\/)|(^node_modules\/)/;
 const CHINESE_STRING_RE = /(['"`])([^'"`]*[\u4e00-\u9fa5][^'"`]*)\1/g;
-const LEGACY_SYSTEM_KEY_RE = /\bSystem\.[A-Za-z0-9_.]+\b/;
+const LEGACY_SYSTEM_KEY_RE = /\bSystem\.[A-Za-z0-9_.]+\b/g;
 const DICT_KEY_RE = /dict\(\s*(['"`])([^'"`]+)\1/g;
 const I18N_KEY_RE =
   /^(PC|Mobile|Claw)\.(Pages|Components|Toast|Modal|Common|Hooks|Layouts|Models)\.([A-Za-z0-9]+\.)+[a-z][A-Za-z0-9]*$/;
@@ -13,6 +14,25 @@ const LEGACY_KEY_ALLOW_FILES = new Set([
   'scripts/check-hardcoded-i18n.js',
   'scripts/i18n-governance-report.js',
 ]);
+
+// 两个入口共用逐行规则。用例名和夹具不属于产品文案，测试中仍检查翻译键。
+function scanI18nLine(file, text) {
+  const issues = [];
+  if (!TEST_FILE_RE.test(file)) {
+    for (const match of text.matchAll(CHINESE_STRING_RE)) {
+      issues.push({ type: 'hardcoded_chinese', detail: match[2] });
+    }
+  }
+  for (const match of text.matchAll(LEGACY_SYSTEM_KEY_RE)) {
+    issues.push({ type: 'legacy_system_key', detail: match[0] });
+  }
+  for (const match of text.matchAll(DICT_KEY_RE)) {
+    if (!I18N_KEY_RE.test(match[2])) {
+      issues.push({ type: 'invalid_dict_key', detail: match[2] });
+    }
+  }
+  return issues;
+}
 
 function getDiffText() {
   const commands = [
@@ -59,40 +79,22 @@ function scanAddedLines(diffText) {
 
     if (line.startsWith('+') && !line.startsWith('+++')) {
       const content = line.slice(1);
-      CHINESE_STRING_RE.lastIndex = 0;
-      if (CHINESE_STRING_RE.test(content)) {
-        hardcodedFindings.push({
-          file: currentFile,
-          line: currentLine,
-          content: content.trim(),
-        });
+      const issues = scanI18nLine(currentFile, content);
+      const location = { file: currentFile, line: currentLine };
+      if (issues.some(({ type }) => type === 'hardcoded_chinese')) {
+        hardcodedFindings.push({ ...location, content: content.trim() });
       }
-
-      LEGACY_SYSTEM_KEY_RE.lastIndex = 0;
       if (
-        LEGACY_SYSTEM_KEY_RE.test(content) &&
-        !LEGACY_KEY_ALLOW_FILES.has(currentFile)
+        !LEGACY_KEY_ALLOW_FILES.has(currentFile) &&
+        issues.some(({ type }) => type === 'legacy_system_key')
       ) {
-        legacyKeyFindings.push({
-          file: currentFile,
-          line: currentLine,
-          content: content.trim(),
-        });
+        legacyKeyFindings.push({ ...location, content: content.trim() });
       }
-
-      DICT_KEY_RE.lastIndex = 0;
-      let dictMatch = DICT_KEY_RE.exec(content);
-      while (dictMatch) {
-        const i18nKey = dictMatch[2];
-        if (!I18N_KEY_RE.test(i18nKey)) {
-          invalidKeyFindings.push({
-            file: currentFile,
-            line: currentLine,
-            content: i18nKey,
-          });
+      issues.forEach(({ type, detail }) => {
+        if (type === 'invalid_dict_key') {
+          invalidKeyFindings.push({ ...location, content: detail });
         }
-        dictMatch = DICT_KEY_RE.exec(content);
-      }
+      });
 
       currentLine += 1;
       return;
@@ -102,7 +104,6 @@ function scanAddedLines(diffText) {
       return;
     }
 
-    CHINESE_STRING_RE.lastIndex = 0;
     currentLine += 1;
   });
 
@@ -154,4 +155,6 @@ function main() {
   process.exit(1);
 }
 
-main();
+if (require.main === module) main();
+
+module.exports = { TEXT_FILE_RE, scanI18nLine };

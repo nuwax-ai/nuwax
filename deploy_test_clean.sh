@@ -105,10 +105,6 @@ main() {
   collect_test_remotes
   record old-origin-test "$ORIGIN_OLD_TEST"
   record old-gitlab-test "$GITLAB_OLD_TEST"
-  if [ -n "$GITLAB_OLD_TEST" ] && git cat-file -e "$GITLAB_OLD_TEST:dist" 2>/dev/null; then
-    git archive --format=tar "$GITLAB_OLD_TEST" dist >"$RUN_DIR/previous-dist.tar"
-  fi
-
   CURRENT_STEP="准备目标分支 ${TARGET_BRANCH}"
   if ! git show-ref --verify --quiet "refs/heads/$TARGET_BRANCH"; then
     local initial="${ORIGIN_OLD_TARGET:-$GITLAB_OLD_TARGET}"
@@ -125,8 +121,7 @@ main() {
   done
   git -c credential.interactive=never submodule update --init --recursive
   CURRENT_STEP="目标分支升级微应用"
-  export MICRO_APP_REQUIRED=1 DIST_RETENTION=1
-  export DIST_RETENTION_HISTORY_REF="${GITLAB_OLD_TEST:-HEAD}"
+  export MICRO_APP_REQUIRED=1
   verify_microapp_pins
   # 子模块 pin 跟 adapter.json 所配分支的远端。overlay 同名文件有远端改动时不中断，
   # 冲突段已由升级脚本采用远端代码；覆盖层本身仍是宿主入口，宽度等可见差异需同步进 overlay。
@@ -142,7 +137,7 @@ main() {
     [ -z "$(source_status)" ] || die "质量门产生非 dist 修改，保留现场，未删除远端 test"
     build_input="$(git rev-parse HEAD)"
     CURRENT_STEP="目标分支完整构建（第 ${attempt} 轮）"
-    seed_previous_dist
+    rm -rf dist
     npm run build:prod:m
     [ "$(git branch --show-current)" = "$TARGET_BRANCH" ] && [ "$(git rev-parse HEAD)" = "$build_input" ] ||
       die "构建改变了目标分支或 HEAD，保留现场，未删除远端 test"
@@ -223,7 +218,7 @@ main() {
     record rollback-latest "$ROLLBACK_BUNDLE"
     log "本机最近一次恢复文件：${ROLLBACK_BUNDLE}（无需切换任何 backup 分支）"
   fi
-  rm -f "$RUN_DIR/original-dist.tar" "$RUN_DIR/previous-dist.tar" "$RUN_DIR/built-dist.tar"
+  rm -f "$RUN_DIR/original-dist.tar" "$RUN_DIR/built-dist.tar"
   record complete "$TEST_HEAD"
   log "✅ 内网 test 推送完成：${TEST_HEAD}（源码 ${TARGET_BRANCH}@${SOURCE_HEAD}；远端 ${TEST_REMOTES}）"
   log "运行记录：${RUN_DIR}/state；环境部署由现有扫描系统完成"
@@ -285,15 +280,6 @@ $conflicts"
   rgit commit --no-verify -m "merge: sync ${remote}/${TARGET_BRANCH} before test build"
 }
 
-seed_previous_dist() {
-  rm -rf dist .dist-retention-snapshot
-  if [ -f "$RUN_DIR/previous-dist.tar" ]; then
-    tar -xf "$RUN_DIR/previous-dist.tar"
-  else
-    log "GitLab 旧 test 无 dist，按首次部署构建"
-  fi
-}
-
 validate_dist() {
   [ -s dist/index.html ] && [ -s dist/m/index.html ] || die "完整构建缺少 dist/index.html 或 dist/m/index.html"
   node - "$SOURCE_HEAD" <<'NODE'
@@ -317,32 +303,6 @@ expect_remote() {
   local actual
   actual="$(remote_head "$1" "$2")" || die "无法读取 $1/$2，停止后续发布"
   [ "$actual" = "$3" ] || die "$1/$2 出现并发更新（预期 ${3:-不存在}，实际 ${actual:-不存在}），停止；不自动合入或覆盖"
-}
-
-# 配置里的远程地址。不用 git remote get-url：它会套用 insteadOf，
-# 把 https://git.yichamao.com 改写成实际传输地址后，主机判断会落空。
-configured_remote_url() {
-  git config --get "remote.${1}.url" 2>/dev/null || true
-}
-
-# 从远程 URL 解析主机名，用来区分内网仓库和 GitHub。
-# https、ssh:// 与 git@host:path 都能解析，端口会被去掉。
-# file:// 和本地路径没有可识别的主机，返回空字符串。
-url_host() {
-  local url="$1" host
-  url="${url%.git}"
-  url="${url%/}"
-  if [[ "$url" =~ ^[a-zA-Z][a-zA-Z0-9+.-]*://([^/]+@)?([^/:]+) ]]; then
-    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
-    printf '%s' "${host%%:*}"
-    return 0
-  fi
-  if [[ "$url" =~ ^([^@]+@)?([^:]+):(.+)$ ]]; then
-    host="$(printf '%s' "${BASH_REMATCH[2]}" | tr '[:upper:]' '[:lower:]')"
-    printf '%s' "${host%%:*}"
-    return 0
-  fi
-  printf ''
 }
 
 # 内网仓库主机。默认 git.yichamao.com；设置 GITLAB_REMOTE_URL 时跟该地址的主机走。

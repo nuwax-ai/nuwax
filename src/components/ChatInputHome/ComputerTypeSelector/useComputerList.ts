@@ -22,6 +22,7 @@ const WAIT_WINDOW_MS = 30_000;
 export function useComputerList(
   waitForLocalComputer = true,
   prioritizeLocalComputer = false,
+  enabled = true,
 ) {
   const [rawComputerList, setRawComputerList] = useState<ComputerOption[]>([]);
   const [agentSelectedMap, setAgentSelectedMap] = useState<
@@ -33,6 +34,13 @@ export function useComputerList(
   const refresh = useCallback(() => refreshRef.current?.(), []);
 
   useEffect(() => {
+    if (!enabled) {
+      setRawComputerList([]);
+      setAgentSelectedMap({});
+      setInitialized(false);
+      setLocalId(undefined);
+      return;
+    }
     let disposed = false;
     let inFlight = false;
     let queued = false;
@@ -177,7 +185,7 @@ export function useComputerList(
       unsubscribeVisibility();
       document.removeEventListener('visibilitychange', synchronizeVisibility);
     };
-  }, [waitForLocalComputer]);
+  }, [waitForLocalComputer, enabled]);
 
   const sortedComputerList = useMemo(() => {
     if (!prioritizeLocalComputer || !localId) return rawComputerList;

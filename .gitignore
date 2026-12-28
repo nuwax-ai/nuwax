@@ -15,6 +15,7 @@
 /dist/**/.DS_Store
 /public/micro-apps/
 /.cache/micro-apps/
+/.cache/i18n/
 /reports/a11y/*.json
 /.mfsu
 .swc

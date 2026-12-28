@@ -1,0 +1,75 @@
+@import '@/styles/token';
+
+.content {
+  box-sizing: border-box;
+  width: 300px;
+  padding: 16px;
+}
+
+.title {
+  margin-bottom: 12px;
+  color: @colorText;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.segmented {
+  margin-bottom: 16px;
+
+  :global(.ant-segmented-item-label) {
+    font-weight: 500;
+  }
+}
+
+.qr-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 176px;
+  height: 176px;
+  margin: 0 auto;
+  border: @lineWidth solid @colorBorderSecondary;
+  border-radius: @borderRadiusLg;
+  background: #fff;
+}
+
+.caption {
+  margin-top: 10px;
+  color: @colorTextSecondary;
+  font-size: 13px;
+  line-height: 20px;
+  text-align: center;
+}
+
+.divider {
+  height: @lineWidth;
+  margin: 14px 0 12px;
+  background: @colorBorderSecondary;
+}
+
+.link-label {
+  margin-bottom: 6px;
+  color: @colorTextSecondary;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.link-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 10px;
+  border-radius: @borderRadius;
+  background: @colorFillTertiary;
+}
+
+.link {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

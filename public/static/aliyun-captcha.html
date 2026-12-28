@@ -65,11 +65,17 @@
             var captcha;
             var captchaConfig = null;
             var captchaResultHandled = false;
+            // 在页面初始化时固定本轮标识，桥接重试期间也不能取到下一轮的值。
+            var captchaRound = '';
 
             // 获取验证码配置。地址同时带 captchaPrefix、captchaSceneId 时直接使用，否则请求租户配置。
             function fetchCaptchaConfig() {
                 try {
                     var params = new URLSearchParams(window.location.search);
+                    var round = params.get('captchaRound') || '';
+                    if (/^[0-9]{1,16}-[0-9]{1,10}$/.test(round)) {
+                        captchaRound = round;
+                    }
                     var captchaPrefix = (params.get('captchaPrefix') || '').trim();
                     var captchaSceneId = (params.get('captchaSceneId') || '').trim();
                     if (captchaPrefix && captchaSceneId) {
@@ -162,9 +168,10 @@
                 var currentRetryCount = retryCount || 0;
                 if (window.uni && window.uni.webView && typeof window.uni.webView.postMessage === 'function') {
                     // uni-app x Android 的 WebView 桥接仅稳定支持对象消息，顶层字符串会被序列化为空对象。
-                    window.uni.webView.postMessage({
-                        data: { captchaVerifyParam: captchaVerifyParam },
-                    });
+                    var payload = { captchaVerifyParam: captchaVerifyParam };
+                    // 旧版 App 不传轮次，保持原消息格式。小程序另走下方的微信桥。
+                    if (captchaRound) payload.captchaRound = captchaRound;
+                    window.uni.webView.postMessage({ data: payload });
                     return;
                 }
 

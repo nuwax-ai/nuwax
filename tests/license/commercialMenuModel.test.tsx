@@ -24,7 +24,12 @@ vi.mock('umi', () => ({
 vi.mock('@/services/menuService', () => ({ apiQueryMenus: vi.fn() }));
 vi.mock('@/services/userService', () => ({ UserService: {} }));
 vi.mock('@/services/i18nRuntime', () => ({ dict: (key: string) => key }));
-vi.mock('@/constants/menus.constants', () => ({ OTHER_MENU_CODES: [] }));
+vi.mock('@/constants/menus.constants', () => ({
+  OTHER_MENU_CODES: [],
+  MENU_CODE_MORE_PAGE: 'more_page',
+  MENU_CODE_MY_COMPUTER: 'my_computer',
+  MENU_CODE_HISTORY_CONVERSATION: 'history_conversation',
+}));
 vi.mock('@/utils/permission', () => ({
   isRoutePathHidden: () => false,
   extractAllPermissions: (menus: any[]) =>

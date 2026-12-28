@@ -4,6 +4,7 @@ import {
   extractXlsxImages,
   imagesFromPreviewer,
   normalizeXlsxComments,
+  normalizeXlsxPackage,
   omitXlsxDrawings,
   placeXlsxImage,
   readXlsxPreviewSheets,
@@ -272,6 +273,83 @@ describe('xlsx 批注路径', () => {
     expect(await next.file('xl/comments1.xml')?.async('string')).toContain(
       '<r><t>用来分组展示</t></r>',
     );
+  });
+});
+
+describe('xlsx 包结构兼容', () => {
+  const MAIN_NS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+  async function prefixedWorkbook(): Promise<ArrayBuffer> {
+    const zip = new JSZip();
+    zip.file(
+      '_rels/.rels',
+      `<Relationships xmlns="${RELS_NS}"><Relationship Type="${OFFICE_NS}/officeDocument" Target="/xl/workbook.xml" Id="rId1"/></Relationships>`,
+    );
+    zip.file(
+      'xl/workbook.xml',
+      `<x:workbook xmlns:x="${MAIN_NS}"><x:sheets><x:sheet name="规则表" sheetId="1" r:id="rId1" xmlns:r="${OFFICE_NS}"/></x:sheets></x:workbook>`,
+    );
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      relationships([
+        { id: 'rId1', kind: 'worksheet', target: '/xl/worksheets/sheet1.xml' },
+      ]),
+    );
+    zip.file(
+      'xl/worksheets/sheet1.xml',
+      `<x:worksheet xmlns:x="${MAIN_NS}"><x:sheetData><x:row r="1"><x:c r="A1"><x:v>1</x:v></x:c></x:row></x:sheetData></x:worksheet>`,
+    );
+    zip.file(
+      'xl/worksheets/_rels/sheet1.xml.rels',
+      relationships([
+        { id: 'rId2', kind: 'table', target: '/xl/tables/table1.xml' },
+      ]),
+    );
+    zip.file(
+      'xl/tables/table1.xml',
+      `<x:table xmlns:x="${MAIN_NS}" id="1" name="T" displayName="T" ref="A1:A1"/>`,
+    );
+    return zip.generateAsync({ type: 'arraybuffer' });
+  }
+
+  it('去掉 SpreadsheetML 前缀，并把绝对关系路径改成相对路径', async () => {
+    const normalized = await normalizeXlsxPackage(await prefixedWorkbook());
+    expect(normalized).toBeTruthy();
+    const zip = await JSZip.loadAsync(normalized as ArrayBuffer);
+    expect(await zip.file('xl/workbook.xml')?.async('string')).toContain(
+      '<workbook>',
+    );
+    expect(await zip.file('xl/workbook.xml')?.async('string')).toContain(
+      'r:id="rId1"',
+    );
+    expect(await zip.file('xl/workbook.xml')?.async('string')).not.toContain(
+      '<x:workbook',
+    );
+    expect(
+      await zip.file('xl/_rels/workbook.xml.rels')?.async('string'),
+    ).toContain('Target="worksheets/sheet1.xml"');
+    expect(
+      await zip.file('xl/worksheets/_rels/sheet1.xml.rels')?.async('string'),
+    ).toContain('Target="../tables/table1.xml"');
+    expect(await zip.file('_rels/.rels')?.async('string')).toContain(
+      'Target="xl/workbook.xml"',
+    );
+  });
+
+  it('规范 xlsx 不改原文件', async () => {
+    const zip = new JSZip();
+    zip.file(
+      'xl/workbook.xml',
+      `<workbook xmlns="${MAIN_NS}" xmlns:r="${OFFICE_NS}"><sheets><sheet name="规则表" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    );
+    zip.file(
+      'xl/_rels/workbook.xml.rels',
+      relationships([
+        { id: 'rId1', kind: 'worksheet', target: 'worksheets/sheet1.xml' },
+      ]),
+    );
+    const buffer = await zip.generateAsync({ type: 'arraybuffer' });
+    expect(await normalizeXlsxPackage(buffer)).toBeNull();
   });
 });
 

@@ -4,7 +4,7 @@
 #
 # 合并链：个人开发分支（先合 origin/版本开发分支，客户端相关支持）
 #        → 双推送 → 质量门 → 版本开发分支（双远端）
-#        → dev（双远端）→ test（构建部署，双远端）
+#        → dev（双远端）→ test（构建部署，双远端；仅限 origin 与 gitlab 都是内网仓库的克隆）
 #
 # 流程：
 #   1. 前置校验（配置解析 / 分支 / 干净工作区 / git fetch --all --prune / 分支存在性；
@@ -40,6 +40,7 @@
 #
 # 说明：
 # - 所有个人/版本/dev/test 分支在合并或提交后均双推送，任一远端失败不得算完成。
+# - origin 或 gitlab 指向 GitHub 时启动即停止（test 只在内网仓库维护），日常提测改用 deploy_test_clean.sh。
 # - 远端显式点名（origin / gitlab），不依赖 upstream 隐式行为。
 # - 非 DRY_RUN 下任何一步失败即停：成功自动切回原分支；失败时若无未提交改动也自动切回起跑分支
 #   （冲突已回滚/构建产物不阻塞的场景），有未提交改动或冲突态则停在出错分支交人工。
@@ -158,6 +159,7 @@ fi
 
 # 同事克隆可能没配 gitlab 远端：缺失时自动补配（内网测试环境落点），否则链中 fetch gitlab 即挂
 ensure_gitlab_remote
+assert_test_stays_internal
 
 # 演练在进入任何恢复/隔离逻辑前退出。下面的真实流程包含 Git 清理、子模块升级和
 # pin 配对修复，不能仅靠 run() 包装保证只读；演练只核对缓存引用并打印执行顺序。
@@ -492,9 +494,6 @@ TEST_VERIFIED_HEAD="$(git rev-parse HEAD)"
 # 子模块对齐 test 的 gitlink：否则构建后的残留改动检查会把指针差异当成未提交改动
 update_submodules_soft
 CURRENT_STEP="${TEST_BRANCH} 完整生产构建"
-# DIST_RETENTION=1：构建链路保留上一版 dist 的旧哈希资源（保 3 代，DIST_RETAIN_GENERATIONS 可调），
-# 发版后持有旧页面的用户懒加载旧 chunk 不再 404（详见 scripts/deploy-asset-retention.mjs）
-export DIST_RETENTION=1
 # 内部部署链必须带微应用：子模块缺失时 sync:micro-apps 不允许跳过（社区版构建才会跳过）
 export MICRO_APP_REQUIRED=1
 # M 端产物源默认读本地 nuwax-mobile 检出的 origin 远端（MOBILE_BUILD_REPO 可覆写；

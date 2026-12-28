@@ -4,24 +4,19 @@ React 18 + TypeScript + umi max;中文交流与注释。包管理器 pnpm(`pnpm-
 
 ## 常用命令
 
-- 开发:`npm run dev`(max dev;predev 跑 `doctor --quick` 提醒微应用产物/子模块问题,不拦截);构建:`build:prod` / `build:dev`;环境体检:`npm run doctor`(只读,子模块/pin/产物/工具链)
-- 全量测试:`npx vitest run`(裸 `npm run test` 是 watch 模式);脚本层测试(提测/微应用构建升级/doctor/类型门,不联网):`npm run test:scripts`
-- 会话合同网:`npm run test:conversation`;会话 E2E:`e2e:conversation`(需 dev server + ego-browser 登录态)、`e2e:mock-chat`(mock 场景走查);组合 `verify:conversation`
-- 分层依赖检查:`npm run lint:arch`(depcruise;存量豁免基线 `.dependency-cruiser-known-violations.json`)
-- 提交:husky 钩子自动 prettier;commit message 走 conventional(`type(scope): subject`,verify-commit 校验);`standard-version` 发版
-- 同步测试部署:`bash scripts/deploy_sync_test.sh` —— 个人分支 → 当前版本分支(以 `gh pr list --state merged --limit 5` 为准，双远端)→dev→test 级联合并+质量门+构建,推 gitlab/test 内网测试环境;配置 `scripts/deploy_sync_test.env`(模板 `scripts/deploy_sync_test.env.example`,`FEATURE_BRANCH`/`VERSION_BRANCH` 必填无默认,缺失时交互提示);`DRY_RUN=1` 演练、`INIT_ONLY=1` 只配置
-- 快速提测:`bash deploy_test.sh` —— 代码已在 dev 时使用，本地汇合双远端 dev → test，自动升级微应用并过质量门，所有个人/版本/dev/test 分支合并及提交后均同步 origin+gitlab，任一失败不得记完成。全链与快速通道的选源、隔离、重试及冲突规则统一见 [提测手册](./docs/deploy-sync-test-runbook.md)。
-- 临时 test 提测:`bash deploy_test_clean.sh [目标分支]` —— 省略目标时使用当前分支；目标分支提交全部非 dist 改动（含已有业务改动）、升级子模块并完成质量门和构建；目标分支双推成功后，将旧 test 保存到本机恢复文件，再只删除并重建内网 test，不推 GitHub。成功保留最近一份恢复文件，不创建 backup 分支。旧入口保留；`DRY_RUN=1` 完全只读，规则与失败恢复见 [提测手册](./docs/deploy-sync-test-runbook.md#临时-test-通道从指定分支重建)。
-- 提测提速三约定(2026-09-30):① 主区不干净时脚本自动转入 `.deploy-worktree` 隔离跑全链(主区/并行开发零互抢,`USE_WORKTREE=0/1` 控制)② 网络抖动(SSL 瞬断/fetch 断)脚本自动退避重试,勿手工重启整链;提测前**不再本地预跑质量门**(脚本步骤 4 即门,断点续跑免重付)
-- 产物哈希稳定性(2026-10-08):① `src/constants/version.ts` 不再烤 git 哈希(只含 APP_VERSION/APP_NAME,随 standard-version 发版变);gitHash 由 `dist/version.json` 运行时读取,勿再向源码烤提交哈希 ② deploy 构建 `DIST_RETENTION=1` 自动保留上一版 dist 的旧哈希资源(默认 3 代,`DIST_RETAIN_GENERATIONS` 可调,机制见 `scripts/deploy-asset-retention.mjs`),防发版后旧页面 chunk 404 弹「资源加载失败」;本地构建不设该变量零影响 ③ webpack runtime 已抽 `runtimeChunk: 'single'`,增量发版未改动页面的缓存仍可命中
+- 开发用 `npm run dev`，启动前的 `doctor --quick` 只提醒。完整体检用 `npm run doctor`。打包 `build:dev` / `build:prod` 会先升级并预检两个子模块登记分支的最新提交，失败即停。
+- 按[测试策略](./docs/testing-strategy.md)选相关文件或脚本组。全量用 `pnpm exec vitest run`（裸 `npm test` 会进入 watch），脚本全集用 `npm run test:scripts`，分层用 `npm run lint:arch`（存量豁免见 `.dependency-cruiser-known-violations.json`）。
+- 本地同步用 `bash scripts/sync_repo.sh`，可加 `--dry-run`。拉取全部远端，快进落后分支并合入最新版本分支。历史重写时保留未提交改动，迁移本地提交，旧指针留在 `refs/sync-backup/`，不推送。
+- Husky 自动格式化并校验 `type(scope): subject`，发版用 `standard-version`。
 
 ## Git 远端与提交交付规范（2026-11-02）
 
-- `origin` 为 GitHub `https://github.com/nuwax-ai/nuwax.git`，是默认拉取/推送及分支上游；`gitlab` 为内网 `https://git.yichamao.com/agent-platform/nuwax.git`，推送时显式指定。
-- **每次代码合并与提交完成后，必须同步推送 GitHub 和 GitLab 的对应分支**，包括个人分支、当前版本分支、`dev` 与构建产物提交。不能只推一个远端后报告完成。`deploy_test_clean.sh` 发布的 `test` 是例外：这条带 dist 的新分支只推内网，供测试环境扫描。
-- 先 fetch 两端并保留双方已有提交，普通推送，不强推。手动交付用 `git push origin <分支>` 与 `git push gitlab <分支>`；任一失败保留现场、补齐另一个远端，并核对两个远端 HEAD 一致后才算交付完成。
-- 两条提测脚本使用共享 `push_both_remotes`，第二端并发更新产生合并时会回推第一端；失败不得绕过质量门或把单端成功记为双端成功。
-- `deploy_test_clean.sh` 专门重建临时 test：旧 test 先写入并核验本机 Git bundle 后才删除，不创建 backup 分支；成功仅保留最近一份常规恢复文件，失败运行的 bundle 和产物留在运行目录。构建后禁止通过自愈合并改变已验证源码，并发更新即停止，目标分支仍普通双推。test 只推内网仓库：按 URL 识别，`origin` 已是 `git.yichamao.com` 时推这一次；`origin` 是 GitHub 时不删、不推 GitHub 的 test。
+- GitHub `origin` 是默认上游（`https://github.com/nuwax-ai/nuwax.git`），内网 GitLab 显式指定 `gitlab`（`https://git.yichamao.com/agent-platform/nuwax.git`）。版本分支按 `gh pr list --state merged --limit 5` 核实。
+- **每次提交或合并均须双推**，包括个人、版本及 `dev` 分支。先 fetch 两端并保留双方提交，再 `git push origin <分支>` 和 `git push gitlab <分支>`，禁止强推。任一失败保留现场并补齐，核对两端 HEAD 一致才算完成。
+- **唯一例外是带 dist 的 test，只在内网 GitLab 维护**。禁止在 GitHub、Gitee 删除或推送 test。功能、版本、dev 及主干不得跟踪 dist。
+- 日常提测用 `bash deploy_test_clean.sh [目标分支]`（默认当前分支，`DRY_RUN=1` 只读）。会提交全部非 dist 改动，含已有业务修改。升级子模块、过门、构建、目标分支双推后，先核验本地恢复 bundle 再重建内网 test。同一内网仓库只推一次，成功仅留最近一份恢复文件，不建 backup 分支。构建后遇并发更新即停，禁止合并自愈。
+- `deploy_test.sh` 和 `scripts/deploy_sync_test.sh` 仅供双内网克隆。任一远端指向 GitHub 时连演练也停止。旧脚本通过 `push_both_remotes` 处理并发合并并回推。隔离、配置、重试及恢复见[提测手册](./docs/deploy-sync-test-runbook.md)，网络退避期间勿手动重启。
+- `src/constants/version.ts` 不写 Git 哈希，运行时从 `dist/version.json` 读取。保留 `runtimeChunk: 'single'`，构建不制作或合并旧资源快照，跨版本保留由发布端处理。
 
 ## 当前交付排除项（2026-11-02）
 

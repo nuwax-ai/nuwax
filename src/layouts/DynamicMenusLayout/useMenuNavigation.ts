@@ -141,6 +141,12 @@ export function useMenuNavigation(): UseMenuNavigationResult {
       return;
     }
 
+    // 我的电脑已迁入「更多」二级菜单，进入其页面时保持展开「更多」菜单
+    if (pathname.startsWith('/my-computer-manage')) {
+      setActiveTab('more_page');
+      return;
+    }
+
     // 多语言内容特殊处理，如果路径是/system/config/lang-content/:lang，则设置一级菜单选中系统管理
     // 积分流水查询特殊处理，如果路径是/system/subscription-credits/credit-records，则设置一级菜单选中系统管理
     if (

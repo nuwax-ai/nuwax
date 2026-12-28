@@ -4,7 +4,7 @@
 
 ## 当前提测流程：使用新入口
 
-日常提测统一使用 `deploy_test_clean.sh`。**新流程不需要 dev 作为中转分支，也不修改或推送 dev**；直接以本次选定的目标分支提测。旧 `deploy_test.sh` 和全链脚本暂时保留兼容。
+日常提测统一使用 `deploy_test_clean.sh`。**新流程不需要 dev 作为中转分支，也不修改或推送 dev**；直接以本次选定的目标分支提测。带 dist 的 `test` 只存在于内网 GitLab，GitHub 与 Gitee 不放 `test`；`dist/` 已被 `.gitignore` 忽略，功能、版本、`dev`、`main` 分支都不跟踪构建产物。旧 `deploy_test.sh` 和全链脚本暂时保留兼容，但会把 `test` 推到两个远端，所以克隆的 origin 或 gitlab 任一指向 GitHub 时启动即停止，见[旧入口](#旧入口快速通道与全链)。
 
 | 对比项 | 旧流程：`deploy_test.sh` | 新流程：`deploy_test_clean.sh` |
 | --- | --- | --- |
@@ -12,7 +12,7 @@
 | 源码路径 | 汇合双远端 dev，再合入已有 test，已有 test 中的功能可能继续保留 | 只汇合同名目标分支的双远端提交，从最终目标提交重建 test，不合入 dev 或旧 test |
 | 源码准备与构建 | 在组合后的 test 上升级微应用、过质量门和构建 | 在目标分支提交全部非 dist 改动、升级微应用并提交 gitlink/pin/适配，过质量门和完整构建 |
 | 产物归属 | dist 随 test 提交、推送 | 目标分支不新增 dist 产物提交；新 test 在目标源码基础上只增加 dist 提交 |
-| test 更新方式 | 沿用已有 test 的历史并合并 | 构建和目标源码双推成功后，将旧 test 写入本机恢复文件，再只删除内网旧 test，创建并只向内网推送同名新 test；不创建 backup 分支，不改 GitHub 的 test |
+| test 更新方式 | 沿用已有 test 的历史并合并 | 构建和目标源码双推成功后，将旧 test 写入本机恢复文件，再只删除内网旧 test，创建并只向内网推送同名新 test；不创建 backup 分支，GitHub 与 Gitee 不放 test |
 
 ### 旧流程图：功能先汇总到 dev
 
@@ -22,7 +22,7 @@ flowchart TD
   B["功能分支 B"] --> D
   D -->|deploy_test.sh| T["合入已有 test"]
   T --> G["在 test 上升级微应用、过质量门和构建"]
-  G --> P["提交 dist，推送 GitHub / GitLab"]
+  G --> P["提交 dist，推送 origin 与 gitlab（仅限内网克隆）"]
   P --> E["部署系统扫描 dist，同步静态文件"]
 ```
 
@@ -74,10 +74,10 @@ DRY_RUN=1 bash deploy_test_clean.sh          # 演练当前分支
 ```text
 origin/<目标分支> / gitlab/<目标分支> → 相同源码 SHA
 内网/test → 本轮产物 SHA（父提交为最终目标源码）
-GitHub/test → 保持发布前的旧提交
+GitHub/test → 无（GitHub 不放 test；历史遗留的旧提交保持不动）
 ```
 
-哈希资源仍保留默认 3 代；上一版 dist 取自删除前的 GitLab/test，CSS 历史回填通过 `DIST_RETENTION_HISTORY_REF` 指向该旧提交。每轮重建都从同一份旧产物快照开始，避免重建两次使资源提前过期。M 端沿用下文的来源选择及 `MOBILE_BUILD_REPO` / `MOBILE_BUILD_BRANCH` 覆写。
+构建只生成当前版本产物，不制作或合并旧资源缓存快照；旧页面跨版本资源保留需由发布端另行处理。M 端沿用下文的来源选择及 `MOBILE_BUILD_REPO` / `MOBILE_BUILD_BRANCH` 覆写。
 
 ### 失败恢复
 
@@ -100,11 +100,13 @@ GitHub/test → 保持发布前的旧提交
 
 以下两条通道保留兼容原来的 dev → test 流程；当前日常提测使用上文的新入口。
 
+**两个入口会把 test 连同构建产物推到 origin 与 gitlab，只在 origin 与 gitlab 都是内网仓库的克隆里可用。** 任一远端指向 GitHub（含 `git@github.com:`、`ssh://` 写法）时启动即停止，不做任何 fetch、合并、构建或推送，`DRY_RUN=1` 演练同样停止，并提示改用 `deploy_test_clean.sh`。判定只看远端地址的主机名：同事克隆的 origin 本身就是内网地址时照常运行。
+
 |  | 快速通道 `bash deploy_test.sh` | 全链 `bash scripts/deploy_sync_test.sh` |
 | --- | --- | --- |
 | 什么时候用 | 代码已经在 dev（origin 或 gitlab 任一侧），只想尽快出一版测试环境 | 从个人分支出发，要一路合进版本分支、dev、test |
 | 合并路径 | 本地 dev 汇合 origin/dev + gitlab/dev → test | 个人分支 → 版本分支（双远端）→ 本地 dev → test |
-| 推送 | dev/test 均推 origin+gitlab | 个人/版本/dev/test 均推 origin+gitlab |
+| 推送 | dev/test 均推 origin+gitlab（两个远端都须是内网仓库） | 个人/版本/dev/test 均推 origin+gitlab（同左） |
 | 远端 dev | 汇合后双推送 | 组合质量门通过后双推送 |
 | test:conversation 质量门 | **默认跑**；源码与已部署的 gitlab/test 相同则跳过；同一提交成功过不重跑；`GATE=0` 紧急绕过 | 默认跑（个人分支 + 组合 dev / test 各一道，同样有跳过与缓存） |
 | 子模块（repo-web / im） | **自动升级到远端 main 最新**，适配预检通过后提交 gitlink/pin，再过门和构建；子模块缺失或升级失败即停止（内部链 `MICRO_APP_REQUIRED=1`） | 步骤 2.5 自动升级到远端 main（`UPGRADE_MICRO_APPS=0` 关闭） |
@@ -121,25 +123,18 @@ GitHub/test → 保持发布前的旧提交
 
 1. **质量门默认开启。** 同事直接推到 gitlab/dev 的提交可能尚未验证，快速通道负责检查真正交付的组合源码。终端只打印测试汇总与耗时，详细输出保存在 Git 公共目录的 `nuwax-deploy/gate-last.log`；失败展示日志尾部并保留 `gate-failure.log`。输入未变或同一提交已成功时复用结果。紧急情况用 `GATE=0`，脚本会大字提示本次未经门禁。
 2. **自动更新子模块到最新。** 2026-10-15 按用户要求替代原来的「只提醒不升级」规则。起跑时只要子仓没有文件改动，未暂存的提交指针偏差就自动对齐；汇合到 test 后执行 `npm run upgrade:micro-apps -- all`（临时 test 入口为 `deploy_test_clean.sh`，追加 `--allow-overlay-changes`，子模块以 adapter.json 所配分支的远端为准），通过快进及 patch 预检后提交 gitlink 与 adapter.pin，再过质量门和构建。实际文件改动、已暂存输入、网络失败或适配冲突仍停止并保留现场，不静默退回旧版本发布。
-3. **所有提交和合并均双推送。** 2026-11-02 起，origin 固定为 GitHub、gitlab 为内网；个人、版本、dev、test 分支都同步到两端。第二端并发更新触发合并时，必须把合并结果回推第一端，并回读核对相同 HEAD；任一失败不算交付完成。
+3. **所有提交和合并均双推送。** 个人、版本、dev、test 分支都同步到两个远端。第二端并发更新触发合并时，必须把合并结果回推第一端，并回读核对相同 HEAD；任一失败不算交付完成。2026-12-25 起 `test` 只在内网仓库维护：任一远端指向 GitHub 时这两个入口启动即停止，日常提测改用 `deploy_test_clean.sh`。
 
 ### M 端产物源：跟着本地 nuwax-mobile 的 origin 走
 
-npm 会把附加参数接到复合命令的最后一段（`deploy-asset-retention.mjs merge`），传不到 M 端下载脚本。2026-10-14 起，下载脚本不再配置 GitLab/GitHub 地址，解析顺序为：**本地 nuwax-mobile 检出的 origin 远端 > GitHub 的 nuwax-mobile 仓库**。前者跟着各机器的本地 git 配置走（origin 指向 GitHub 还是内网 GitLab 都行，M 端后续会默认同步到 GitLab）；本地没有该检出（普通用户打本包的常态）时回退 GitHub 地址并打印警告。需要临时覆写用环境变量：
+移动端来源依次取 `MOBILE_BUILD_REPO`、本地 nuwax-mobile 检出的 origin、GitHub 上的 nuwax-mobile。分支由 [download-mobile-build.js](../scripts/download-mobile-build.js) 的 `DEFAULT_BRANCH` 指定，不跟随 PC 分支。复合命令用环境变量覆写。
 
 ```bash
 MOBILE_BUILD_REPO=<仓库地址> npm run build:prod:m
+MOBILE_BUILD_BRANCH=<M端分支名> bash deploy_test_clean.sh <目标分支>
 ```
 
-M 端默认分支为 `feat-2026.11`，不会跟随前端当前分支或目标分支名；`MOBILE_BUILD_BRANCH` 可覆盖。`npm run build:prod:m` 构建 PC 前端后，下载 M 端所选分支已提交的 `unpackage/dist/build/web` 到 `dist/m`，不会在此重新编译 M 端源码。M 端源码更新后，需先在 nuwax-mobile 完成 H5 构建，并将产物提交、推送到所选分支，再运行前端提测。
-
-```bash
-# 前端使用 release 分支，M 端沿用默认 feat-2026.11 产物
-bash deploy_test_clean.sh release-2026.11.05
-
-# 按需指定 M 端分支；不改变前端目标分支的选取规则
-MOBILE_BUILD_BRANCH=<M端分支名> bash deploy_test_clean.sh release-2026.11.05
-```
+`build:prod:m` 下载所选分支已提交的 `unpackage/dist/build/web` 到 `dist/m`。M 端源码有变化时，先在 nuwax-mobile 完成 H5 构建并提交、推送产物。
 
 构建日志会打印实际使用的来源、分支与拉到的 M 端提交号。
 
@@ -151,7 +146,7 @@ M 端下载的 clone、稀疏检出和 checkout 遇到网络中断时，自动�
 bash scripts/deploy_sync_test.sh
 ```
 
-- 首次运行交互生成配置（`scripts/deploy_sync_test.env`，之后免输入）
+- 首次运行交互生成配置 `scripts/deploy_sync_test.env`，模板见同名 `.example`。必填 `FEATURE_BRANCH` 和 `VERSION_BRANCH`，无默认值。
 - 总耗时受构建缓存和网络影响，以本次输出为准
 - `DRY_RUN=1` 演练不执行写操作；`INIT_ONLY=1` 只生成配置
 
@@ -159,7 +154,7 @@ bash scripts/deploy_sync_test.sh
 
 | 场景 | 脚本行为 |
 | --- | --- |
-| 主区有未提交代码（并行开发/构建现场） | 自动转入 `.nuwax-deploy-worktree` 隔离跑全链，主区零接触 |
+| 主区有未提交代码（并行开发/构建现场） | 全链默认转入仓库旁的 `.nuwax-deploy-<分支摘要>` 隔离执行。`USE_WORKTREE=1` 强制隔离，`0` 原地执行 |
 | 子模块（nuwax-im / repo-web）远端 main 领先 | 两条通道均走 `upgrade:micro-apps` 正规通道，适配预检通过后升级并提交；快速通道在组合 test 过门前执行 |
 | 快速通道起跑时子模块检出版本偏离登记 | 无文件改动时自动对齐后继续；子仓文件改动或已暂存输入仍保护并报错 |
 | 网络抖动（SSL 瞬断 / fetch 断） | 自动退避重试（10s/20s × 3），不要手工重启 |
@@ -206,7 +201,7 @@ git commit && bash scripts/deploy_sync_test.sh   # 断点续跑
 ```
 origin/<版本分支> / gitlab/<版本分支> → 相同 SHA
 origin/dev / gitlab/dev → 相同 SHA
-origin/test / gitlab/test → 相同产物 SHA
+origin/test / gitlab/test → 相同产物 SHA（test 只存在于内网仓库）
 ```
 
 ## 旧入口约定

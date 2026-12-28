@@ -12,27 +12,12 @@ import {
 import {
   keepRemoteConflictSides,
   omitUnavailablePatchFiles,
-  restoreUsedPatchImports,
   parseUpgradeArguments,
   upgradeMicroApps as performUpgradeMicroApps,
+  restoreUsedPatchImports,
 } from '../../scripts/upgrade-micro-apps.mjs';
+import { git, runFixtureCommand } from './fixture.mjs';
 
-function runFixtureCommand(command, args, options = {}) {
-  const env = { ...(options.env ?? process.env) };
-  // cwd 不能隔离 GIT_DIR / GIT_INDEX_FILE 等重定向；测试也不读取用户 Git 配置。
-  for (const key of Object.keys(env))
-    if (key.startsWith('GIT_')) delete env[key];
-  Object.assign(env, {
-    GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_GLOBAL: '/dev/null',
-    GIT_TERMINAL_PROMPT: '0',
-    LC_ALL: 'C',
-  });
-  return runCommand(command, args, { ...options, env });
-}
-
-const git = (cwd, args) =>
-  runFixtureCommand('git', args, { cwd, capture: true });
 const upgradeMicroApps = (options) =>
   performUpgradeMicroApps({
     execute: runFixtureCommand,
@@ -43,10 +28,6 @@ const upgradeMicroApps = (options) =>
 async function initRepository(directory, branch = 'main') {
   await fs.mkdir(directory, { recursive: true });
   await git(directory, ['init', '-b', branch]);
-  await git(directory, ['config', 'user.name', 'Upgrade Fixture']);
-  await git(directory, ['config', 'user.email', 'upgrade@example.invalid']);
-  await git(directory, ['config', 'commit.gpgsign', 'false']);
-  await git(directory, ['config', 'core.hooksPath', '/dev/null']);
 }
 
 async function commit(directory, message) {
@@ -1011,6 +992,75 @@ test('冲突丢掉的导入在名字仍被使用时补回', () => {
   );
   assert.doesNotMatch(restored, /unusedHelper/);
   assert.equal(restoreUsedPatchImports(restored, section), restored);
+});
+
+test('多行导入已包含的名字不再插进 import 块中间', () => {
+  const resolved = [
+    'import {',
+    '  IconTaskSolid,',
+    '  IconBizVote,',
+    "} from './icons';",
+    'const icon = IconTaskSolid;',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,4 +1,5 @@',
+    "+import { IconTaskSolid, IconVoteSolid } from './icons';",
+    ' import {',
+    '   IconTaskSolid,',
+    '',
+  ].join('\n');
+  const restored = restoreUsedPatchImports(resolved, section);
+  assert.equal(restored, resolved);
+});
+
+test('多行导入缺少仍在使用的名字时，补在整段 import 之后', () => {
+  const resolved = [
+    'import {',
+    '  IconBizVote,',
+    "} from './icons';",
+    'getMessageInputRoot();',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,3 +1,4 @@',
+    "+import { getMessageInputRoot } from './hostRuntime';",
+    ' import {',
+    '',
+  ].join('\n');
+  const restored = restoreUsedPatchImports(resolved, section);
+  assert.match(
+    restored,
+    /\} from '\.\/icons';\nimport \{ getMessageInputRoot \} from '\.\/hostRuntime';/,
+  );
+  assert.doesNotMatch(restored, /import \{\nimport \{ getMessageInputRoot/);
+});
+
+test('注释里提到的旧导入名不会被补回', () => {
+  const resolved = [
+    'import {',
+    '  IconBizVote,',
+    "} from './icons';",
+    '// 旧 IconVoteSolid 已换成 IconBizVote',
+    'const icon = IconBizVote;',
+    '',
+  ].join('\n');
+  const section = [
+    'diff --git a/src/TabIcon.tsx b/src/TabIcon.tsx',
+    '--- a/src/TabIcon.tsx',
+    '+++ b/src/TabIcon.tsx',
+    '@@ -1,3 +1,4 @@',
+    "+import { IconBizVote, IconVoteSolid } from './icons';",
+    ' import {',
+    '',
+  ].join('\n');
+  assert.equal(restoreUsedPatchImports(resolved, section), resolved);
 });
 
 test('adapter.branch 与 .gitmodules 不一致时按 adapter 改跟踪分支', async (t) => {

@@ -44,7 +44,7 @@ grep -nE "^\s+[A-Z_]+: [0-9]{4}," submodules/nuwax-im/nuwax-im-web/src/ws/protoc
 
 |  | batch 轮询 | IM 自定义事件 |
 | --- | --- | --- |
-| 入口 | `GET /api/notify/event/collect/batch`，每 5 秒一次（已登录、宿主与页面均可见时） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
+| 入口 | `GET /api/notify/event/collect/batch`，约每 30 秒一次（已登录；客户端主窗口在后台继续，浏览器及独立窗口可见时运行） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
 | 单条结构 | `data.eventList[]`：`{ type, event }` | `{ eventId, eventType, payload, ts }` |
 | 分发 | `eventBus.emit(type, event)` | `eventBus.emit(eventType, payload)` |
 | 消费标记 | 处理完调用 `GET /api/notify/event/clear` | 无（服务端不落库） |

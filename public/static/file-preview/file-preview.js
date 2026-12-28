@@ -47,13 +47,39 @@ async function renderDocx(url, container) {
 
 async function renderXlsx(url, container) {
     await loadScript('/libs/js-preview/excel.umd.js');
+    // 表格插件把 JSZip 包在自己内部，页面上整理 xlsx 需要单独加载同一版本。
+    await loadScript('/libs/jszip.min.js');
 
     if (typeof jsPreviewExcel === 'undefined') {
         throw new Error('Failed to load Excel preview library');
     }
 
     currentPreviewer = jsPreviewExcel.init(container);
-    await currentPreviewer.preview(url);
+    // 先读成内容再整理不规范包结构；读失败时仍把原地址交给插件，保持原来的预览路径。
+    let previewInput = url;
+    try {
+        const response = await fetch(url, {
+            credentials: 'same-origin',
+            cache: 'no-cache',
+        });
+        if (response.ok) {
+            const buffer = await response.arrayBuffer();
+            const normalizedPackage =
+                typeof normalizeXlsxPackage === 'function'
+                    ? await normalizeXlsxPackage(buffer)
+                    : null;
+            const packageInput = normalizedPackage || buffer;
+            // openpyxl 批注路径会让预览库读 comments 失败，整理后再交给插件。
+            const normalizedComments =
+                typeof normalizeXlsxComments === 'function'
+                    ? await normalizeXlsxComments(packageInput)
+                    : null;
+            previewInput = normalizedComments || packageInput;
+        }
+    } catch (error) {
+        console.warn('[FilePreview] 读取 xlsx 失败，改回原地址预览', error);
+    }
+    await currentPreviewer.preview(previewInput);
 }
 
 async function renderPdf(url, container, request) {

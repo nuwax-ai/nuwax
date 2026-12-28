@@ -14,6 +14,7 @@ const html = source('public/static/file-preview.html').replace(
 );
 const utils = source('public/static/file-preview/file-preview-utils.js');
 const openui = source('public/static/file-preview/file-preview-openui.js');
+const xlsx = source('public/static/file-preview/file-preview-xlsx.js');
 const main = source('public/static/file-preview/file-preview.js');
 const origin = 'https://preview.example';
 const slideNames = [
@@ -36,6 +37,7 @@ interface StaticWindow extends Window {
   startPreview(): Promise<void>;
   downloadFile(): Promise<void>;
   loadScript(src: string): Promise<void>;
+  getQueryParams(): Record<string, string>;
   notifyParent(data: { type: string; error?: string; fileType?: string }): void;
 }
 
@@ -248,6 +250,7 @@ async function createPage(
 
   win.eval(utils);
   win.eval(openui);
+  win.eval(xlsx);
   const notify = vi.fn();
   win.notifyParent = notify;
   const scriptLoads: string[] = [];
@@ -684,6 +687,19 @@ describe('静态 PPTX 分享页', () => {
       'preview_error',
       'preview_success',
     ]);
+  });
+
+  it('未编码 fileUrl 仍保留 ak 查询值', async () => {
+    const fileUrl = `${origin}/api/f/s3/default/demo.pdf?ak=token-value`;
+    const page = await createPage({
+      query: `fileUrl=${fileUrl}&dl=1`,
+      includeMain: false,
+    });
+
+    expect(page.win.getQueryParams()).toEqual({
+      fileUrl,
+      dl: '1',
+    });
   });
 
   it('普通 ticket 预览保留 URL 原有参数，错误态仍允许原件下载', async () => {

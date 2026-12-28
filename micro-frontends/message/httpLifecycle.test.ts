@@ -121,6 +121,31 @@ afterEach(() => {
 afterAll(() => rmSync(fixture, { recursive: true, force: true }));
 
 describe('消息 HTTP 401 与挂载代次', () => {
+  it('房间查询的取消信号传递给 fetch 并终止请求', async () => {
+    fetchMock.mockImplementation(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => {
+          init.signal?.addEventListener(
+            'abort',
+            () => reject(new Error('aborted')),
+            { once: true },
+          );
+        }),
+    );
+    const controller = new AbortController();
+    const request = client.api(
+      '/api/instant-message/meetings/public/rooms/room',
+      {
+        signal: controller.signal,
+        silentAuthFailure: true,
+      },
+    );
+    const rejected = expect(request).rejects.toMatchObject({ code: 'NETWORK' });
+    expect(fetchMock.mock.calls[0][1].signal).toBe(controller.signal);
+    controller.abort();
+    await rejected;
+    expect(onExpired).not.toHaveBeenCalled();
+  });
   it('旧请求卸载重挂后晚到401仍抛原错误，不清新凭据或广播到新App', async () => {
     const request = deferred<ReturnType<typeof response401>>();
     fetchMock.mockReturnValueOnce(request.promise);

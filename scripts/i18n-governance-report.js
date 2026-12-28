@@ -1,6 +1,7 @@
 /* eslint-disable no-console */
 const fs = require('fs');
 const path = require('path');
+const { TEXT_FILE_RE, scanI18nLine } = require('./check-hardcoded-i18n');
 
 const SCAN_DIRS = [
   'src/pages',
@@ -11,17 +12,7 @@ const SCAN_DIRS = [
   'src/services',
 ];
 
-const TEXT_FILE_RE = /\.(ts|tsx|js|jsx)$/;
-const CHINESE_STRING_RE = /(['"`])([^'"`]*[\u4e00-\u9fa5][^'"`]*)\1/g;
-const LEGACY_SYSTEM_KEY_RE = /\bSystem\.[A-Za-z0-9_.]+\b/g;
-const DICT_KEY_RE = /dict\(\s*(['"`])([^'"`]+)\1/g;
-const I18N_KEY_RE =
-  /^(PC|Mobile|Claw)\.(Pages|Components|Toast|Modal|Common|Hooks|Layouts|Models)\.([A-Za-z0-9]+\.)+[a-z][A-Za-z0-9]*$/;
-
-const OUTPUT_FILE = path.join(
-  process.cwd(),
-  'docs/ch/i18n/saas-20260410-inventory.md',
-);
+const OUTPUT_FILE = path.join(process.cwd(), '.cache/i18n/inventory.md');
 
 function walkFiles(dir, fileList = []) {
   if (!fs.existsSync(dir)) return fileList;
@@ -66,46 +57,13 @@ function scanFile(filePath, issuesByModule) {
   const lines = text.split('\n');
 
   lines.forEach((line, index) => {
-    const lineNo = index + 1;
-
-    CHINESE_STRING_RE.lastIndex = 0;
-    let zhMatch = CHINESE_STRING_RE.exec(line);
-    while (zhMatch) {
+    scanI18nLine(rel, line).forEach((issue) => {
       pushIssue(issuesByModule, moduleName, {
-        type: 'hardcoded_chinese',
+        ...issue,
         file: rel,
-        line: lineNo,
-        detail: zhMatch[2],
+        line: index + 1,
       });
-      zhMatch = CHINESE_STRING_RE.exec(line);
-    }
-
-    LEGACY_SYSTEM_KEY_RE.lastIndex = 0;
-    let legacyMatch = LEGACY_SYSTEM_KEY_RE.exec(line);
-    while (legacyMatch) {
-      pushIssue(issuesByModule, moduleName, {
-        type: 'legacy_system_key',
-        file: rel,
-        line: lineNo,
-        detail: legacyMatch[0],
-      });
-      legacyMatch = LEGACY_SYSTEM_KEY_RE.exec(line);
-    }
-
-    DICT_KEY_RE.lastIndex = 0;
-    let dictMatch = DICT_KEY_RE.exec(line);
-    while (dictMatch) {
-      const key = dictMatch[2];
-      if (!I18N_KEY_RE.test(key)) {
-        pushIssue(issuesByModule, moduleName, {
-          type: 'invalid_dict_key',
-          file: rel,
-          line: lineNo,
-          detail: key,
-        });
-      }
-      dictMatch = DICT_KEY_RE.exec(line);
-    }
+    });
   });
 }
 
@@ -135,7 +93,7 @@ function renderMarkdown(issuesByModule) {
   const totalAll = totalHardcoded + totalLegacy + totalInvalid;
 
   const lines = [];
-  lines.push('# 多语言治理全量扫描报告（SAAS 2026-04-10）');
+  lines.push('# i18n governance report');
   lines.push('');
   lines.push(`- 生成时间：${new Date().toISOString()}`);
   lines.push(`- 扫描范围：${SCAN_DIRS.join(', ')}`);

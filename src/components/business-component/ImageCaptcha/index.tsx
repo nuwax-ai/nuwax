@@ -23,6 +23,7 @@ export interface ImageCaptchaValue {
 }
 
 export interface ImageCaptchaRef {
+  getLoadedAt: () => number;
   /** 换一张并清空输入（提交失败后调用：验证码按一次性处理） */
   refresh: () => void;
 }
@@ -47,11 +48,13 @@ const ImageCaptcha = forwardRef<ImageCaptchaRef, ImageCaptchaProps>(
     const [loading, setLoading] = useState(false);
     // 丢弃过期响应：连续点击换图时只采用最后一次
     const requestSeqRef = useRef(0);
+    const loadedAt = useRef(0);
     const onChangeRef = useRef(onChange);
     onChangeRef.current = onChange;
 
     const refresh = useCallback(async () => {
       const seq = ++requestSeqRef.current;
+      loadedAt.current = 0;
       setLoading(true);
       setImage('');
       // 一次性挑战开始换图即失效，不能在 loading 期间从父 valueRef 复用旧 ID。
@@ -59,6 +62,7 @@ const ImageCaptcha = forwardRef<ImageCaptchaRef, ImageCaptchaProps>(
       try {
         const res = await apiImageCaptcha();
         if (seq !== requestSeqRef.current) return;
+        loadedAt.current = Date.now();
         setImage(res.data?.image || '');
         onChangeRef.current?.({
           captchaId: res.data?.captchaId,
@@ -73,7 +77,11 @@ const ImageCaptcha = forwardRef<ImageCaptchaRef, ImageCaptchaProps>(
       }
     }, []);
 
-    useImperativeHandle(ref, () => ({ refresh }), [refresh]);
+    useImperativeHandle(
+      ref,
+      () => ({ refresh, getLoadedAt: () => loadedAt.current }),
+      [refresh],
+    );
 
     useEffect(() => {
       refresh();

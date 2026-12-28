@@ -12,7 +12,12 @@ function getQueryParams() {
     if (!search) return params;
 
     search.split('&').forEach(pair => {
-        const [key, value] = pair.split('=');
+        if (!pair) return;
+        // 只按第一个 '=' 分割。fileUrl 未编码时值里会带 ?ak=...，
+        // 若按全部 '=' 切开，ak 会被截成空值，PDF 请求拿到登录失败 JSON。
+        const eq = pair.indexOf('=');
+        const key = eq === -1 ? pair : pair.slice(0, eq);
+        const value = eq === -1 ? '' : pair.slice(eq + 1);
         if (key) {
             params[decodeURIComponent(key)] = decodeURIComponent(value || '');
         }

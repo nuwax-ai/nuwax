@@ -1,0 +1,238 @@
+/* stylelint-disable at-rule-no-unknown -- @container 容器查询为合法现代 CSS（同 ConversationProgressCapsule 先例） */
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 12px;
+  margin-bottom: 16px;
+  container-type: inline-size;
+  container-name: cloud-banner;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  /* 默认按名称行 + 资源行占位，避免资源回来后把下方列表顶下去 */
+  min-height: 156px;
+  border: 1px solid #eef0f3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 20, 22, 4%),
+    0 8px 24px -18px rgba(20, 20, 22, 18%);
+}
+
+.banner {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas:
+    'identity file'
+    'metrics metrics';
+  align-items: center;
+  gap: 12px 16px;
+  padding: 16px 20px;
+  border: 1px solid #eef0f3;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(20, 20, 22, 4%),
+    0 8px 24px -18px rgba(20, 20, 22, 18%);
+}
+
+.identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  grid-area: identity;
+  min-width: 0;
+}
+
+.icon-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f4f6f8;
+  color: #5b7cfa;
+  font-size: 20px;
+}
+
+.identity-text {
+  min-width: 0;
+}
+
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2329;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badge {
+  flex-shrink: 0;
+  padding: 0 8px;
+  height: 22px;
+  border-radius: 11px;
+  font-size: 12px;
+  line-height: 22px;
+  color: #fff;
+
+  &.running {
+    background: #22c55e;
+  }
+
+  &.offline {
+    background: #9aa1ad;
+  }
+}
+
+.spec {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #8a919e;
+}
+
+.metrics {
+  display: flex;
+  grid-area: metrics;
+  min-width: 0;
+  gap: 24px;
+}
+
+.metric {
+  flex: 1;
+  min-width: 0;
+}
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 2px;
+  font-size: 12px;
+  color: #8a919e;
+}
+
+.metric-percent {
+  color: #1f2329;
+  font-weight: 600;
+}
+
+.metric-detail {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #a9a8b2;
+}
+
+.metric-progress {
+  :global {
+    .ant-progress-bg {
+      transition: width 0.3s ease;
+    }
+  }
+}
+
+.metric-progress-accent {
+  :global {
+    .ant-progress-inner {
+      background: #eeeef3;
+    }
+
+    .ant-progress-bg {
+      background: #b9bac6;
+      transition: width 0.3s ease;
+    }
+  }
+}
+
+.metric-progress-memory {
+  :global {
+    .ant-progress-inner {
+      background: #eeeef3;
+    }
+
+    .ant-progress-bg {
+      background: #d99b2e;
+      transition: width 0.3s ease;
+    }
+  }
+}
+
+.file-btn {
+  grid-area: file;
+  justify-self: end;
+  width: auto;
+  color: #3f3e48;
+
+  :global {
+    .ant-btn-icon {
+      color: #71707a;
+    }
+  }
+}
+
+.file-btn-arrow {
+  margin-left: 4px;
+  font-size: 12px;
+}
+
+/* 容器够宽时，存储 / CPU / 内存与云电脑名称同一行；不够宽时保持名称行 + 资源行 */
+@container cloud-banner (min-width: 900px) {
+  .banner {
+    grid-template-columns: minmax(160px, 220px) minmax(360px, 1fr) max-content;
+    grid-template-areas: 'identity metrics file';
+    gap: 16px 20px;
+  }
+
+  .metrics {
+    gap: 16px;
+  }
+
+  .loading {
+    min-height: 98px;
+  }
+}
+
+@media (max-width: 720px) {
+  .metrics {
+    flex-wrap: wrap;
+  }
+
+  .metric {
+    min-width: 140px;
+  }
+
+  /* 窄屏指标会折行，占位高度跟折行后的资源条对齐 */
+  .loading {
+    min-height: 331px;
+  }
+}
+
+@container cloud-banner (min-width: 344px) {
+  @media (max-width: 720px) {
+    .loading {
+      min-height: 243px;
+    }
+  }
+}
+
+@container cloud-banner (min-width: 508px) {
+  @media (max-width: 720px) {
+    .loading {
+      min-height: 156px;
+    }
+  }
+}

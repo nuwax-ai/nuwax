@@ -7,6 +7,7 @@ interface EntryWindow {
 export function getImEntryRedirect(
   href: string,
   mobile: boolean,
+  userAgent?: string,
 ): string | null;
 export function redirectStandaloneImEntry(browser: EntryWindow): boolean;
 export function getImEntryRedirectScript(): string;

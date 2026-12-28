@@ -2,7 +2,7 @@
  * 主站首屏与独立 IM HTML 共用；本文件随 overlay 进入独立构建及缓存指纹。
  * 函数会序列化进首屏脚本，必须自包含，不依赖模块外部变量。
  */
-export function getImEntryRedirect(href, mobile) {
+export function getImEntryRedirect(href, mobile, userAgent = '') {
   try {
     const current = new URL(href);
     if (current.protocol !== 'http:' && current.protocol !== 'https:')
@@ -18,6 +18,20 @@ export function getImEntryRedirect(href, mobile) {
         )
       ) {
         return null;
+      }
+      // 公有云群邀请在手机微信中优先引导下载，已分享的历史二维码也走此入口。
+      const groupNo = incoming.get('invite') ?? incoming.get('groupNo') ?? '';
+      if (
+        /MicroMessenger/i.test(userAgent) &&
+        ['agent.nuwax.com', 'testagent.xspaceagi.com'].includes(
+          current.hostname,
+        ) &&
+        /^[0-9]{1,19}$/.test(groupNo.replace(/[\s-]/g, '')) &&
+        !['convId', 'userId', 'agentId', 'spaceId'].some((key) =>
+          incoming.has(key),
+        )
+      ) {
+        return 'https://nuwax.com/app.html';
       }
       // 原始 query 全量透传；第二个 raw # 会被 uni-router 并入最后一个业务参数，
       // 所以 PC 锚点只放进独立 metadata，不能截断 query 中本来就非法的 %23。
@@ -80,9 +94,11 @@ export function getImEntryRedirect(href, mobile) {
 /** 返回 true 时不能挂载独立 IM，防止跳转提交前启动会话请求。 */
 export function redirectStandaloneImEntry(browser) {
   if (browser.__POWERED_BY_QIANKUN__) return false;
+  const { userAgent } = browser.navigator;
   const target = getImEntryRedirect(
     browser.location.href,
-    /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(browser.navigator.userAgent),
+    /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(userAgent),
+    userAgent,
   );
   if (!target) return false;
   if (browser.__NUWAX_IM_ENTRY_REDIRECT__ !== target) {

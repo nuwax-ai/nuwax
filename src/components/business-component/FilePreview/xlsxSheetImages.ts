@@ -621,6 +621,96 @@ function looksLikeZip(buffer: ArrayBuffer): boolean {
   const bytes = new Uint8Array(buffer);
   return bytes.length >= 4 && bytes[0] === 0x50 && bytes[1] === 0x4b;
 }
+
+const SPREADSHEETML_NS =
+  'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+
+/**
+ * 部分导出器把 SpreadsheetML 写成 `<x:workbook>`。预览库按完整标签名匹配，
+ * 只认不带前缀的 workbook/sheet/row，解析结果会变成空。
+ */
+function stripSpreadsheetPrefix(xml: string): string {
+  if (!xml.includes('xmlns:')) return xml;
+  const nsEsc = SPREADSHEETML_NS.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const decl = new RegExp(`xmlns:([A-Za-z_][\\w.-]*)=["']${nsEsc}["']`, 'g');
+  const prefixes = new Set<string>();
+  let match: RegExpExecArray | null;
+  while ((match = decl.exec(xml)) !== null) prefixes.add(match[1]);
+  if (prefixes.size === 0) return xml;
+  let out = xml;
+  prefixes.forEach((prefix) => {
+    const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out
+      .replace(new RegExp(`<${esc}:`, 'g'), '<')
+      .replace(new RegExp(`</${esc}:`, 'g'), '</')
+      .replace(new RegExp(`\\sxmlns:${esc}=["']${nsEsc}["']`, 'g'), '');
+  });
+  return out;
+}
+
+/**
+ * `.rels` 里 Target 写成 `/xl/worksheets/sheet1.xml` 时，预览库按相对路径拼接，
+ * 工作表关系会对不上。改成相对当前 rels 所属目录的路径。
+ */
+function normalizeRelTargets(xml: string, relsPath: string): string {
+  const ownerDir = relsPath.replace(/(^|\/)_rels\/[^/]+$/, '$1');
+  const from = ownerDir.split('/').filter(Boolean);
+  return xml.replace(
+    /(\bTarget=)(["'])\/([^"']*)\2/g,
+    (_all, key: string, quote: string, target: string) => {
+      const to = target.split('/').filter(Boolean);
+      let index = 0;
+      while (
+        index < from.length &&
+        index < to.length &&
+        from[index] === to[index]
+      ) {
+        index += 1;
+      }
+      const rel = [
+        ...from.slice(index).map(() => '..'),
+        ...to.slice(index),
+      ].join('/');
+      return `${key}${quote}${rel}${quote}`;
+    },
+  );
+}
+
+/**
+ * 预览前整理不规范 xlsx 副本：去掉 SpreadsheetML 前缀，并把绝对关系路径改成相对路径。
+ * 不需要改时返回 null，调用方继续用原文件。
+ */
+export async function normalizeXlsxPackage(
+  source: unknown,
+): Promise<ArrayBuffer | null> {
+  const buffer = copyArrayBuffer(source);
+  if (!buffer || !looksLikeZip(buffer)) return null;
+  try {
+    const zip = await JSZip.loadAsync(buffer);
+    let changed = false;
+    for (const name of Object.keys(zip.files)) {
+      const entry = zip.files[name];
+      if (!entry || entry.dir) continue;
+      const lower = name.toLowerCase();
+      if (!lower.endsWith('.xml') && !lower.endsWith('.rels')) continue;
+      const xml = await entry.async('string');
+      const next = lower.endsWith('.rels')
+        ? normalizeRelTargets(xml, name)
+        : lower.startsWith('xl/')
+        ? stripSpreadsheetPrefix(xml)
+        : xml;
+      if (next !== xml) {
+        zip.file(name, next);
+        changed = true;
+      }
+    }
+    if (!changed) return null;
+    return zip.generateAsync({ type: 'arraybuffer' });
+  } catch (error) {
+    console.warn('[FilePreview] 整理 xlsx 包结构失败', error);
+    return null;
+  }
+}
 function zipPath(zip: JSZip, name: string): string | null {
   return (
     Object.keys(zip.files).find(

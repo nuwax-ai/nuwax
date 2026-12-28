@@ -72,6 +72,12 @@ export default defineConfig((environment) => {
       },
     ],
     css: { postcss: { plugins: [messageScopedStyles()] } },
+    build: {
+      // 通话 SDK 随业务包一起预加载，拆包后业务更新可复用未变化的 SDK。
+      rollupOptions: {
+        output: { manualChunks: { livekit: ['livekit-client'] } },
+      },
+    },
     server: {
       port: 7110,
       strictPort: true,

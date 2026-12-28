@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  product: vi.fn(),
+  clear: vi.fn().mockResolvedValue(true),
+  clearStorage: vi.fn(),
+  clearCache: vi.fn(),
+  navigate: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock('@/utils/hostBridge', () => ({
+  hostBridge: {
+    host: { getProduct: mocks.product },
+    auth: { clear: mocks.clear },
+  },
+}));
+vi.mock('@/utils/businessAuth', () => ({
+  getBusinessRequestAuth: () => ({ credentials: 'include', headers: {} }),
+}));
+vi.mock('@/utils/eventBus', () => ({
+  default: { on: vi.fn() },
+  EVENT_NAMES: {
+    AUTH_SESSION_CLEARED: 'auth_session_cleared',
+    AUTH_SESSION_STARTING: 'auth_session_starting',
+  },
+}));
+vi.mock('@/utils/authStorageCleanup', () => ({
+  clearStoragePreservingUserPrefs: mocks.clearStorage,
+}));
+vi.mock('@/services/userService', () => ({
+  clearLoginStatusCache: mocks.clearCache,
+}));
+vi.mock('@/utils/authNavigation', () => ({
+  navigateToAuthUrl: mocks.navigate,
+}));
+
+describe('微应用会话失效', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    vi.clearAllMocks();
+    mocks.product.mockReturnValue('nuwax');
+    window.history.replaceState({}, '', '/workspace');
+    localStorage.setItem('USER_INFO', '{"id":"account-a"}');
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    window.history.replaceState({}, '', '/');
+  });
+
+  it('桌面会话仍有效时不清理或跳转', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        status: 200,
+        ok: true,
+        json: async () => ({ code: '0000', data: { id: 1 } }),
+      }),
+    );
+    const { expireMicroAppSession } = await import('./microAppAuth');
+    await expireMicroAppSession(
+      'https://login.example.com/login',
+      'nuwax-im-web',
+    );
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    expect(mocks.clearStorage).not.toHaveBeenCalled();
+    expect(mocks.clear).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('桌面会话确实失效时清理并跳转', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ status: 401, ok: false }),
+    );
+    const { expireMicroAppSession } = await import('./microAppAuth');
+    await expireMicroAppSession(
+      'https://login.example.com/login',
+      'nuwax-im-web',
+    );
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith(
+        'https://login.example.com/login',
+      ),
+    );
+    expect(mocks.clearStorage).toHaveBeenCalledOnce();
+    expect(mocks.clear).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: 'micro-app',
+        microApp: 'nuwax-im-web',
+      }),
+    );
+  });
+
+  it('普通浏览器沿用原有跳转', async () => {
+    mocks.product.mockReturnValue(null);
+    const fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+    const { expireMicroAppSession } = await import('./microAppAuth');
+    await expireMicroAppSession('https://login.example.com/login');
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(mocks.clearStorage).toHaveBeenCalledOnce();
+    expect(mocks.navigate).toHaveBeenCalledWith(
+      'https://login.example.com/login',
+    );
+  });
+});

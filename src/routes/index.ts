@@ -449,6 +449,11 @@ const routes = [
                   '@/pages/SystemManagement/SystemConfig/SandboxConfig',
               },
               {
+                path: 'guide',
+                name: getRouteLabel('PC.Routes.guideConfig'),
+                component: '@/pages/SystemManagement/SystemConfig/GuideConfig',
+              },
+              {
                 path: 'category',
                 name: getRouteLabel('PC.Routes.categoryManagement'),
                 component:

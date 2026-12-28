@@ -7,11 +7,9 @@ import {
   apiCreateSandboxConfig,
   apiDeleteSandboxConfig,
   apiGetSandboxConfigList,
-  apiGetSandboxGlobalConfig,
   apiTestSandboxConnectivity,
   apiToggleSystemSandboxConfig,
   apiUpdateSandboxConfig,
-  apiUpdateSandboxGlobalConfig,
 } from '@/services/systemManage';
 import { SandboxTypeEnum } from '@/types/enums/systemManage';
 import { SandboxConfigItem as SandboxItem } from '@/types/interfaces/systemManage';
@@ -24,16 +22,7 @@ import {
   ThunderboltOutlined,
 } from '@ant-design/icons';
 import { ActionType, ProColumns } from '@ant-design/pro-components';
-import {
-  Button,
-  Form,
-  InputNumber,
-  message,
-  Modal,
-  Space,
-  Spin,
-  Tooltip,
-} from 'antd';
+import { Button, message, Modal, Spin, Tooltip } from 'antd';
 import classNames from 'classnames';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useModel } from 'umi';
@@ -48,27 +37,10 @@ const SandboxConfig: React.FC = () => {
   const [modalVisible, setModalVisible] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [currentRecord, setCurrentRecord] = useState<SandboxItem | null>(null);
-  const [globalConfigLoading, setGlobalConfigLoading] = useState(false);
-  const [savingLoading, setSavingLoading] = useState(false);
   const [tableLoading, setTableLoading] = useState(false);
   const [sandboxList, setSandboxList] = useState<SandboxItem[]>([]);
-  const [form] = Form.useForm();
   const [testingIds, setTestingIds] = useState<Set<number | string>>(new Set());
   const location = useLocation();
-
-  // Fetch global configuration
-  const fetchGlobalConfig = async () => {
-    form.resetFields();
-    setGlobalConfigLoading(true);
-    try {
-      const res = await apiGetSandboxGlobalConfig();
-      if (res.code === SUCCESS_CODE && res.data) {
-        form.setFieldsValue(res.data);
-      }
-    } finally {
-      setGlobalConfigLoading(false);
-    }
-  };
 
   // Fetch sandbox list
   const fetchSandboxList = async () => {
@@ -84,7 +56,6 @@ const SandboxConfig: React.FC = () => {
   };
 
   useEffect(() => {
-    fetchGlobalConfig();
     fetchSandboxList();
   }, []);
 
@@ -92,23 +63,9 @@ const SandboxConfig: React.FC = () => {
   useEffect(() => {
     const state = location.state as any;
     if (state?._t) {
-      fetchGlobalConfig();
       fetchSandboxList();
     }
   }, [location.state]);
-
-  const handleGlobalSave = async () => {
-    try {
-      const values = await form.validateFields();
-      setSavingLoading(true);
-      const res = await apiUpdateSandboxGlobalConfig(values);
-      if (res.code === SUCCESS_CODE) {
-        message.success(t('PC.Toast.Global.savedSuccessfully'));
-      }
-    } finally {
-      setSavingLoading(false);
-    }
-  };
 
   const handleTestConnectivity = async (id: number | string) => {
     setTestingIds((prev) => new Set(prev).add(id));
@@ -422,63 +379,6 @@ const SandboxConfig: React.FC = () => {
       }
     >
       <div className={styles['sandbox-container']}>
-        {/* Global configuration section */}
-        <div className={styles['config-section']}>
-          <Spin spinning={globalConfigLoading}>
-            <div className={styles['config-header']}>
-              <div className={styles['section-title']}>
-                {t('PC.Pages.SystemConfigSandboxConfig.globalConfig')}
-              </div>
-              {hasPermission('sandbox_config_save') && (
-                <Button
-                  type="primary"
-                  loading={savingLoading}
-                  onClick={handleGlobalSave}
-                >
-                  {t('PC.Common.Global.save')}
-                </Button>
-              )}
-            </div>
-            <Form form={form} layout="inline">
-              <Form.Item
-                label={t('PC.Pages.SystemConfigSandboxConfig.perUserMemory')}
-              >
-                <Space>
-                  <Form.Item name="perUserMemoryGB" noStyle initialValue={4}>
-                    <InputNumber
-                      min={1}
-                      max={999999}
-                      precision={0}
-                      style={{ width: 100 }}
-                    />
-                  </Form.Item>
-                  <span style={{ color: '#999' }}>
-                    {t('PC.Pages.SystemConfigSandboxConfig.unitGb')}
-                  </span>
-                </Space>
-              </Form.Item>
-              <Form.Item
-                label={t('PC.Pages.SystemConfigSandboxConfig.perUserCpu')}
-                style={{ marginLeft: 40 }}
-              >
-                <Space>
-                  <Form.Item name="perUserCpuCores" noStyle initialValue={2}>
-                    <InputNumber
-                      min={1}
-                      max={999999}
-                      precision={0}
-                      style={{ width: 100 }}
-                    />
-                  </Form.Item>
-                  <span style={{ color: '#999' }}>
-                    {t('PC.Pages.SystemConfigSandboxConfig.unitCore')}
-                  </span>
-                </Space>
-              </Form.Item>
-            </Form>
-          </Spin>
-        </div>
-
         <div className={styles['table-card']}>
           <XProTable<SandboxItem>
             actionRef={tableActionRef}

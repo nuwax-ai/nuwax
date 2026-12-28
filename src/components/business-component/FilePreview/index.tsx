@@ -45,6 +45,7 @@ import {
   extractXlsxImages,
   imagesFromPreviewer,
   normalizeXlsxComments,
+  normalizeXlsxPackage,
   omitXlsxDrawings,
   previewerHasSheetImages,
   readXlsxPreviewSheets,
@@ -1136,13 +1137,15 @@ const FilePreviewContent: React.FC<
           await previewer.preview(previewSrc);
           break;
         case 'xlsx': {
-          // 插件不改原文件。openpyxl 批注路径先改成插件能读的副本；仍失败再去掉绘图重试。
+          // 插件不改原文件。先整理命名空间前缀和绝对关系路径，再处理 openpyxl 批注；仍失败再去掉绘图重试。
           previewer = jsPreviewExcel.init(containerRef.current, {
             transformData: restoreXlsxPreviewFontSize,
           });
           let overlayImages: Awaited<ReturnType<typeof extractXlsxImages>> = [];
-          const normalizedComments = await normalizeXlsxComments(previewSrc);
-          let previewInput = normalizedComments ?? previewSrc;
+          const normalizedPackage = await normalizeXlsxPackage(previewSrc);
+          const packageInput = normalizedPackage ?? previewSrc;
+          const normalizedComments = await normalizeXlsxComments(packageInput);
+          let previewInput = normalizedComments ?? packageInput;
           let previewError: unknown = null;
           try {
             await previewer.preview(previewInput);
@@ -1156,7 +1159,7 @@ const FilePreviewContent: React.FC<
             containerRef.current
           ) {
             const fixed = await normalizeXlsxComments(
-              previewer?.fileData ?? previewSrc,
+              previewer?.fileData ?? packageInput,
             );
             if (fixed) {
               previewInput = fixed;

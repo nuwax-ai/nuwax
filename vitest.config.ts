@@ -1,4 +1,5 @@
 import { createRequire } from 'module';
+import { availableParallelism } from 'node:os';
 import path from 'path';
 import { configDefaults, defineConfig } from 'vitest/config';
 
@@ -10,9 +11,19 @@ const umiEntry = require.resolve('@umijs/max');
 export default defineConfig({
   test: {
     globals: true,
+    // 多核机器上同时加载过多 jsdom 和组件库会挤占页面交互的执行时间。
+    minWorkers: 1,
+    maxWorkers: Math.max(1, Math.min(6, availableParallelism() - 1)),
     environment: 'jsdom',
     // 领域归约、选择器与路径解析不依赖 DOM，避免为纯逻辑逐文件创建 jsdom。
     environmentMatchGlobs: [
+      [
+        'src/components/business-component/AgentIntervention/utils/*.test.ts',
+        'node',
+      ],
+      ['src/components/MarkdownRenderer/__tests__/*.test.ts', 'node'],
+      ['src/pages/Antv-X6/v3/agentFlow/__tests__/*.test.ts', 'node'],
+      ['tests/conversation/{trace,tool}*.test.ts', 'node'],
       ['src/features/conversation/domain/**', 'node'],
       ['src/features/conversation/presentation-v2/*.test.ts', 'node'],
       [

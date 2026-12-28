@@ -21,6 +21,7 @@ const axios = pluginsRequire('axios');
 
 const mocks = vi.hoisted(() => ({
   clearHostAuth: vi.fn().mockResolvedValue(undefined),
+  getHostProduct: vi.fn(),
   clearLoginStatusCache: vi.fn(),
   redirectToLogin: vi.fn(),
   navigateToAuthUrl: vi.fn().mockResolvedValue(undefined),
@@ -29,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   getBusinessRequestAuth: vi.fn(),
   clearMicroAppDevSession: vi.fn(),
   emit: vi.fn(),
+  on: vi.fn(),
   isConversationMockPage: vi.fn().mockReturnValue(false),
 }));
 
@@ -42,15 +44,21 @@ vi.mock('@/utils/authNavigation', () => ({
   navigateToAuthUrl: mocks.navigateToAuthUrl,
 }));
 vi.mock('@/utils/hostBridge', () => ({
-  hostBridge: { auth: { clear: mocks.clearHostAuth } },
+  hostBridge: {
+    auth: { clear: mocks.clearHostAuth },
+    host: { getProduct: mocks.getHostProduct },
+  },
 }));
 vi.mock('@/utils/businessAuth', () => ({
   getBusinessRequestAuth: mocks.getBusinessRequestAuth,
   clearMicroAppDevSession: mocks.clearMicroAppDevSession,
 }));
 vi.mock('@/utils/eventBus', () => ({
-  default: { emit: mocks.emit },
-  EVENT_NAMES: { AUTH_SESSION_CLEARED: 'auth_session_cleared' },
+  default: { emit: mocks.emit, on: mocks.on },
+  EVENT_NAMES: {
+    AUTH_SESSION_CLEARED: 'auth_session_cleared',
+    AUTH_SESSION_STARTING: 'auth_session_starting',
+  },
 }));
 vi.mock('@/utils/isConversationMockPage', () => ({
   isConversationMockPage: mocks.isConversationMockPage,
@@ -190,6 +198,7 @@ describe('匿名登录步骤的全局认证错误处理', () => {
   beforeEach(async () => {
     vi.clearAllMocks();
     mocks.isConversationMockPage.mockReturnValue(false);
+    mocks.getHostProduct.mockReturnValue(null);
     mocks.getBusinessRequestAuth.mockReturnValue({
       credentials: 'include',
       headers: {},
@@ -207,6 +216,7 @@ describe('匿名登录步骤的全局认证错误处理', () => {
     // common 初始化的去重缓存清理 interval 不得泄漏到其他测试。
     vi.clearAllTimers();
     vi.useRealTimers();
+    vi.unstubAllGlobals();
     localStorage.clear();
     window.history.replaceState({}, '', '/');
   });
@@ -628,6 +638,234 @@ describe('匿名登录步骤的全局认证错误处理', () => {
         expectNoLogout();
       },
     );
+  });
+
+  describe('桌面端认证失效复核', () => {
+    beforeEach(() => {
+      vi.useRealTimers();
+      mocks.getHostProduct.mockReturnValue('nuwax');
+      window.history.replaceState({}, '', '/workspace');
+      localStorage.setItem('USER_INFO', '{"id":"account-a"}');
+    });
+
+    it.each(entryPoints)(
+      '%s 的单次 4010 在会话仍有效时保留登录并返回失败',
+      async (entryPoint) => {
+        const fetchMock = vi.fn().mockResolvedValue({
+          status: 200,
+          ok: true,
+          json: async () => ({ code: '0000', data: { id: 'account-a' } }),
+        });
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(
+          handleBusinessError(entryPoint, USER_NO_LOGIN),
+        ).rejects.toMatchObject({
+          info: { code: USER_NO_LOGIN },
+        });
+        await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
+        expect(fetchMock.mock.calls[0][0]).toContain('/api/user/getLoginInfo');
+        expect(fetchMock.mock.calls[0][1].credentials).toBe('include');
+        expectNoLogout();
+      },
+    );
+
+    it.each([USER_NO_LOGIN, REDIRECT_LOGIN])(
+      '再次确认 %s 后才清会话',
+      async (code) => {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn().mockResolvedValue({
+            status: 200,
+            ok: true,
+            json: async () => ({ code }),
+          }),
+        );
+        await expect(
+          handleBusinessError('responseInterceptor', code),
+        ).rejects.toMatchObject({ info: { code } });
+        await vi.waitFor(() =>
+          expect(mocks.clearHostAuth).toHaveBeenCalledOnce(),
+        );
+        if (code === USER_NO_LOGIN)
+          expect(mocks.redirectToLogin).toHaveBeenCalledWith(-1);
+        else expect(mocks.navigateToAuthUrl).toHaveBeenCalledWith(loginUrl);
+      },
+    );
+
+    it('HTTP 401 复核仍为 401 才清理', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({ status: 401, ok: false }),
+      );
+      await expect(handleHttp401()).rejects.toMatchObject({
+        response: { status: 401 },
+      });
+      await vi.waitFor(() =>
+        expect(mocks.clearHostAuth).toHaveBeenCalledOnce(),
+      );
+      expect(mocks.redirectToLogin).toHaveBeenCalledWith(-1);
+    });
+
+    it('复核网络异常时不误清会话', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockRejectedValue(new TypeError('network error')),
+      );
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+      expectNoLogout();
+    });
+
+    it('复核超时后保留会话并允许下次重新复核', async () => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn().mockImplementation(
+        (_url, options) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () =>
+              reject(new Error('timeout')),
+            );
+          }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      await vi.advanceTimersByTimeAsync(8000);
+      expectNoLogout();
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+
+    it('复核接口 5xx 即使带失效业务码也不误清会话', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        status: 503,
+        ok: false,
+        json: async () => ({ code: USER_NO_LOGIN }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expectNoLogout();
+    });
+
+    it('同一 Axios 错误经过两层处理时只发一次复核', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        status: 200,
+        ok: true,
+        json: async () => ({ code: '0000', data: { id: 'account-a' } }),
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        runAxiosRequest({
+          code: USER_NO_LOGIN,
+          message: '失效',
+          success: false,
+        }),
+      ).rejects.toMatchObject({
+        info: { code: USER_NO_LOGIN },
+      });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expectNoLogout();
+    });
+
+    it('并发错误只复核一次，等待期间切换账号不清理新会话', async () => {
+      let resolveFetch!: (value: unknown) => void;
+      const fetchMock = vi.fn().mockReturnValue(
+        new Promise((resolve) => {
+          resolveFetch = resolve;
+        }),
+      );
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      expect(fetchMock).toHaveBeenCalledOnce();
+      localStorage.setItem('USER_INFO', '{"id":"account-b"}');
+      resolveFetch({ status: 401, ok: false });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(mocks.clearHostAuth).not.toHaveBeenCalled();
+      expect(localStorage.getItem('USER_INFO')).toBe('{"id":"account-b"}');
+      expect(mocks.redirectToLogin).not.toHaveBeenCalled();
+    });
+
+    it.each(['auth_session_cleared', 'auth_session_starting'])(
+      '旧复核在 %s 后返回，不清理或导航',
+      async (eventName) => {
+        let resolveFetch!: (value: unknown) => void;
+        const fetchMock = vi.fn().mockReturnValue(
+          new Promise((resolve) => {
+            resolveFetch = resolve;
+          }),
+        );
+        vi.stubGlobal('fetch', fetchMock);
+        await expect(
+          handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+        ).rejects.toBeDefined();
+        const callback = mocks.on.mock.calls.find(
+          ([name]) => name === eventName,
+        )?.[1];
+        expect(callback).toBeTypeOf('function');
+        callback();
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+        resolveFetch({ status: 401, ok: false });
+        await new Promise((resolve) => {
+          setTimeout(resolve, 0);
+        });
+        expect(mocks.clearHostAuth).not.toHaveBeenCalled();
+        expect(mocks.redirectToLogin).not.toHaveBeenCalled();
+      },
+    );
+
+    it('新登录开始后，新的失效信号不被旧复核阻塞', async () => {
+      let resolveOld!: (value: unknown) => void;
+      const fetchMock = vi
+        .fn()
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveOld = resolve;
+          }),
+        )
+        .mockResolvedValueOnce({ status: 401, ok: false });
+      vi.stubGlobal('fetch', fetchMock);
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      const starting = mocks.on.mock.calls.find(
+        ([name]) => name === 'auth_session_starting',
+      )?.[1];
+      expect(starting).toBeTypeOf('function');
+      starting();
+      await expect(
+        handleBusinessError('responseInterceptor', USER_NO_LOGIN),
+      ).rejects.toBeDefined();
+      await vi.waitFor(() =>
+        expect(mocks.clearHostAuth).toHaveBeenCalledOnce(),
+      );
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      resolveOld({ status: 401, ok: false });
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+      expect(mocks.clearHostAuth).toHaveBeenCalledOnce();
+    });
   });
 
   describe('保留原有静默和调用方自处理策略', () => {

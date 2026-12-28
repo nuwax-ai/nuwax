@@ -31,6 +31,9 @@ const h = vi.hoisted(() => ({
     captchaSceneId?: string;
     captchaPrefix?: string;
   },
+  lastConfigFetch: { at: 0, ok: true },
+  runTenantConfig: vi.fn(),
+  replaceLoginStep: vi.fn(),
   loadEnd: true,
 }));
 
@@ -42,7 +45,8 @@ vi.mock('umi', () => ({
       ? {
           loadEnd: h.loadEnd,
           tenantConfigInfo: h.tenantConfig,
-          runTenantConfig: vi.fn(),
+          runTenantConfig: h.runTenantConfig,
+          lastConfigFetch: h.lastConfigFetch,
         }
       : { loadMenus: h.loadMenus },
 }));
@@ -83,11 +87,11 @@ vi.mock('@/utils/idpNavigation', () => ({
 }));
 vi.mock('@/utils/loginNavigation', () => ({
   navigateAfterLogin: h.navigateAfterLogin,
-  replaceLoginStep: vi.fn(),
+  replaceLoginStep: h.replaceLoginStep,
 }));
 vi.mock('@/utils/common', () => ({
   isValidEmail: vi.fn(),
-  isValidPhone: vi.fn(),
+  isValidPhone: (value: string) => value === '13800000000',
   validatePassword: h.validatePassword,
 }));
 vi.mock('@/components/business-component/ImageCaptcha', () => ({
@@ -116,6 +120,9 @@ beforeEach(() => {
   h.search = '';
   h.tenantConfig = {};
   h.loadEnd = true;
+  h.lastConfigFetch = { at: Date.now(), ok: true };
+  h.runTenantConfig.mockReset();
+  h.replaceLoginStep.mockReset();
   h.createQrCode.mockReset().mockResolvedValue({
     code: '0000',
     data: {
@@ -508,6 +515,56 @@ describe('扫码与账号登录往返时的阿里云验证码', () => {
       fireEvent.submit(document.querySelector('form')!);
     });
   }
+
+  it('久置后短信登录先复查配置，新开启的滑块通过后才跳转一次', async () => {
+    h.tenantConfig.openCaptcha = 0;
+    const view = await openAccount();
+    fireEvent.click(screen.getByText('PC.Pages.Login.codeLoginOrRegister'));
+    fireEvent.change(
+      screen.getByPlaceholderText('PC.Pages.Login.inputPhonePlaceholder'),
+      {
+        target: { value: '13800000000' },
+      },
+    );
+    vi.setSystemTime(Date.now() + 120_000);
+    h.runTenantConfig.mockClear();
+    await act(async () => {
+      fireEvent.submit(document.querySelector('form')!);
+    });
+    await act(async () => {
+      fireEvent.submit(document.querySelector('form')!);
+    });
+    expect(h.runTenantConfig).toHaveBeenCalledOnce();
+    expect(h.replaceLoginStep).not.toHaveBeenCalled();
+    h.tenantConfig = { ...h.tenantConfig, openCaptcha: 1 };
+    h.lastConfigFetch = { at: Date.now(), ok: true };
+    await act(async () => {
+      view.rerender(<Login />);
+    });
+    await act(() => vi.advanceTimersByTimeAsync(5600));
+    expect(instances[0].click).toHaveBeenCalledOnce();
+    expect(h.replaceLoginStep).toHaveBeenCalledOnce();
+    expect(h.replaceLoginStep.mock.calls[0][3]).toMatchObject({
+      captchaVerifyParam: 'current-token',
+    });
+  });
+
+  it('复查失败不使用旧配置，重试时滑块已关闭则直接登录', async () => {
+    const view = await openAccount();
+    vi.setSystemTime(Date.now() + 120_000);
+    await submitPassword();
+    h.lastConfigFetch = { at: Date.now(), ok: false };
+    view.rerender(<Login />);
+    expect(h.passwordLogin).not.toHaveBeenCalled();
+    await submitPassword();
+    h.tenantConfig = { ...h.tenantConfig, openCaptcha: 0 };
+    h.lastConfigFetch = { at: Date.now() + 1, ok: true };
+    await act(async () => {
+      view.rerender(<Login />);
+    });
+    expect(instances[0].click).not.toHaveBeenCalled();
+    expect(h.passwordLogin).toHaveBeenCalledOnce();
+  });
 
   it('初始扫码页不初始化，快速往返与密码短信标签共用首次创建的实例', async () => {
     const view = render(<Login />);

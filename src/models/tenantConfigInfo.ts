@@ -7,6 +7,9 @@ import { initializeWithFallback } from '@/utils/styleInitializer';
 import { useCallback, useEffect, useState } from 'react';
 import { useRequest } from 'umi';
 
+// Umi 防抖请求的内部拒绝无法从 run 捕获。请求层已提示失败，统一按空配置处理。
+const fetchTenantConfig = () => apiTenantConfig().catch(() => ({ data: null }));
+
 const setFavicon = (faviconUrl?: string) => {
   const links = document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]');
   const link = links[0] || document.createElement('link');
@@ -25,22 +28,28 @@ export default () => {
   const [loadEnd, setLoadEnd] = useState<boolean>(false);
   const [tenantConfigInfo, setTenantConfigInfo] = useState<TenantConfigInfo>();
 
+  // 只记录服务端请求结果，本地缓存不能证明验证码配置仍有效。
+  const [lastConfigFetch, setLastConfigFetch] = useState<{
+    at: number;
+    ok: boolean;
+  }>();
+
   // 租户配置信息查询接口
-  const { run: runTenantConfig, loading } = useRequest(apiTenantConfig, {
+  const { run: runTenantConfig, loading } = useRequest(fetchTenantConfig, {
     manual: true,
     debounceInterval: 300,
-    onSuccess: async (result: TenantConfigInfo) => {
-      if (!result) return;
+    onSuccess: async (result: TenantConfigInfo | null) => {
       setLoadEnd(true);
 
-      // 如果 result 为 null，走错误处理逻辑
       if (!result) {
+        setLastConfigFetch({ at: Date.now(), ok: false });
         console.warn('Tenant configuration interface returned empty data');
         await initializeWithFallback('租户配置为空');
         return;
       }
 
       setTenantConfigInfo(result);
+      setLastConfigFetch({ at: Date.now(), ok: true });
       localStorage.setItem(TENANT_CONFIG_INFO, JSON.stringify(result));
       if (result.authType !== null) {
         localStorage.setItem('AUTH_TYPE', result.authType.toString());
@@ -89,12 +98,6 @@ export default () => {
         unifiedThemeService.updateData(null, { immediate: true });
       }
     },
-    onError: async () => {
-      setLoadEnd(true);
-
-      // 接口失败时也要初始化 layout navigation CSS 变量，使用兜底方案
-      await initializeWithFallback('租户信息接口失败');
-    },
   });
 
   // 从缓存中获取租户配置信息，设置页面title
@@ -129,6 +132,7 @@ export default () => {
     loading,
     tenantConfigInfo,
     runTenantConfig,
+    lastConfigFetch,
     setTitle,
   };
 };

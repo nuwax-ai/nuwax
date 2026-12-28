@@ -12,6 +12,7 @@ import ImageCaptcha, {
 import SiteFooter from '@/components/SiteFooter';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { EXPIRE_DATE, PHONE } from '@/constants/home.constants';
+import useLoginConfigRefresh from '@/hooks/useLoginConfigRefresh';
 import { apiLogin } from '@/services/account';
 import { apiAuthIdpLoginList } from '@/services/authIdp';
 import { dict, initI18n, syncLangFromUserInfo } from '@/services/i18nRuntime';
@@ -727,6 +728,11 @@ const Login: React.FC = () => {
     startCaptchaPopupWatcher(round);
   };
 
+  const { refreshingConfig, refreshIfStale, cancelRefresh } =
+    useLoginConfigRefresh(imageCaptchaRef, () => {
+      if (loginType !== LoginTypeEnum.QrCode) form.submit();
+    });
+
   const doLogin = () => {
     if (loading || captchaSubmitting || captchaLoginPendingRef.current) return;
     const now = Date.now();
@@ -735,6 +741,7 @@ const Login: React.FC = () => {
       now - lastLoginTriggerAtRef.current < 800
     )
       return;
+    if (refreshIfStale()) return;
     if (needAliyunCaptcha && captchaInitFailed) return;
 
     loginTriggerLockRef.current = true;
@@ -780,6 +787,7 @@ const Login: React.FC = () => {
     if (Number(value) === LoginTypeEnum.QrCode && !qrLoginEnabled) return;
     const select = () => {
       const nextType = Number(value);
+      cancelRefresh();
       resetCaptchaLogin(
         nextType === LoginTypeEnum.QrCode ||
           loginTypeRef.current === LoginTypeEnum.QrCode,
@@ -936,6 +944,16 @@ const Login: React.FC = () => {
                   initialValues={{ areaCode: '86' }}
                   rootClassName={cx(styles.form, 'flex', 'flex-col')}
                   name="login"
+                  onValuesChange={cancelRefresh}
+                  onFinishFailed={({ errorFields }) => {
+                    // 旧图形验证码已经关闭时，不能让旧表单的必填规则挡住复查。
+                    if (
+                      errorFields.some(
+                        ({ name }) => String(name[0]) === 'imageCaptcha',
+                      )
+                    )
+                      refreshIfStale();
+                  }}
                   onFinish={onFinish}
                 >
                   <Form.Item>
@@ -1011,7 +1029,11 @@ const Login: React.FC = () => {
                     </Form.Item>
                   )}
                   {needImageCaptcha && (
-                    <Form.Item name="imageCaptcha" rules={imageCaptchaRules()}>
+                    <Form.Item
+                      name="imageCaptcha"
+                      preserve={false}
+                      rules={imageCaptchaRules()}
+                    >
                       <ImageCaptcha
                         ref={imageCaptchaRef}
                         inputClassName={cx(styles.input)}
@@ -1040,7 +1062,12 @@ const Login: React.FC = () => {
                       block
                       type="primary"
                       htmlType="submit"
-                      loading={loading || captchaSubmitting || captchaWaiting}
+                      loading={
+                        loading ||
+                        refreshingConfig ||
+                        captchaSubmitting ||
+                        captchaWaiting
+                      }
                     >
                       {loginType === LoginTypeEnum.Password
                         ? dict('PC.Pages.Login.login')

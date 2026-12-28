@@ -39,6 +39,7 @@ import React, {
   useState,
 } from 'react';
 import { history, useLocation, useModel } from 'umi';
+import ConnectDevicePopover from '../ConnectDevicePopover';
 import DynamicSecondMenu from '../DynamicSecondMenu';
 // 复用原有组件
 import SvgIcon from '@/components/base/SvgIcon';
@@ -149,6 +150,9 @@ const DynamicMenusLayout: React.FC<DynamicMenusLayoutProps> = ({
   const { firstLevelMenus, otherMenus } = useModel('menuModel');
   const newTaskAvailable = firstLevelMenus.some(
     (menu: MenuItemDto) => menu.code === 'new_conversation',
+  );
+  const hasMorePageMenu = (otherMenus || []).some(
+    (menu: MenuItemDto) => menu.code === MENU_CODE_MORE_PAGE,
   );
 
   const { refreshUserInfo, userInfo } = useModel('userInfo');
@@ -281,6 +285,18 @@ const DynamicMenusLayout: React.FC<DynamicMenusLayoutProps> = ({
   const handleOpenClientSettings = useCallback(() => {
     void hostBridge.native.openClientSettings();
   }, []);
+
+  /** 多端连接入口：占原「我的电脑」图标位置（「更多」左侧） */
+  const renderConnectDeviceEntry = () => (
+    <ConnectDevicePopover placement="topLeft">
+      <div
+        className={cx(styles['footer-action-btn'])}
+        aria-label={dict('PC.Layouts.DynamicMenusLayout.ConnectDevice.title')}
+      >
+        <SvgIcon name="icons-nav-connect-device" />
+      </div>
+    </ConnectDevicePopover>
+  );
 
   /**
    * 获取当前一级菜单的标题（策略单源 secondMenuPolicy：dict 注入避开 umi 传递依赖）
@@ -553,20 +569,25 @@ const DynamicMenusLayout: React.FC<DynamicMenusLayoutProps> = ({
             </User>
             <div className={cx(styles['footer-actions'])}>
               {(otherMenus || []).map((menu: MenuItemDto) => (
-                <Tooltip key={menu.code} title={menu.name} arrow={false}>
-                  <div
-                    className={cx(styles['footer-action-btn'])}
-                    onClick={() => handleUserClick(menu)}
-                  >
-                    {menu.icon ? (
-                      <SvgIcon name={menu.icon} />
-                    ) : menu.code === MENU_CODE_MORE_PAGE ? (
-                      /* 更多：后端未配图标，按原型以 "..." 呈现 */
-                      <EllipsisOutlined />
-                    ) : null}
-                  </div>
-                </Tooltip>
+                <React.Fragment key={menu.code}>
+                  {menu.code === MENU_CODE_MORE_PAGE &&
+                    renderConnectDeviceEntry()}
+                  <Tooltip title={menu.name} arrow={false}>
+                    <div
+                      className={cx(styles['footer-action-btn'])}
+                      onClick={() => handleUserClick(menu)}
+                    >
+                      {menu.icon ? (
+                        <SvgIcon name={menu.icon} />
+                      ) : menu.code === MENU_CODE_MORE_PAGE ? (
+                        /* 更多：后端未配图标，按原型以 "..." 呈现 */
+                        <EllipsisOutlined />
+                      ) : null}
+                    </div>
+                  </Tooltip>
+                </React.Fragment>
               ))}
+              {!hasMorePageMenu && renderConnectDeviceEntry()}
               {showClientSettings && (
                 <Tooltip
                   title={dict('PC.Components.UserOperate.clientSettings')}
