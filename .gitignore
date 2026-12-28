@@ -73,6 +73,8 @@ tasks/
 debug-shots/
 .deploy-worktree
 .dist-retention-snapshot
+# scripts/download-mobile-build.js 中断时可能残留的临时克隆目录
+/.tmp_mobile_build/
 
 # 仓内嵌套 git worktree；勿提交，且 Vitest 已 exclude worktrees/**
 worktrees/
