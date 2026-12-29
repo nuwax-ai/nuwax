@@ -1,6 +1,7 @@
-import type {
-  AgentInterventionHandlersOverride,
-  AgentMode,
+import {
+  hydrateMcpAskInteractionsInMessageList,
+  type AgentInterventionHandlersOverride,
+  type AgentMode,
 } from '@/components/business-component/AgentIntervention';
 import { CLOUD_SANDBOX_ID } from '@/constants/workspaceDirPolicy.constants';
 import { useLocalFilesContext } from '@/features/client-shell/localFileService';
@@ -321,12 +322,15 @@ export function useConversationAgentChatSession(
           Array.isArray(list) &&
           getCurrentConversationId() === devConversationId
         ) {
+          // runAsync 返回的是 API 原始历史（runAsync 的 onSuccess 只水合写入的列表），
+          // 这里补一次水合（含 finishReason=ERROR 的失败轮状态恢复），避免终态 reload 冲掉。
+          const hydratedList = hydrateMcpAskInteractionsInMessageList(list);
           setMessageList((prev: MessageInfo[]) => {
-            if (!needsTerminalHistoryReload(prev, list)) {
+            if (!needsTerminalHistoryReload(prev, hydratedList)) {
               return prev;
             }
             // 保留本地乐观尾巴，避免终态兜底 reload 冲掉刚发送但后端尚未落库的消息
-            const merged = preserveOptimisticMessageTail(prev, list);
+            const merged = preserveOptimisticMessageTail(prev, hydratedList);
             return areMessageListsEquivalent(prev, merged) ? prev : merged;
           });
         }

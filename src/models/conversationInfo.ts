@@ -1607,12 +1607,23 @@ export default () => {
           );
         }
 
+        const terminalTaskStatus = resolveTerminalTaskStatus(
+          data?.success,
+          data,
+          res,
+        );
         newMessage = {
           ...(reconcileFinalMessageState(currentMessage, data) || {}),
           // 终态兜底收口：流若结束于思考中，text 里的思考标签保持 finished 形态
           text: closeOpenThinkBlock(),
           thinkingFinished: true,
-          status: MessageStatusEnum.Complete,
+          // 与 runtime 线 reduceTerminalEvent 同口径：明确失败（FINAL_RESULT
+          // success=false 且非取消/任务冲突）不能再被写成 Complete，否则绿勾“运行完毕”
+          // 会覆盖失败终态。
+          status:
+            terminalTaskStatus === TaskStatus.FAILED
+              ? MessageStatusEnum.Error
+              : MessageStatusEnum.Complete,
           finalResult: data,
           requestId: res.requestId,
         };
@@ -1632,7 +1643,7 @@ export default () => {
         applyTerminalTaskStatus(
           setConversationInfo,
           params.conversationId,
-          resolveTerminalTaskStatus(data?.success, data, res),
+          terminalTaskStatus,
         );
 
         // 用户主动取消任务

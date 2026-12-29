@@ -1,3 +1,11 @@
+import {
+  hasVisibleDisplayText,
+  stripProcessTagsDuplicatedIn,
+} from '@/features/conversation/domain/displayText';
+import {
+  appendDisplayFailureReason,
+  stripDisplayFailureReason,
+} from '@/features/conversation/domain/historyFailureStatus';
 import { resolveTerminalTaskStatus } from '@/features/conversation/domain/taskStatus';
 import { AssistantRoleEnum, MessageTypeEnum } from '@/types/enums/agent';
 import { MessageStatusEnum } from '@/types/enums/common';
@@ -358,10 +366,63 @@ const preserveFinalizedMessagePresentation = (
       local.requestId === incoming.requestId) &&
     Boolean((incoming.text || incoming.finalResult?.outputText || '').trim());
   if (canRecoverInterruptedAnswer) {
+    const recoveryReason = (
+      incoming.errorMessage ||
+      (incoming.finishReason?.trim().toUpperCase() === 'ERROR'
+        ? incoming.finalResult?.error
+        : '') ||
+      ''
+    ).trim();
+    const hasLocalTrajectoryTags = /<markdown-custom-(?:process|think)\b/.test(
+      local.text || '',
+    );
+    let recoveredText = incoming.text;
+    let recoveredFinalOutput: string | undefined;
+    if (hasLocalTrajectoryTags) {
+      const localTrajectory = stripDisplayFailureReason(
+        local.text,
+        recoveryReason,
+      );
+      const localHasVisibleBody = hasVisibleDisplayText(localTrajectory);
+      const snapshotBody = stripDisplayFailureReason(
+        incoming.finalResult?.outputText || incoming.text,
+        recoveryReason,
+      );
+      // 快照正文可能带着本地已有的工具卡标签；V2 按 executeId 保留最后一次出现，
+      // 直接拼接会把这些卡挪到轨迹末尾，所以先去掉重复的卡，只接入快照里多出来的内容。
+      const snapshotOnlyBody = stripProcessTagsDuplicatedIn(
+        snapshotBody,
+        localTrajectory,
+      ).trimEnd();
+      if (!localHasVisibleBody && hasVisibleDisplayText(snapshotOnlyBody)) {
+        // V1/V1 回退只读 message.text：保留本地标签轨迹，再接上快照正文与一次失败原因。
+        recoveredText = appendDisplayFailureReason(
+          `${localTrajectory.trimEnd()}\n\n${snapshotOnlyBody}`,
+          recoveryReason,
+        );
+        // V2 的最终回答取 finalResult.outputText，同样不能再带一份本地已有的工具卡。
+        recoveredFinalOutput = appendDisplayFailureReason(
+          snapshotOnlyBody,
+          recoveryReason,
+        );
+      } else {
+        recoveredText = appendDisplayFailureReason(local.text, recoveryReason);
+      }
+    }
     return {
       ...incoming,
       clientRenderKey: local.clientRenderKey,
       requestId: incoming.requestId || local.requestId,
+      // 保留本地工具/过程轨迹，最终回答由快照的 finalResult 提供。
+      text: recoveredText,
+      ...(incoming.finalResult && recoveredFinalOutput !== undefined
+        ? {
+            finalResult: {
+              ...incoming.finalResult,
+              outputText: recoveredFinalOutput,
+            },
+          }
+        : {}),
       // 思考和本地附件可能只在流中出现，持久化终稿缺省时仍需保留。
       think: incoming.think || local.think,
       thinkBlocks: incoming.thinkBlocks?.length
@@ -392,18 +453,82 @@ const preserveFinalizedMessagePresentation = (
     return incoming;
   }
 
+  // 同一消息的历史快照已带失败原因，但本地刚收到 FINAL_RESULT 尚未收到 ERROR 时，
+  // 保留本地已渲染正文/finalResult，同时把快照中的展示用失败原因补入两者。
+  const snapshotFailureReason = (
+    incoming.errorMessage ||
+    (incoming.finishReason?.trim().toUpperCase() === 'ERROR'
+      ? incoming.finalResult?.error
+      : '') ||
+    ''
+  ).trim();
+  let preservedText = local.text;
+  let preservedFinalResult = local.finalResult;
+  if (snapshotFailureReason) {
+    preservedText = appendDisplayFailureReason(
+      local.text,
+      snapshotFailureReason,
+    );
+    // ERROR 可能已把失败原因追加到本地正文；先剥掉同一原因再判断正文本身是否可见，
+    // 否则只有工具标签/空白正文的本地状态会被错误提示误判为已有完整回答。
+    const localFinalVisible = hasVisibleDisplayText(
+      stripDisplayFailureReason(
+        local.finalResult?.outputText,
+        snapshotFailureReason,
+      ),
+    );
+    const localTextVisible = hasVisibleDisplayText(
+      stripDisplayFailureReason(local.text, snapshotFailureReason),
+    );
+    const incomingVisibleText = hasVisibleDisplayText(
+      incoming.finalResult?.outputText,
+    )
+      ? incoming.finalResult?.outputText || ''
+      : hasVisibleDisplayText(incoming.text)
+      ? incoming.text || ''
+      : '';
+    if (local.finalResult) {
+      const outputBase = localFinalVisible
+        ? local.finalResult.outputText
+        : localTextVisible
+        ? local.text || ''
+        : incomingVisibleText ||
+          local.finalResult.outputText ||
+          local.text ||
+          '';
+      preservedFinalResult = {
+        ...local.finalResult,
+        error: local.finalResult.error || snapshotFailureReason,
+        outputText: appendDisplayFailureReason(
+          outputBase,
+          snapshotFailureReason,
+        ),
+      };
+    } else if (!localTextVisible && incomingVisibleText) {
+      preservedFinalResult = {
+        success: false,
+        error: snapshotFailureReason,
+        outputText: appendDisplayFailureReason(
+          incomingVisibleText,
+          snapshotFailureReason,
+        ),
+      } as NonNullable<MessageInfo['finalResult']>;
+    }
+  }
+
   return {
     ...incoming,
     clientRenderKey: local.clientRenderKey,
-    text: local.text,
+    text: preservedText,
     think: local.think,
     thinkBlocks: local.thinkBlocks,
     attachments: local.attachments,
     requestId: local.requestId,
-    status: local.status,
+    status: snapshotFailureReason ? MessageStatusEnum.Error : local.status,
     thinkingFinished: local.thinkingFinished,
-    finalResult: local.finalResult,
+    finalResult: preservedFinalResult,
     processingList: local.processingList,
+    ...(snapshotFailureReason ? { errorMessage: snapshotFailureReason } : {}),
   };
 };
 

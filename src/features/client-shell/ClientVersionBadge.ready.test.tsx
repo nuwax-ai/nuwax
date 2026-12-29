@@ -111,7 +111,9 @@ describe('更新就绪日志入口与主进程一键策略', () => {
     render(<ClientVersionBadge />);
     const card = await openLog();
     expect(h.install).not.toHaveBeenCalled();
-    const action = within(card).getByRole('button', { name: key('install') });
+    const action = within(card).getByRole('button', {
+      name: key('updateClient'),
+    });
     await userEvent.dblClick(action);
     expect(h.install).toHaveBeenCalledTimes(1);
     expect(h.download).not.toHaveBeenCalled();

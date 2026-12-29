@@ -1,3 +1,5 @@
+import { stripCustomDisplayTags } from '@/features/conversation/domain/displayText';
+
 /**
  * V2 投影 · 消息文本容错词法解析器。
  *
@@ -175,16 +177,5 @@ export function parseMessageSegments(
  * 用于最终回答展示与复制范围（复制内容不含隐藏过程）。
  */
 export function stripCustomTags(input: string | undefined | null): string {
-  const text = typeof input === 'string' ? input : '';
-  if (!text) return '';
-  const stripped = text
-    .replace(
-      /(?:\s*<(?:div|p)>\s*)?<markdown-custom-(?:process|think)\b[^>]*>(?:<\/markdown-custom-(?:process|think)>)?(?:\s*<\/(?:div|p)>\s*)?/g,
-      '\n\n',
-    )
-    // 包装是块边界，不能连同相邻换行一起删掉，否则首个列表项会粘回引导段落。
-    .replace(/(?:\s*<(?:div|p)>\s*|\s*<\/(?:div|p)>\s*)/g, '\n\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-  return hasTextContent(stripped) ? stripped : '';
+  return stripCustomDisplayTags(input);
 }

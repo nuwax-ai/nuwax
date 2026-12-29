@@ -5,6 +5,8 @@ import type {
   ConversationFinalResult,
   MessageInfo,
 } from '@/types/interfaces/conversationInfo';
+import { hasVisibleDisplayText } from './displayText';
+import { hasTrailingDisplayFailureReason } from './historyFailureStatus';
 import { resolveTerminalTaskStatus } from './taskStatus';
 
 export type FinalMessageReconciler = (
@@ -19,6 +21,18 @@ export type ThinkBlockFinalizer = (
 ) => string;
 
 const silentThinkFinalizer: ThinkBlockFinalizer = (text) => text;
+
+/**
+ * 安全错误文案是否已经在正文尾部展示（含平台错误正文的 markdown 代码块形态）。
+ * 平台部分错误路径会先把文案包进 ``` 代码块经 MESSAGE 下发，ERROR 事件又只带裸文案；
+ * 两处是同一份错误，不能重复追加。
+ */
+function hasTrailingErrorMessage(
+  currentText: string,
+  errorText: string,
+): boolean {
+  return hasTrailingDisplayFailureReason(currentText, errorText);
+}
 
 export interface TerminalEventReduction {
   messages: MessageInfo[];
@@ -63,21 +77,51 @@ export function reduceTerminalEvent(
 
   if (event.eventType === ConversationEventTypeEnum.ERROR) {
     const errorText = typeof event.error === 'string' ? event.error.trim() : '';
-    const currentText = closeOpenThinkBlock();
-    // 后端安全错误文本进入既有正文槽；保留流中已输出的回答，而非用错误替换正文。
-    // 同一 ERROR 重投时保留既有错误，避免在正文尾部重复追加。
-    const alreadyAppended =
-      currentMessage.status === MessageStatusEnum.Error &&
-      (currentText === errorText || currentText.endsWith(`\n\n${errorText}`));
-    const text = [currentText, alreadyAppended ? '' : errorText]
-      .filter(Boolean)
-      .join('\n\n');
+    // 带工具/过程标签的流式正文与 finalResult.outputText 是两种表示，不能用
+    // 原始字符串长度二选一。分别追加错误，避免标签撑长流式正文后覆盖完整最终回答。
+    const appendError = (base: string): string =>
+      [base, hasTrailingErrorMessage(base, errorText) ? '' : errorText]
+        .filter(Boolean)
+        .join('\n\n');
+    const streamedText = closeOpenThinkBlock();
+    const finalOutputText = currentMessage.finalResult?.outputText || '';
+    const streamedVisible = hasVisibleDisplayText(streamedText);
+    const finalVisible = hasVisibleDisplayText(finalOutputText);
+    // message.text 只要含过程/思考展示标签就保留轨迹原文；纯空白且最终回答可见时回退，
+    // 避免旧渲染只显示空白和错误文案。
+    const streamedHasDisplayTag = /<markdown-custom-(?:process|think)\b/.test(
+      streamedText,
+    );
+    const textBase =
+      streamedVisible || (streamedText && streamedHasDisplayTag)
+        ? streamedText
+        : finalVisible
+        ? finalOutputText
+        : streamedText || finalOutputText;
+    // 最终回答按去掉空白/展示标签后的可见正文决定是否回退，并保留选中原文的原始排版。
+    const finalAnswerBase = finalVisible
+      ? finalOutputText
+      : streamedVisible
+      ? streamedText
+      : finalOutputText || streamedText;
+    // 同一 ERROR 重投时保留既有错误，避免在各自尾部重复追加。
+    const text = appendError(textBase);
     const message = {
       ...currentMessage,
       text,
       thinkingFinished: true,
       status: MessageStatusEnum.Error,
       requestId: event.requestId || currentMessage.requestId,
+      // V2 最终回答优先取 finalResult.outputText；只在该完整最终回答上追加错误，
+      // 不被流式正文/工具标签覆盖。
+      ...(currentMessage.finalResult
+        ? {
+            finalResult: {
+              ...currentMessage.finalResult,
+              outputText: appendError(finalAnswerBase),
+            },
+          }
+        : {}),
     };
     messages.splice(currentIndex, 1, message);
     return {
