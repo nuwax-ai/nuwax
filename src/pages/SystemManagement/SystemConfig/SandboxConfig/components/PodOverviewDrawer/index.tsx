@@ -1,5 +1,5 @@
 import StatMetricCardList from '@/components/business-component/StatMetricCard';
-import { ENABLE_CLOUD_COMPUTER } from '@/constants/cloudComputer.constants';
+import { ENABLE_SANDBOX_POD_OVERVIEW } from '@/constants/cloudComputer.constants';
 import {
   SUCCESS_CODE,
   USERAPP_OPERATION_IN_PROGRESS,
@@ -195,7 +195,7 @@ const PodOverviewDrawer: React.FC<PodOverviewDrawerProps> = ({
   const fetchOverview = useCallback(
     async (nextFilters: FilterState) => {
       const query = buildQuery(nextFilters);
-      if (!ENABLE_CLOUD_COMPUTER || !query) {
+      if (!ENABLE_SANDBOX_POD_OVERVIEW || !query) {
         return;
       }
       const seq = requestSeqRef.current + 1;
@@ -235,7 +235,7 @@ const PodOverviewDrawer: React.FC<PodOverviewDrawerProps> = ({
   );
 
   useEffect(() => {
-    if (!ENABLE_CLOUD_COMPUTER || !open) {
+    if (!ENABLE_SANDBOX_POD_OVERVIEW || !open) {
       requestSeqRef.current += 1;
       setOverview(null);
       setErrorMessage('');
@@ -258,7 +258,7 @@ const PodOverviewDrawer: React.FC<PodOverviewDrawerProps> = ({
 
   const handleStopPod = useCallback(
     (record: SandboxPodOverviewPod) => {
-      if (!ENABLE_CLOUD_COMPUTER || !canStop || !sandboxId) {
+      if (!ENABLE_SANDBOX_POD_OVERVIEW || !canStop || !sandboxId) {
         return;
       }
       const command = buildStopCommand(sandboxId, record);

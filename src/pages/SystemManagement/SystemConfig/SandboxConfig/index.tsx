@@ -1,7 +1,7 @@
 import { XProTable } from '@/components/ProComponents';
 import LimitedTooltip from '@/components/ProComponents/LimitedTooltip';
 import WorkspaceLayout from '@/components/WorkspaceLayout';
-import { ENABLE_CLOUD_COMPUTER } from '@/constants/cloudComputer.constants';
+import { ENABLE_SANDBOX_POD_OVERVIEW } from '@/constants/cloudComputer.constants';
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import { t } from '@/services/i18nRuntime';
 import {
@@ -279,7 +279,7 @@ const SandboxConfig: React.FC = () => {
       fixed: 'right',
       render: (_, record) => (
         <div className={styles['action-btns']}>
-          {ENABLE_CLOUD_COMPUTER && (
+          {ENABLE_SANDBOX_POD_OVERVIEW && (
             <Tooltip
               title={t('PC.Pages.SystemConfigSandboxConfig.podOverview')}
             >
@@ -438,7 +438,7 @@ const SandboxConfig: React.FC = () => {
         onCancel={() => setModalVisible(false)}
         onFinish={handleSandboxSubmit}
       />
-      {ENABLE_CLOUD_COMPUTER && (
+      {ENABLE_SANDBOX_POD_OVERVIEW && (
         <PodOverviewDrawer
           open={podOverviewOpen}
           sandboxId={podOverviewSandbox?.id}
