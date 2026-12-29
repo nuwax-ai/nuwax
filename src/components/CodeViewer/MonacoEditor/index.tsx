@@ -118,8 +118,12 @@ const MonacoEditor: React.FC<MonacoEditorProps> = ({
           break;
 
         case 'vue':
-          // Vue文件暂时使用HTML语言支持
-          // Vue文件使用HTML语言支持
+        case 'nvue':
+        case 'uvue':
+          // Vue / uni-app / uni-app x 单文件组件暂时使用 HTML 语言支持
+          await import(
+            'monaco-editor/esm/vs/basic-languages/html/html.contribution'
+          );
           break;
 
         default:

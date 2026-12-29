@@ -690,14 +690,24 @@ export const getLanguageFromFile = (fileName: string): string => {
     case 'jsx':
       return 'TypeScript React';
     case 'ts':
+    case 'mts':
+    case 'cts':
+    case 'uts':
       return 'TypeScript';
     case 'js':
     case 'mjs':
     case 'cjs':
+    case 'wxs':
+    case 'sjs':
       return 'JavaScript';
 
     // Stylesheets
     case 'css':
+    case 'postcss':
+    case 'pcss':
+    case 'wxss':
+    case 'acss':
+    case 'ttss':
       return 'CSS';
     case 'less':
       return 'Less';
@@ -705,14 +715,23 @@ export const getLanguageFromFile = (fileName: string): string => {
       return 'SCSS';
     case 'sass':
       return 'Sass';
+    case 'styl':
+    case 'stylus':
+      return 'Stylus';
 
     // Markup & Templates
     case 'html':
     case 'htm':
       return 'HTML';
     case 'vue':
+    case 'nvue':
+    case 'uvue':
       return 'Vue (HTML)';
     case 'xml':
+    case 'wxml':
+    case 'axml':
+    case 'swan':
+    case 'ttml':
       return 'XML';
 
     // Data & Configuration
