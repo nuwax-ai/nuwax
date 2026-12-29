@@ -37,6 +37,7 @@ function fakeBuild({
   upstreamTypes = '',
   adapterTypes = '',
   ownWorkspace = false,
+  emitSourceMaps = false,
 } = {}) {
   return async (command, args, options) => {
     if (command !== 'corepack') return runCommand(command, args, options);
@@ -89,6 +90,24 @@ function fakeBuild({
       path.join(options.cwd, 'dist/assets/main.js'),
       'export const artifact = true;',
     );
+    if (emitSourceMaps) {
+      await fs.writeFile(
+        path.join(options.cwd, 'dist/assets/main.js'),
+        'export const artifact = true;\n//# sourceMappingURL=main.js.map\n',
+      );
+      await fs.writeFile(
+        path.join(options.cwd, 'dist/assets/main.js.map'),
+        '{"version":3}',
+      );
+      await fs.writeFile(
+        path.join(options.cwd, 'dist/assets/main.css'),
+        'body {}\n/*# sourceMappingURL=main.css.map */\n',
+      );
+      await fs.writeFile(
+        path.join(options.cwd, 'dist/assets/main.css.map'),
+        '{"version":3}',
+      );
+    }
     return '';
   };
 }
@@ -354,6 +373,49 @@ function countingBuild(counter, options) {
     return build(command, args, runOptions);
   };
 }
+
+test('发布产物与缓存剔除 source map 和 sourceMappingURL 注释', async (t) => {
+  const f = await fixture(t);
+  const counter = { builds: 0 };
+  const [first] = await syncMicroApps({
+    root: f.root,
+    execute: countingBuild(counter, { emitSourceMaps: true }),
+  });
+  assert.equal(first.cache.hit, false);
+  assert.equal(counter.builds, 1);
+  await assert.rejects(
+    fs.access(path.join(f.destination, 'repo/assets/main.js.map')),
+  );
+  await assert.rejects(
+    fs.access(path.join(f.destination, 'repo/assets/main.css.map')),
+  );
+  const js = await fs.readFile(
+    path.join(f.destination, 'repo/assets/main.js'),
+    'utf8',
+  );
+  assert.match(js, /artifact = true/);
+  assert.doesNotMatch(js, /sourceMappingURL/);
+  const css = await fs.readFile(
+    path.join(f.destination, 'repo/assets/main.css'),
+    'utf8',
+  );
+  assert.match(css, /body/);
+  assert.doesNotMatch(css, /sourceMappingURL/);
+
+  const [cached] = await syncMicroApps({
+    root: f.root,
+    execute: countingBuild(counter, { emitSourceMaps: true }),
+  });
+  assert.equal(cached.cache.hit, true);
+  assert.equal(counter.builds, 1);
+  await assert.rejects(
+    fs.access(path.join(f.destination, 'repo/assets/main.js.map')),
+  );
+  assert.doesNotMatch(
+    await fs.readFile(path.join(f.destination, 'repo/assets/main.js'), 'utf8'),
+    /sourceMappingURL/,
+  );
+});
 
 test('输入不变时第二次构建命中产物缓存，不再 install/build，产物与 manifest 一致', async (t) => {
   const f = await fixture(t);

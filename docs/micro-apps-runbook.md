@@ -53,6 +53,7 @@ npm run dev
 - 2026-10-15 合入复验（本机）：冷构建 45.4s → 命中 0.73s，强制重建 45.5s；338 个业务资产逐文件一致（不比较含构建时间和缓存命中状态的 3 个版本元数据文件）。删除真实资料库缓存中的一个 JS chunk 后，仅资料库重建，消息继续命中，恢复后的资产仍一致。
 - `MICRO_APP_CACHE=0 npm run sync:micro-apps` 强制重建；`MICRO_APP_CACHE_KEEP=<n>` 调整每应用保留份数（默认 3）；删 `.cache/micro-apps/artifacts` 即全清。
 - 产物 `version.json` 的 `cache.hit` / `cache.key` 可追溯本次是否复用。
+- 发布产物与缓存不保留 `.map`，并移除 JS/CSS 末尾的 `sourceMappingURL` 注释；上游即使开启 sourcemap，也不会进入 `public/micro-apps`。
 
 ## 4. 升级子模块
 

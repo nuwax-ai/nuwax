@@ -321,6 +321,29 @@ async function validateBuild(dist, app) {
   }
 }
 
+/**
+ * 发布产物不携带 source map：上游开启 sourcemap 时仍会在 dist 生成 .map，
+ * 直接复制进 public/micro-apps 会让生产部署体积翻倍并暴露源码。
+ * 同时移除 JS/CSS 末尾的 sourceMappingURL 注释，避免浏览器请求已删除的 .map。
+ */
+export async function pruneSourceMaps(dist) {
+  const files = await filesUnder(dist);
+  for (const relative of files) {
+    const file = path.join(dist, relative);
+    if (relative.endsWith('.map')) {
+      await fs.rm(file, { force: true });
+      continue;
+    }
+    if (!/\.(?:js|mjs|cjs|css)$/.test(relative)) continue;
+    const content = await fs.readFile(file, 'utf8');
+    if (!content.includes('sourceMappingURL=')) continue;
+    const pruned = content
+      .replace(/(?:\r?\n)?\/\/[#@]\s*sourceMappingURL=[^\r\n]*\s*$/, '')
+      .replace(/(?:\r?\n)?\/\*[#@]\s*sourceMappingURL=[\s\S]*?\*\/\s*$/, '');
+    if (pruned !== content) await fs.writeFile(file, pruned);
+  }
+}
+
 /** 保留完整诊断消息，但行列号不应因适配插入代码而产生伪新增。 */
 export function normalizeTypeDiagnostics(output, project) {
   const result = [];
@@ -820,7 +843,9 @@ export async function syncMicroApps({
       } else {
         await projectPnpm(['run', 'build'], { cwd: project, env });
       }
-      await validateBuild(path.join(project, 'dist'), app);
+      const dist = path.join(project, 'dist');
+      await pruneSourceMaps(dist);
+      await validateBuild(dist, app);
       const manifest = {
         schemaVersion: 1,
         id: app.id,
@@ -846,12 +871,12 @@ export async function syncMicroApps({
           cache,
           app.id,
           cacheKey,
-          path.join(project, 'dist'),
+          dist,
           manifest,
           cacheKeep,
         );
       manifest.cache = { key: cacheKey, hit: false };
-      await fs.cp(path.join(project, 'dist'), output, { recursive: true });
+      await fs.cp(dist, output, { recursive: true });
       await fs.writeFile(
         path.join(output, 'version.json'),
         `${JSON.stringify(manifest, null, 2)}\n`,
