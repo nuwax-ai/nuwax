@@ -5,9 +5,14 @@ import {
 } from '@/services/userProjectApp';
 import { AgentComponentTypeEnum } from '@/types/enums/agent';
 import type { ConversationInfo } from '@/types/interfaces/conversationInfo';
+import type { RequestResponse } from '@/types/interfaces/request';
 import type { UserNormalProjectInfo } from '@/types/interfaces/userProject';
 import { emitProjectChanged } from '@/utils/directorySyncEvents';
 import { fetchGeneratedMetadata } from '@/utils/generatedMetadata';
+import {
+  isProjectNameDefined,
+  resolveProjectNameFromWorkspacePath,
+} from '@/utils/workspaceProjectName';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRequest } from 'umi';
 
@@ -20,12 +25,28 @@ export interface UseChatNormalProjectNameSyncOptions {
   navigationAction?: string;
 }
 
+/** umi useRequest 默认解包 data；少数路径仍可能拿到完整响应。 */
+const pickNormalProjectInfo = (
+  result?: UserNormalProjectInfo | RequestResponse<UserNormalProjectInfo>,
+): UserNormalProjectInfo | undefined => {
+  if (!result) {
+    return undefined;
+  }
+  if ('projectId' in result && result.projectId) {
+    return result;
+  }
+  if ('data' in result) {
+    return result.data;
+  }
+  return undefined;
+};
+
 /**
- * 常规项目会话在 Chat 宿主下的项目元数据补全。
+ * 常规项目会话在 Chat 宿主下的项目命名。
  *
- * - 会话 devTargetType=NormalProject 时拉取项目详情；
- * - nameDefined 为 false 时，用 Prompt 调 generate-info 生成名称/图标/描述并写回；
- * - 用户已在侧栏/详情页改过名（nameDefined=true）则不再覆盖。
+ * - 会话绑定了个人电脑自定义目录时，用文件夹名作为项目名；
+ * - 未选目录且 nameDefined 未置位时，仍用 Prompt 调 generate-info 补全名称/图标/描述；
+ * - 用户已改过名则不再覆盖。会话标题自动命名不在本 hook 处理。
  */
 export const useChatNormalProjectNameSync = ({
   conversationInfo,
@@ -54,8 +75,10 @@ export const useChatNormalProjectNameSync = ({
   // 按ID查询常规项目详情
   const { run: runGetNormalProjectInfo } = useRequest(apiNormalProjectGetById, {
     manual: true,
-    onSuccess: (data: UserNormalProjectInfo) => {
-      setNormalProjectInfo(data);
+    onSuccess: (
+      result: UserNormalProjectInfo | RequestResponse<UserNormalProjectInfo>,
+    ) => {
+      setNormalProjectInfo(pickNormalProjectInfo(result) ?? null);
       setNormalProjectInfoFetched(true);
     },
     onError: () => {
@@ -80,12 +103,96 @@ export const useChatNormalProjectNameSync = ({
     metadataSyncRef.current = null;
   }, [normalProjectId, conversationInfo?.id]);
 
+  const workspaceFolderName = useMemo(
+    () =>
+      resolveProjectNameFromWorkspacePath(
+        conversationInfo?.fileWorkspacePath ||
+          conversationInfo?.workspacePath ||
+          normalProjectInfo?.fileWorkspacePath ||
+          normalProjectInfo?.workspacePath,
+      ),
+    [
+      conversationInfo?.fileWorkspacePath,
+      conversationInfo?.workspacePath,
+      normalProjectInfo?.fileWorkspacePath,
+      normalProjectInfo?.workspacePath,
+    ],
+  );
+
   useEffect(() => {
     if (
       !normalProjectId ||
       !normalProjectInfoFetched ||
-      normalProjectInfo?.nameDefined !== false ||
-      !conversationInfo?.id
+      !conversationInfo?.id ||
+      !workspaceFolderName ||
+      isProjectNameDefined(normalProjectInfo?.nameDefined) ||
+      normalProjectInfo?.name === workspaceFolderName
+    ) {
+      return;
+    }
+
+    if (metadataSyncRef.current === normalProjectId) {
+      return;
+    }
+    metadataSyncRef.current = normalProjectId;
+
+    const syncFolderName = async () => {
+      try {
+        const result = await apiNormalProjectUpdate({
+          id: normalProjectId,
+          name: workspaceFolderName,
+        });
+
+        if (result?.code !== SUCCESS_CODE) {
+          metadataSyncRef.current = null;
+          return;
+        }
+
+        emitProjectChanged({
+          operation: 'updated',
+          project: {
+            projectId: String(normalProjectId),
+            projectType: AgentComponentTypeEnum.NormalProject,
+            ...(conversationInfo.devSpaceId
+              ? { spaceId: String(conversationInfo.devSpaceId) }
+              : {}),
+          },
+          patch: {
+            name: workspaceFolderName,
+          },
+          origin: 'chat',
+          reason: 'auto-metadata',
+        });
+        runGetNormalProjectInfo(normalProjectId);
+      } catch (error) {
+        metadataSyncRef.current = null;
+        console.error(
+          'Failed to sync normal project name from workspace folder:',
+          error,
+        );
+      }
+    };
+
+    void syncFolderName();
+  }, [
+    conversationInfo?.devSpaceId,
+    conversationInfo?.id,
+    normalProjectId,
+    normalProjectInfo?.name,
+    normalProjectInfo?.nameDefined,
+    normalProjectInfoFetched,
+    runGetNormalProjectInfo,
+    workspaceFolderName,
+  ]);
+
+  useEffect(() => {
+    if (
+      !normalProjectId ||
+      !normalProjectInfoFetched ||
+      isProjectNameDefined(normalProjectInfo?.nameDefined) ||
+      !conversationInfo?.id ||
+      // 已选工作目录时项目名固定为文件夹名，不再用 Prompt 生成项目名
+      workspaceFolderName
     ) {
       return;
     }
@@ -166,5 +273,6 @@ export const useChatNormalProjectNameSync = ({
     prompt,
     navigationAction,
     runGetNormalProjectInfo,
+    workspaceFolderName,
   ]);
 };

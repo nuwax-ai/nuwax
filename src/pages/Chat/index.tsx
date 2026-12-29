@@ -902,7 +902,7 @@ const ChatCoreInner: React.FC<ChatCoreProps> = ({
     redirectDevTargetConversation,
   ]);
 
-  // 常规项目：nameDefined 为 false 时 generate-info 补全项目元数据
+  // 常规项目：已选工作目录时用文件夹名命名；否则 nameDefined 未置位时 generate-info 补全
   useChatNormalProjectNameSync({
     conversationInfo,
     prompt: message,
