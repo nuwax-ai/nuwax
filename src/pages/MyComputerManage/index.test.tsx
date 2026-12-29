@@ -379,7 +379,31 @@ describe('云电脑开关开启', () => {
     expect(screen.getByText('云电脑-Win11')).toBeInTheDocument();
   });
 
-  it('没有云电脑时不查询资源，也不展示资源模块', async () => {
+  it('在云电脑管理时再次点击我的电脑菜单，回到我的电脑页面', async () => {
+    fetchList.mockResolvedValue({ code: '0000', data: [online] });
+    const { rerender } = render(<MyComputerManage />);
+    await act(async () => {});
+    fireEvent.click(
+      screen
+        .getByText('PC.Pages.MyComputerManage.cloudComputerManage')
+        .closest('button')!,
+    );
+    expect(screen.getByText('cloud-view')).toBeInTheDocument();
+
+    locationRef.current = {
+      pathname: '/my-computer-manage',
+      state: { _t: 3 },
+    };
+    rerender(<MyComputerManage />);
+    await act(async () => {});
+    expect(screen.queryByText('cloud-view')).not.toBeInTheDocument();
+    expect(
+      screen.getByText('PC.Pages.MyComputerManage.pageTitle'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('刚上线的电脑')).toBeInTheDocument();
+  });
+
+  it('没有在线云电脑时不查询资源，也不展示资源模块', async () => {
     getMyComputers.mockResolvedValue({
       code: '0000',
       data: [
@@ -388,6 +412,13 @@ describe('云电脑开关开启', () => {
           name: '个人电脑',
           scope: 'USER',
           online: true,
+          description: '',
+        },
+        {
+          sandboxId: 324,
+          name: '离线云电脑',
+          scope: 'GLOBAL',
+          online: false,
           description: '',
         },
       ],
@@ -404,6 +435,38 @@ describe('云电脑开关开启', () => {
       screen.queryByText('PC.Pages.MyComputerManage.cloudRunning'),
     ).not.toBeInTheDocument();
     expect(screen.getByText('刚上线的电脑')).toBeInTheDocument();
+    expect(screen.queryByText('离线云电脑')).not.toBeInTheDocument();
+  });
+
+  it('资源接口失败后不再补查', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    getMyComputers.mockResolvedValue({
+      code: '0000',
+      data: [
+        {
+          sandboxId: 324,
+          name: '云电脑-Win11',
+          scope: 'GLOBAL',
+          online: true,
+          description: '',
+        },
+      ],
+    });
+    getSandboxResources.mockRejectedValue(new Error('resources failed'));
+    fetchList.mockResolvedValue({ code: '0000', data: [online] });
+    render(<MyComputerManage />);
+    await act(async () => {});
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 900);
+      });
+    });
+    expect(getSandboxResources).toHaveBeenCalledTimes(1);
+    expect(getSandboxResources).toHaveBeenCalledWith({
+      sandboxId: 324,
+      includeProcesses: false,
+    });
+    errorSpy.mockRestore();
   });
 
   it('云电脑条先拉 my-computers，再按 sandboxId 查询资源', async () => {
@@ -422,6 +485,13 @@ describe('云电脑开关开启', () => {
           name: '云电脑-第二台',
           scope: 'GLOBAL',
           online: true,
+          description: '',
+        },
+        {
+          sandboxId: 335,
+          name: '离线云电脑',
+          scope: 'GLOBAL',
+          online: false,
           description: '',
         },
         {
@@ -470,6 +540,8 @@ describe('云电脑开关开启', () => {
     });
     expect(screen.getByText('云电脑-Win11')).toBeInTheDocument();
     expect(screen.queryByText('云电脑-第二台')).not.toBeInTheDocument();
+    expect(screen.queryByText('离线云电脑')).not.toBeInTheDocument();
+    expect(getSandboxResources).toHaveBeenCalledTimes(1);
     expect(
       screen.getByText('PC.Pages.MyComputerManage.cloudRunning'),
     ).toBeInTheDocument();

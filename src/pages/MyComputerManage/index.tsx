@@ -117,6 +117,8 @@ const MyComputerManage: React.FC = () => {
   useEffect(() => {
     const handleSandboxOnline = () => void fetchListRef.current(true);
     eventBus.on(EventTypeEnum.SandboxOnline, handleSandboxOnline);
+    // 再次点击左侧「我的电脑」时路由不变、组件不卸载，需要从云电脑管理切回列表
+    setView('computers');
     // 进入页面查询一次个人电脑列表，之后只在上线事件、手动刷新或操作成功后更新
     void fetchList();
     return () => {

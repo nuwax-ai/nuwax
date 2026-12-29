@@ -9,17 +9,18 @@ import {
 } from '@/services/sandboxResources';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-/** CPU 首次查询常无基线，紧接着再查一次即可，不做定时轮询 */
-const CPU_BASELINE_RETRY_MS = 800;
-
 export interface CloudComputerBannerItem extends UserComputerDto {
   resources: SandboxPodResourcesRes | null;
 }
 
+/** 我的电脑页只展示在线的云电脑，个人电脑和离线项排除 */
+export const isOnlineGlobalComputer = (item: UserComputerDto): boolean =>
+  item.scope === 'GLOBAL' && item.online === true;
+
 /**
  * 我的电脑页的云电脑缓存。
- * 进入页面或再次点击「我的电脑」菜单时请求一次列表，只查第一台云电脑的资源。
- * 列表成功后结束 loading，资源回来后再补上用量。
+ * 进入页面或再次点击「我的电脑」菜单时请求一次列表，只查第一台在线云电脑的资源。
+ * 资源接口只查一次，失败或 CPU 为空都不补查。列表成功后结束 loading，资源回来后再补上用量。
  * @param refreshKey 路由 location，变化时重新查询
  * @param enabled 是否开启云电脑查询；关闭时不请求接口
  * @returns 列表、资源缓存和首台云电脑展示数据
@@ -46,7 +47,6 @@ export const useCloudComputers = (refreshKey: unknown, enabled = true) => {
     }
 
     let active = true;
-    let timer: number | undefined;
 
     const loadResources = async (sandboxId: number) => {
       const seq = (resourceSeqRef.current[sandboxId] || 0) + 1;
@@ -56,33 +56,15 @@ export const useCloudComputers = (refreshKey: unknown, enabled = true) => {
           sandboxId,
           includeProcesses: false,
         });
-        if (!active || resourceSeqRef.current[sandboxId] !== seq) return null;
+        if (!active || resourceSeqRef.current[sandboxId] !== seq) return;
         if (res.code === SUCCESS_CODE && res.data) {
-          setResourcesBySandboxId((prev) => {
-            const previous = prev[sandboxId];
-            const next = res.data as SandboxPodResourcesRes;
-            // CPU 首次查询常无基线；补查的空值不能盖掉已经拿到的占用率
-            if (
-              next.containerCpuPercent === null &&
-              previous?.containerCpuPercent !== null &&
-              previous?.containerCpuPercent !== undefined
-            ) {
-              return {
-                ...prev,
-                [sandboxId]: {
-                  ...next,
-                  containerCpuPercent: previous.containerCpuPercent,
-                },
-              };
-            }
-            return { ...prev, [sandboxId]: next };
-          });
-          return res.data.containerCpuPercent ?? null;
+          setResourcesBySandboxId((prev) => ({
+            ...prev,
+            [sandboxId]: res.data as SandboxPodResourcesRes,
+          }));
         }
-        return null;
       } catch (error) {
         console.error('[myComputer] load cloud resources failed', error);
-        return null;
       } finally {
         if (active && resourceSeqRef.current[sandboxId] === seq) {
           setResourcesLoading(false);
@@ -103,9 +85,7 @@ export const useCloudComputers = (refreshKey: unknown, enabled = true) => {
           setComputers([]);
           return;
         }
-        const cloudComputers = (res.data || []).filter(
-          (item) => item.scope === 'GLOBAL',
-        );
+        const cloudComputers = (res.data || []).filter(isOnlineGlobalComputer);
         setComputers(cloudComputers);
         firstSandboxId = cloudComputers[0]?.sandboxId ?? null;
       } catch (error) {
@@ -121,18 +101,12 @@ export const useCloudComputers = (refreshKey: unknown, enabled = true) => {
       }
       if (!active || firstSandboxId === null) return;
       setResourcesLoading(true);
-      const cpuPercent = await loadResources(firstSandboxId);
-      if (!active || cpuPercent !== null) return;
-      // 仅补一次 CPU 基线，不开启周期轮询
-      timer = window.setTimeout(() => {
-        void loadResources(firstSandboxId);
-      }, CPU_BASELINE_RETRY_MS);
+      await loadResources(firstSandboxId);
     };
 
     void loadCloudComputers();
     return () => {
       active = false;
-      if (timer !== undefined) window.clearTimeout(timer);
     };
   }, [refreshKey, enabled]);
 

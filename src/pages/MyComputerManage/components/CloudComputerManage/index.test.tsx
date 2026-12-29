@@ -149,7 +149,11 @@ const previewResponse = (
 beforeEach(() => {
   getMyComputers.mockReset().mockResolvedValue({
     code: '0000',
-    data: [cloudComputer, personalComputer],
+    data: [
+      cloudComputer,
+      personalComputer,
+      { ...cloudComputer, sandboxId: 12, name: '离线云电脑', online: false },
+    ],
   });
   getSandboxFileConfig.mockReset().mockResolvedValue({
     code: '0000',
@@ -217,6 +221,7 @@ it('仅展示云电脑，自动选中并加载当前目录列表', async () => {
 
   expect(screen.getAllByText('云电脑-Win11').length).toBeGreaterThan(0);
   expect(screen.queryByText('个人电脑')).not.toBeInTheDocument();
+  expect(screen.queryByText('离线云电脑')).not.toBeInTheDocument();
   expect(listSandboxFiles).toHaveBeenCalledWith({
     sandboxId: 11,
     path: undefined,

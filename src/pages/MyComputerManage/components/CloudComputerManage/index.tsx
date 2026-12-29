@@ -72,6 +72,7 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isOnlineGlobalComputer } from '../../useCloudComputers';
 import styles from './index.less';
 
 const { confirm } = Modal;
@@ -688,7 +689,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
   const counts = listMeta?.counts || { total: 0, dirs: 0, files: 0 };
 
-  // 加载云电脑列表（仅展示云沙箱 scope=GLOBAL）
+  // 加载云电脑列表（仅展示在线的云沙箱 scope=GLOBAL）
   useEffect(() => {
     const applyComputers = (cloudComputers: UserComputerDto[]) => {
       setComputers(cloudComputers);
@@ -721,9 +722,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
         const res = await getMyComputers();
         if (!active) return;
         if (res.code === SUCCESS_CODE) {
-          applyComputers(
-            (res.data || []).filter((item) => item.scope === 'GLOBAL'),
-          );
+          applyComputers((res.data || []).filter(isOnlineGlobalComputer));
         }
       } catch (error) {
         if (active) {
