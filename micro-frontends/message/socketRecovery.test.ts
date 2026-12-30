@@ -274,4 +274,31 @@ describe('正式消息适配的连接恢复', () => {
     // 心跳与 PONG 看门狗各一个定时器。
     expect(vi.getTimerCount()).toBe(2);
   });
+
+  it('checkHealth 可判死半开连接、唤醒重连定时器，并尊重 stopReconnect 护栏', async () => {
+    const old = connect(5);
+    expect(socket.checkHealth()).toBe('probed');
+    expect(old.send).toHaveBeenCalledTimes(2); // CONNECT + PING
+
+    // 超过 PONG 超时阈值后，checkHealth 立即判死并排重连。
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(socket.checkHealth()).toBe('recovering');
+    expect(socket.state).toBe('reconnecting');
+    const diag = socket.getHealthDiagnostics();
+    expect(diag.hasOpenSocket).toBe(false);
+    expect(diag.stopReconnect).toBe(false);
+
+    // 等待重连定时器期间 checkHealth 立即触发下一轮连接。
+    expect(socket.checkHealth()).toBe('recovering');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(Transport.instances).toHaveLength(2);
+
+    // 明确被踢后 checkHealth 返回 stopped 且绝不重连。
+    Transport.instances[1].ack(5);
+    Transport.instances[1].packet(9000, { reason: 'too_many_devices' });
+    expect(socket.checkHealth()).toBe('stopped');
+    expect(socket.getHealthDiagnostics().stopReconnect).toBe(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(Transport.instances).toHaveLength(2);
+  });
 });

@@ -25,6 +25,7 @@ let notifications: any;
 let bridge: any;
 let reconcile: any;
 let recovery: any;
+let channelHealth: any;
 const sockets: any[] = [];
 const me = vi.fn();
 const roomInfoSafe = vi.fn();
@@ -95,7 +96,18 @@ beforeAll(async () => {
     path.join(adapterDir, 'overlay/src/sessionRecovery.ts'),
     path.join(source, 'sessionRecovery.ts'),
   );
+  cpSync(
+    path.join(adapterDir, 'overlay/src/channelHealth.ts'),
+    path.join(source, 'channelHealth.ts'),
+  );
 
+  vi.doMock(path.join(source, 'lib/pinyinMatch.ts'), () => ({
+    pinyinIncludes: (target: string, query: string) =>
+      target.toLowerCase().includes(query.toLowerCase()),
+  }));
+  vi.doMock(path.join(source, 'lib/contactGroup.ts'), () => ({
+    groupContacts: (list: unknown[]) => list,
+  }));
   vi.doMock(path.join(source, 'authMode.ts'), () => ({
     isPlatformMode: true,
     PLATFORM_LOGIN_URL: '/login',
@@ -127,14 +139,35 @@ beforeAll(async () => {
       listeners = {};
       active = false;
       connected = false;
+      stopReconnect = false;
+      manualClose = false;
       connect = vi.fn(() => {
         this.active = true;
         this.connected = true;
+        this.stopReconnect = false;
+        this.manualClose = false;
       });
       disconnect = vi.fn(() => {
         this.active = false;
         this.connected = false;
+        this.stopReconnect = true;
+        this.manualClose = true;
       });
+      checkHealth = vi.fn(() =>
+        this.stopReconnect || this.manualClose
+          ? 'stopped'
+          : this.connected
+          ? 'probed'
+          : 'healthy',
+      );
+      getHealthDiagnostics = vi.fn(() => ({
+        state: this.connected ? 'connected' : 'closed',
+        stopReconnect: this.stopReconnect,
+        manualClose: this.manualClose,
+        lastPongAt: 0,
+        pingsSincePong: 0,
+        hasOpenSocket: this.connected,
+      }));
       sendReadReport = vi.fn();
       sendRecvAck = vi.fn();
       constructor() {
@@ -160,6 +193,9 @@ beforeAll(async () => {
   );
   reconcile = await import(
     /* @vite-ignore */ path.join(source, 'unreadReconcile.ts')
+  );
+  channelHealth = await import(
+    /* @vite-ignore */ path.join(source, 'channelHealth.ts')
   );
 });
 
@@ -1191,5 +1227,53 @@ describe('后台通话建连前的会话恢复', () => {
     } finally {
       stop();
     }
+  });
+});
+
+describe('IM 信道健康桥与被踢后恢复', () => {
+  it('挂载/卸载清理诊断方法，被踢后 forceReprobe 可重新探测并建立连接', async () => {
+    const cleanup = channelHealth.installImChannelHealth();
+    try {
+      const host = (window as any).__im;
+      expect(typeof host.checkConnection).toBe('function');
+      expect(typeof host.recoverConnection).toBe('function');
+      expect(typeof host.getHealthDiagnostics).toBe('function');
+
+      const store = chat.useChatStore;
+      await store.getState().probePlatformSession();
+      const firstSocket = sockets.at(-1);
+      expect(firstSocket.connected).toBe(true);
+
+      // 模拟被 too_many_devices 踢下线。
+      firstSocket.active = false;
+      firstSocket.connected = false;
+      firstSocket.stopReconnect = true;
+      firstSocket.listeners.onKicked?.('too_many_devices');
+      expect(host.getHealthDiagnostics().kickedReason).toBe('too_many_devices');
+      expect(host.checkConnection()).toBe('stopped');
+
+      const recovered = await host.recoverConnection({ forceReprobe: true });
+      expect(recovered).toBe(true);
+      expect(firstSocket.connected).toBe(true);
+      expect(host.getHealthDiagnostics().kickedReason).toBeNull();
+
+      // 模拟卡在 reconnecting：forceReprobe 先断开旧连接，避免 enterSession 因 imSocket.active 短路。
+      firstSocket.active = true;
+      firstSocket.connected = false;
+      firstSocket.stopReconnect = false;
+      store.setState({ connState: 'reconnecting' });
+      const recoveredFromStalled = await host.recoverConnection({
+        forceReprobe: true,
+      });
+      expect(recoveredFromStalled).toBe(true);
+      expect(firstSocket.disconnect).toHaveBeenCalled();
+      expect(firstSocket.connected).toBe(true);
+    } finally {
+      cleanup();
+    }
+    const hostAfter = (window as any).__im;
+    expect(hostAfter.checkConnection).toBeUndefined();
+    expect(hostAfter.recoverConnection).toBeUndefined();
+    expect(hostAfter.getHealthDiagnostics).toBeUndefined();
   });
 });

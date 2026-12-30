@@ -12,14 +12,20 @@ const mocks = vi.hoisted(() => ({
       (
         target: string,
         microApp?: string,
-        options?: { skipRecheck?: boolean },
+        options?: { skipRecheck?: boolean; onRetained?: () => void },
       ) => Promise<void>
     >(),
+  healthOptions: undefined as { isAuthExpired: () => boolean } | undefined,
+  healthCheckNow: vi.fn(async () => {}),
   loadMicroApp: vi.fn<
     (
       options: {
         name: string;
-        props: { active: boolean; callRoot: HTMLElement };
+        props: {
+          active: boolean;
+          callRoot: HTMLElement;
+          onAuthExpired?: (target: string) => void;
+        };
       },
       config: { fetch: typeof window.fetch },
     ) => unknown
@@ -40,8 +46,27 @@ vi.mock('@/services/userService', () => ({
   },
 }));
 vi.mock('@/services/i18nRuntime', () => ({ t: (key: string) => key }));
+vi.mock('@/services/imChannelHealth', () => ({
+  createImChannelHealthMonitor: (options: { isAuthExpired: () => boolean }) => {
+    mocks.healthOptions = options;
+    return {
+      checkNow: mocks.healthCheckNow,
+      dispose: () => {},
+    };
+  },
+}));
 vi.mock('@/services/imEventBridge', () => ({
   subscribeImEvents: () => () => {},
+  setPartnerAvailability: () => {},
+  imRealtimeChannelState: {
+    getSnapshot: () => ({
+      partnerEnabled: true,
+      subscribed: true,
+      connState: 'connected',
+      realtimeHealthy: true,
+    }),
+    subscribe: () => () => {},
+  },
 }));
 vi.mock('@/services/microAppAuth', () => ({
   expireMicroAppSession: mocks.expireSession,
@@ -66,6 +91,8 @@ beforeEach(() => {
   mocks.prepareSession.mockResolvedValue(true);
   mocks.expireSession.mockReset();
   mocks.expireSession.mockResolvedValue(undefined);
+  mocks.healthOptions = undefined;
+  mocks.healthCheckNow.mockClear();
   mocks.loadMicroApp.mockReset();
   mocks.loadMicroApp.mockImplementation(() => ({
     mountPromise: Promise.resolve(),
@@ -313,5 +340,26 @@ describe('后台消息挂载恢复', () => {
     });
     expect(mocks.prepareSession).toHaveBeenCalledTimes(2);
     expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1);
+  });
+
+  it('桌面会话复核保留登录后解除 authExpired 锁定并立即触发巡检', async () => {
+    render(<MicroAppHost />);
+    await waitFor(() => expect(mocks.loadMicroApp).toHaveBeenCalledTimes(1));
+    expect(mocks.healthOptions?.isAuthExpired()).toBe(false);
+
+    const onAuthExpired =
+      mocks.loadMicroApp.mock.calls[0][0].props.onAuthExpired;
+    act(() => {
+      onAuthExpired?.('https://login.example.com/login');
+    });
+    expect(mocks.healthOptions?.isAuthExpired()).toBe(true);
+    const options = mocks.expireSession.mock.calls[0][2];
+    expect(typeof options?.onRetained).toBe('function');
+
+    act(() => {
+      options?.onRetained?.();
+    });
+    expect(mocks.healthOptions?.isAuthExpired()).toBe(false);
+    expect(mocks.healthCheckNow).toHaveBeenCalledWith('interval');
   });
 });
