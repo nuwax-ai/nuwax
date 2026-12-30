@@ -1,4 +1,7 @@
-import { APP_VERSION } from '@/constants/home.constants';
+import {
+  APP_VERSION,
+  GLOBAL_POLLING_INTERVAL,
+} from '@/constants/home.constants';
 import {
   apiClearEvent,
   apiCollectEvent,
@@ -9,6 +12,7 @@ import {
   subscribeHostVisibility,
 } from '@/services/hostVisibility';
 import { dict } from '@/services/i18nRuntime';
+import { imRealtimeChannelState } from '@/services/imEventBridge';
 import {
   getCurrentLoginStatus,
   subscribeLoginStatus,
@@ -17,17 +21,33 @@ import eventBus from '@/utils/eventBus';
 import { isDesktopHost, isShellWindow } from '@/utils/hostBridge';
 import { ExclamationCircleFilled } from '@ant-design/icons';
 import { Modal } from 'antd';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRequest } from 'umi';
 
-const EVENT_POLLING_INTERVAL = 30_000;
+// 未开伙伴或 IM WS 实时信道不通时回退 5s；已开伙伴且 IM WS 已连通并订阅时降频到 30s。
+const EVENT_POLLING_INTERVAL_FAST = GLOBAL_POLLING_INTERVAL;
+const EVENT_POLLING_INTERVAL_WITH_IM = 30_000;
 
 export default function useEventPolling(): React.ReactElement | null {
   // 使用 Modal.useModal() 获取 modal 实例，支持动态主题
   const [modal, contextHolder] = Modal.useModal();
 
+  const { realtimeHealthy } = useSyncExternalStore(
+    imRealtimeChannelState.subscribe,
+    imRealtimeChannelState.getSnapshot,
+    imRealtimeChannelState.getSnapshot,
+  );
+  const pollingInterval = realtimeHealthy
+    ? EVENT_POLLING_INTERVAL_WITH_IM
+    : EVENT_POLLING_INTERVAL_FAST;
+  const pollingIntervalRef = useRef(pollingInterval);
+  pollingIntervalRef.current = pollingInterval;
+  const prevPollingIntervalRef = useRef(pollingInterval);
+  const prevIntervalGenerationRef = useRef(0);
+
   // 使用ref记录当前是否正在处理事件，避免并发处理
   const processingRef = useRef<symbol | null>(null);
+  const inFlightRef = useRef(false);
   const mountedRef = useRef(false);
   const generationRef = useRef(0);
   const pollingRef = useRef<{ run: () => void; cancel: () => void } | null>(
@@ -130,11 +150,18 @@ export default function useEventPolling(): React.ReactElement | null {
 
   // 当前 Umi 的轮询计时器不会消费拒绝；失败仅结束本轮，由下一轮重试。
   const { run: startPolling, cancel: stopPolling } = useRequest(
-    () => apiCollectEvent().catch(() => undefined),
+    () => {
+      inFlightRef.current = true;
+      return apiCollectEvent()
+        .catch(() => undefined)
+        .finally(() => {
+          inFlightRef.current = false;
+        });
+    },
     {
       manual: true,
       loading: false,
-      pollingInterval: EVENT_POLLING_INTERVAL,
+      pollingInterval,
       pollingWhenHidden: backgroundPolling,
       // 轮询错误重试次数。如果设置为 -1，则无限次
       pollingErrorRetryCount: -1,
@@ -182,7 +209,7 @@ export default function useEventPolling(): React.ReactElement | null {
                     hasExecutedRef.current = true;
                     pollingRef.current?.run();
                   }
-                }, EVENT_POLLING_INTERVAL);
+                }, pollingIntervalRef.current);
               }
             }
           }
@@ -192,6 +219,44 @@ export default function useEventPolling(): React.ReactElement | null {
     },
   );
   pollingRef.current = { run: startPolling, cancel: stopPolling };
+
+  // 伙伴启用状态或 IM WS 连通状态变化时动态切换轮询周期：
+  // 降级（30s→5s）立即补拉并切快；升级（5s→30s）重排到 30s 后。
+  // 请求在途或登录代次刚切换（synchronize 已重新起跑）时不重复触发。
+  useEffect(() => {
+    const prevInterval = prevPollingIntervalRef.current;
+    const prevGeneration = prevIntervalGenerationRef.current;
+    if (prevInterval === pollingInterval) {
+      prevIntervalGenerationRef.current = generationRef.current;
+      return;
+    }
+    prevPollingIntervalRef.current = pollingInterval;
+    prevIntervalGenerationRef.current = generationRef.current;
+    if (
+      !canPoll() ||
+      processingRef.current ||
+      inFlightRef.current ||
+      prevGeneration !== generationRef.current
+    ) {
+      return;
+    }
+    clearRestartTimer();
+    if (hasExecutedRef.current) pollingRef.current?.cancel();
+    if (pollingInterval < prevInterval) {
+      hasExecutedRef.current = true;
+      pollingRef.current?.run();
+    } else {
+      const generation = generationRef.current;
+      restartTimerRef.current = setTimeout(() => {
+        restartTimerRef.current = null;
+        if (generation === generationRef.current && canPoll()) {
+          hasExecutedRef.current = true;
+          pollingRef.current?.run();
+        }
+      }, pollingInterval);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pollingInterval]);
 
   // 主窗口锁屏或隐藏时仍需处理事件；其他页面继续按可见性暂停。
   useEffect(() => {

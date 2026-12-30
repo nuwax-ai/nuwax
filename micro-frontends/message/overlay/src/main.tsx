@@ -13,6 +13,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { redirectStandaloneImEntry } from '../imEntryRedirect.js';
 import App from './App';
 import { startCallRecovery } from './callRecovery';
+import { installImChannelHealth } from './channelHealth';
 import './host.css';
 import {
   beginMessageRuntime,
@@ -42,6 +43,7 @@ let queryClient: QueryClient | null = null;
 let callRecovery: ReturnType<typeof startCallRecovery> | null = null;
 let stopSessionRecovery: (() => void) | null = null;
 let stopUnreadReconcile: (() => void) | null = null;
+let stopChannelHealth: (() => void) | null = null;
 
 function render(props: MessageHostProps = {}, embedded = false): void {
   if (root !== null) throw new Error('消息实例尚未卸载，拒绝重复挂载');
@@ -52,6 +54,9 @@ function render(props: MessageHostProps = {}, embedded = false): void {
     throw new Error('消息入口缺少应用内 #root 容器');
   beginMessageRuntime(element, props, embedded);
   beginImEmbeddedSession();
+  stopChannelHealth = installImChannelHealth({
+    isCallActive: () => useCallStore.getState().phase !== 'idle',
+  });
   // 先接通信令，再由 React 启动会话，避免首次挂载期间错过通话事件。
   useCallStore.getState().init();
   callRecovery = startCallRecovery(useCallStore);
@@ -117,6 +122,8 @@ exportQiankunLifeCycles({
   unmount: async () => {
     callRecovery?.dispose();
     callRecovery = null;
+    stopChannelHealth?.();
+    stopChannelHealth = null;
     stopSessionRecovery?.();
     stopSessionRecovery = null;
     stopUnreadReconcile?.();

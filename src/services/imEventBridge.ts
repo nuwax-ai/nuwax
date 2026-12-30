@@ -1,10 +1,16 @@
 import { EVENT_TYPE } from '@/constants/event.constants';
+import { TENANT_CONFIG_INFO } from '@/constants/home.constants';
 import {
   getCurrentLoginStatus,
   subscribeLoginStatus,
 } from '@/services/userService';
-import type { HostImUnreadSnapshot } from '@/types/interfaces/im';
+import type {
+  HostImUnreadSnapshot,
+  ImConnectionState,
+} from '@/types/interfaces/im';
+import type { TenantConfigInfo } from '@/types/interfaces/login';
 import type { RequestResponse } from '@/types/interfaces/request';
+import { getCommercialEdition } from '@/utils/commercialEdition';
 import eventBus, { EVENT_NAMES } from '@/utils/eventBus';
 import { hostBridge } from '@/utils/hostBridge';
 import { request } from 'umi';
@@ -14,6 +20,102 @@ let unreadRevision = 0;
 let hasWebUnreadConfirmation = false;
 const unreadListeners = new Set<() => void>();
 let disconnectCurrent: (() => void) | undefined;
+
+export interface ImRealtimeChannelSnapshot {
+  partnerEnabled: boolean;
+  subscribed: boolean;
+  connState: ImConnectionState | 'unmounted';
+  realtimeHealthy: boolean;
+}
+
+const readCachedTenantWorkCommercial = (): boolean | null => {
+  if (typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(TENANT_CONFIG_INFO);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Pick<
+      TenantConfigInfo,
+      'workCommercialEdition'
+    > | null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    return getCommercialEdition(parsed).workCommercialEdition;
+  } catch {
+    return null;
+  }
+};
+
+let tenantWorkCommercialEdition: boolean | null =
+  readCachedTenantWorkCommercial();
+let partnerMenuEnabled: boolean | null = null;
+let customEventSubscribed = false;
+let imConnState: ImConnectionState | 'unmounted' = 'unmounted';
+const channelListeners = new Set<() => void>();
+
+const computeChannelSnapshot = (): ImRealtimeChannelSnapshot => {
+  const partnerEnabled =
+    tenantWorkCommercialEdition === true && partnerMenuEnabled !== false;
+  return {
+    partnerEnabled,
+    subscribed: customEventSubscribed,
+    connState: imConnState,
+    realtimeHealthy:
+      partnerEnabled && customEventSubscribed && imConnState === 'connected',
+  };
+};
+
+let channelSnapshot: ImRealtimeChannelSnapshot = computeChannelSnapshot();
+
+const publishChannelState = (): void => {
+  const next = computeChannelSnapshot();
+  if (
+    next.partnerEnabled === channelSnapshot.partnerEnabled &&
+    next.subscribed === channelSnapshot.subscribed &&
+    next.connState === channelSnapshot.connState &&
+    next.realtimeHealthy === channelSnapshot.realtimeHealthy
+  ) {
+    return;
+  }
+  channelSnapshot = next;
+  channelListeners.forEach((listener) => listener());
+};
+
+/** 同步租户配置里的 workCommercialEdition，未加载/为空时保守按 false（走 5s batch）。 */
+export function syncTenantPartnerAvailability(
+  config?: Pick<TenantConfigInfo, 'workCommercialEdition'> | null,
+): void {
+  tenantWorkCommercialEdition =
+    getCommercialEdition(config).workCommercialEdition;
+  publishChannelState();
+}
+
+/** 由 MicroAppHost 同步租户授权与伙伴菜单启用状态。 */
+export function setPartnerAvailability(input: {
+  workCommercialEdition: boolean;
+  hasImMenu: boolean;
+}): void {
+  tenantWorkCommercialEdition = input.workCommercialEdition === true;
+  partnerMenuEnabled = input.hasImMenu === true;
+  publishChannelState();
+}
+
+/** 伙伴开启状态与 IM WS 实时信道状态的单一事实源（供 useSyncExternalStore 消费）。 */
+export const imRealtimeChannelState = {
+  getSnapshot: (): ImRealtimeChannelSnapshot => channelSnapshot,
+  subscribe(listener: () => void): () => void {
+    channelListeners.add(listener);
+    return () => channelListeners.delete(listener);
+  },
+};
+
+/** 仅供单测重置模块级伙伴与信道状态。 */
+export function __resetImChannelStateForTest(): void {
+  tenantWorkCommercialEdition = null;
+  partnerMenuEnabled = null;
+  customEventSubscribed = false;
+  imConnState = 'unmounted';
+  channelSnapshot = computeChannelSnapshot();
+  channelListeners.forEach((listener) => listener());
+}
 // 认证或设备限制已明确拒绝当前会话时，停止后台校准，等待新的登录生命周期。
 const UNREAD_REFRESH_STOP_CODES = new Set([
   '4010',
@@ -224,6 +326,9 @@ export function subscribeImEvents(): () => void {
     unsubscribers.forEach((unsubscribe) => unsubscribe());
     if (disconnectCurrent === dispose) {
       disconnectCurrent = undefined;
+      customEventSubscribed = false;
+      imConnState = 'unmounted';
+      publishChannelState();
       if (!hostBridge.im.hasNativeUnread()) {
         hasWebUnreadConfirmation = false;
         updateUnreadCount(0);
@@ -257,7 +362,30 @@ export function subscribeImEvents(): () => void {
         }
       }),
     );
+    customEventSubscribed = true;
+  } else {
+    customEventSubscribed = false;
   }
+
+  if (typeof im.onConnectionChange === 'function') {
+    unsubscribers.push(
+      im.onConnectionChange((state) => {
+        if (!isCurrent()) return;
+        imConnState = state;
+        publishChannelState();
+      }),
+    );
+  }
+  const initialSnapshot =
+    typeof im.getSnapshot === 'function' ? im.getSnapshot() : undefined;
+  if (initialSnapshot?.connState) {
+    imConnState = initialSnapshot.connState;
+  } else if (initialSnapshot?.connected === true) {
+    imConnState = 'connected';
+  } else {
+    imConnState = 'idle';
+  }
+  publishChannelState();
   if (
     !hostBridge.im.hasNativeUnread() &&
     typeof im.onUnreadChange === 'function'

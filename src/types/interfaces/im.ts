@@ -44,6 +44,27 @@ export interface ImBridgeSnapshot {
   userId: string | null;
 }
 
+export type ImHealthCheckResult =
+  | 'healthy'
+  | 'probed'
+  | 'recovering'
+  | 'stopped';
+
+export interface ImChannelDiagnostics {
+  connState: ImConnectionState;
+  userId: string | null;
+  authProbe?: string;
+  kickedReason?: string | null;
+  rejectCode?: string | null;
+  rejectMsg?: string | null;
+  stopReconnect?: boolean;
+  manualClose?: boolean;
+  hasOpenSocket?: boolean;
+  lastPongAt?: number;
+  pingsSincePong?: number;
+  callActive?: boolean;
+}
+
 /** 老版本或未初始化时可能缺少接口，消费方按方法是否存在接入。 */
 export interface ImWindowBridge {
   onCustomEvent?: (callback: (event: ImCustomEvent) => void) => () => void;
@@ -58,6 +79,11 @@ export interface ImWindowBridge {
   ) => () => void;
   offConnectionChange?: (callback: (state: ImConnectionState) => void) => void;
   getSnapshot?: () => ImBridgeSnapshot;
+  checkConnection?: () => ImHealthCheckResult;
+  recoverConnection?: (options?: {
+    forceReprobe?: boolean;
+  }) => Promise<boolean>;
+  getHealthDiagnostics?: () => ImChannelDiagnostics;
   subscriberCounts?: () => {
     message: number;
     unread: number;

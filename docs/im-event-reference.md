@@ -37,14 +37,14 @@ grep -nE "^\s+[A-Z_]+: [0-9]{4}," submodules/nuwax-im/nuwax-im-web/src/ws/protoc
 | 未读角标 | 已登录且存在启用的伙伴菜单（含祖先均启用）时，菜单就绪及路由路径/参数切换主动查询 `GET /api/instant-message/unread-total`，按 `data.total` 更新；IM 挂载后继续跟随 `onUnreadChange`。快照仅补尚无确认值的初值，不使在途查询失效或覆盖已确认值；推送优先于先发查询，过期响应丢弃，失败保留原值。0 不显示，1–99 显示数字，超过 99 显示 `99+` | `src/services/imEventBridge.ts`、`src/layouts/DynamicMenusLayout/index.tsx`、`src/components/business-component/ImMenuBadge` |
 | 原生未读桥例外 | 商业桌面宿主提供原生未读桥时，角标订阅壳层快照与推送，导航不另发 Web 查询 | `src/services/imEventBridge.ts` |
 | 角标位置 | 经典布局 `DynamicTabs/TabItem`、单栏布局 `SidebarNavHeader`。只加在解析到 `nuwax-im-web` 的当前页菜单上；通知中心沿用原有未读口径 | `src/utils/imMenuPolicy.ts` |
-| 按需初始化 | 用户没打开过消息菜单时不加载 IM，但导航查询已可更新角标；IM 事件仍待首次挂载后接入，业务事件由 batch 兜底 | — |
-| 全局对象 | 消息应用加载模块时把 `window.__im` 装在真实 `window` 上（vite-plugin-qiankun 的 ESM 产物不运行在 JS 沙箱内），宿主直接读取即可 | `src/types/interfaces/im.ts`（消费端类型，所有键都可选） |
+| 后台初始化与自愈 | 商业版且存在启用的伙伴菜单（含祖先均启用）时，登录后自动在后台挂载 `nuwax-im-web` 并接入 `window.__im`；宿主巡检在唤醒、订阅丢失、断连卡死、被踢等情况下分级验活与恢复（多端上限被踢仅前台且过冷却期重探，通话中/伙伴页活跃时不自动 reload） | `src/layouts/MicroAppHost/index.tsx`、`src/services/imChannelHealth.ts` |
+| 全局对象 | 消息应用加载模块时把 `window.__im` 装在真实 `window` 上（vite-plugin-qiankun 的 ESM 产物不运行在 JS 沙箱内），宿主直接读取即可；适配层额外挂可选的 `checkConnection` / `recoverConnection` / `getHealthDiagnostics` | `src/types/interfaces/im.ts`（消费端类型，所有键都可选）、`micro-frontends/message/overlay/src/channelHealth.ts` |
 
 ## 3. batch 与 IM 两路对照
 
 |  | batch 轮询 | IM 自定义事件 |
 | --- | --- | --- |
-| 入口 | `GET /api/notify/event/collect/batch`，约每 30 秒一次（已登录；客户端主窗口在后台继续，浏览器及独立窗口可见时运行） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
+| 入口 | `GET /api/notify/event/collect/batch`：未开伙伴或 IM WS 未连通时约每 5 秒一次；已开伙伴且 IM WS 已连通并完成订阅时约每 30 秒一次（已登录；客户端主窗口在后台继续，浏览器及独立窗口可见时运行） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
 | 单条结构 | `data.eventList[]`：`{ type, event }` | `{ eventId, eventType, payload, ts }` |
 | 分发 | `eventBus.emit(type, event)` | `eventBus.emit(eventType, payload)` |
 | 消费标记 | 处理完调用 `GET /api/notify/event/clear` | 无（服务端不落库） |

@@ -40,8 +40,24 @@ vi.mock('@/services/userService', () => ({
   },
 }));
 vi.mock('@/services/i18nRuntime', () => ({ t: (key: string) => key }));
+vi.mock('@/services/imChannelHealth', () => ({
+  createImChannelHealthMonitor: () => ({
+    checkNow: async () => {},
+    dispose: () => {},
+  }),
+}));
 vi.mock('@/services/imEventBridge', () => ({
   subscribeImEvents: () => () => {},
+  setPartnerAvailability: () => {},
+  imRealtimeChannelState: {
+    getSnapshot: () => ({
+      partnerEnabled: true,
+      subscribed: true,
+      connState: 'connected',
+      realtimeHealthy: true,
+    }),
+    subscribe: () => () => {},
+  },
 }));
 vi.mock('@/services/microAppAuth', () => ({
   expireMicroAppSession: mocks.expireSession,
