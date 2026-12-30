@@ -2044,9 +2044,6 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       />
       <div className={styles.page}>
         <aside className={styles.sidebar}>
-          <div className={styles['sidebar-title']}>
-            {dict('PC.Pages.CloudComputerManage.sidebarTitle')}
-          </div>
           {computersLoading ? (
             <div className={styles['sidebar-loading']}>
               <Loading />
