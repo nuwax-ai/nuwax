@@ -264,7 +264,7 @@ function publishTestBranch(fixture, sourceCommit) {
   ]);
 }
 
-test('默认从 test 分支提取 dist 并校验与当前分支的关系', (t) => {
+test('默认只要存在 test 分支就提取 dist，不校验是否比当前分支更新', (t) => {
   const fixture = createRepository(t);
   assert.throws(
     () => resolveLatestTestDist(fixture.root, { env: {} }),
@@ -291,7 +291,7 @@ test('默认从 test 分支提取 dist 并校验与当前分支的关系', (t) =
     resolved.cleanup();
   }
 
-  // test 产物来自当前分支之后的提交时拒绝发布。
+  // test 产物来自比当前分支更新的提交时也允许发布。
   fixture.git(['checkout', '-b', 'ahead']);
   fs.writeFileSync(path.join(fixture.root, 'src/app.txt'), 'newer\n');
   fixture.git(['add', '.']);
@@ -319,10 +319,16 @@ test('默认从 test 分支提取 dist 并校验与当前分支的关系', (t) =
     `chore(deploy): build test from main@${newer.slice(0, 9)}`,
   ]);
   fixture.git(['checkout', 'main']);
-  assert.throws(
-    () => resolveLatestTestDist(fixture.root, { env: {} }),
-    /比当前分支更新/,
-  );
+  const newerDist = resolveLatestTestDist(fixture.root, { env: {} });
+  try {
+    assert.equal(newerDist.commit, newer);
+    assert.equal(
+      fs.readFileSync(path.join(newerDist.distDir, 'm/index.html'), 'utf8'),
+      'newer m\n',
+    );
+  } finally {
+    newerDist.cleanup();
+  }
 });
 
 test('origin 指向内网 GitLab 时直接从 origin 拉取最新 test', (t) => {

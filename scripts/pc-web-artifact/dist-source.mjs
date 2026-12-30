@@ -151,15 +151,6 @@ export function extractTestDist(root, testRef) {
     if (!/^[0-9a-f]{40}$/.test(sourceCommit)) {
       throw new Error(`无法解析 ${testRef} 产物对应的源提交 ${distHash}`);
     }
-    const ancestorOk =
-      runGit(root, ['merge-base', '--is-ancestor', sourceCommit, testRef], {
-        allowFailure: true,
-      }) !== null;
-    if (!ancestorOk) {
-      throw new Error(
-        `${testRef} 的 dist 源提交 ${sourceCommit.slice(0, 12)} 不在该分支历史中`,
-      );
-    }
     return {
       distDir,
       commit: sourceCommit,
@@ -176,28 +167,5 @@ export function extractTestDist(root, testRef) {
 export function resolveLatestTestDist(root, options = {}) {
   const { ref, source } = resolveLatestTestRef(root, options);
   const dist = extractTestDist(root, ref);
-  try {
-    const head = runGit(root, ['rev-parse', 'HEAD'], {
-      allowFailure: true,
-    });
-    if (!head) {
-      throw new Error('当前无法取得 HEAD，请先检出一个本地分支');
-    }
-    const sourceIsAncestorOfHead =
-      runGit(
-        root,
-        ['merge-base', '--is-ancestor', dist.commit, head],
-        { allowFailure: true },
-      ) !== null;
-    if (!sourceIsAncestorOfHead) {
-      throw new Error(
-        `最新 test 分支的产物来自 ${dist.commit.slice(0, 12)}，` +
-          '比当前分支更新或包含当前分支没有的提交；请先同步当前分支后再发布',
-      );
-    }
-    return { ...dist, testRef: ref, source, head };
-  } catch (error) {
-    dist.cleanup();
-    throw error;
-  }
+  return { ...dist, testRef: ref, source };
 }

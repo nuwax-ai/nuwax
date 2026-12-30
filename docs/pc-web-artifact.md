@@ -30,7 +30,6 @@ pnpm pc-web-artifact:publish -- --build      # 需要从零构建时：先跑 bu
 默认流程的拒绝条件：
 
 - 内网远端没有 `test` 分支或拉取失败；无内网远端的本地仓库也没有本地 `test` 分支。
-- 最新 `test` 分支的 `dist` 对应源提交比当前分支更新，或包含当前分支没有的提交（例如已从其他更新的分支提测）。此时不会生成或上传产物。
 - `test` 分支的 `dist` 缺少 `dist/m/index.html` 或 `dist/version.json`。
 
 可用 `NUWAX_PC_WEB_TEST_REMOTE` 指定拉取 `test` 的内网远端名。
@@ -60,7 +59,7 @@ pnpm pc-web-artifact:download -- --url https://example.com/latest.json
 
 ## 约束
 
-- 默认流程的 Build 号取 `test` 分支 `dist/version.json.gitHash` 对应的源提交前 12 位，`latest.json` 中的 `version` 原样保存 `dist/version.json`；该源提交必须已在当前分支历史中（不能比当前分支更新）。`--build` 流程取当前 HEAD。
+- 默认流程的 Build 号取 `test` 分支 `dist/version.json.gitHash` 对应的源提交前 12 位，`latest.json` 中的 `version` 原样保存 `dist/version.json`，不校验 `test` 是否比当前分支更新。`--build` 流程取当前 HEAD。
 - 默认流程的分支取产物对应的源分支（当前分支与源提交一致时取当前分支，否则从 test 分支提交信息解析），`--build` 取当前 git 分支；detached HEAD 直接报错。
 - 要求 `dist/index.html` 与 `dist/m/index.html` 存在且非空，且 `dist/version.json.gitHash` 与产物源提交一致。
 - `--build` 允许工作区存在未提交改动，`latest.json` 会用 `dirty: true` 标记；建议正式发布前提交源码。默认从 `test` 分支取已提交产物，记录 `dirty: false`。
