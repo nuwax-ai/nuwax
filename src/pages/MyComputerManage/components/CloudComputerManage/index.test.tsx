@@ -11,6 +11,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CloudComputerManage from './index';
 
 vi.mock('./index.less', () => ({ default: {} }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock('umi', () => ({ history: { push } }));
 vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
 vi.mock('@/components/custom/Loading', () => ({
   default: () => <div>PC.Common.Global.loading</div>,
@@ -229,6 +231,37 @@ it('仅展示云电脑，自动选中并加载当前目录列表', async () => {
   });
   expect(screen.getByText('docs')).toBeInTheDocument();
   expect(screen.getByText('brief.md')).toBeInTheDocument();
+});
+
+it('点击关联会话主题跳转到对应会话，不进入文件夹', async () => {
+  push.mockReset();
+  listSandboxFiles.mockResolvedValue({
+    ...listResponse,
+    data: {
+      ...listResponse.data,
+      entries: [
+        {
+          ...folder,
+          name: '1475021',
+          path: '1475021',
+          conversation: { id: 1475021, agentId: 57, topic: '天气查询' },
+        },
+        folder,
+      ],
+    },
+  });
+  render(<CloudComputerManage onBack={vi.fn()} />);
+  await act(async () => {});
+  expect(
+    screen.getAllByText('PC.Pages.CloudComputerManage.itemCount:2'),
+  ).toHaveLength(2);
+
+  const link = screen.getByText('天气查询');
+  fireEvent.keyDown(link, { key: 'Enter' });
+  fireEvent.click(link);
+  await act(async () => {});
+  expect(push).toHaveBeenCalledWith('/home/chat/1475021/57');
+  expect(listSandboxFiles).toHaveBeenCalledTimes(1);
 });
 
 it('已有云电脑和资源缓存时不再重复查询列表和资源', async () => {

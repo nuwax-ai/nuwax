@@ -72,6 +72,7 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { history } from 'umi';
 import { isOnlineGlobalComputer } from '../../useCloudComputers';
 import styles from './index.less';
 
@@ -104,7 +105,7 @@ interface CloudComputerClipboardItem {
 let computerClipboard: CloudComputerClipboardItem | null = null;
 
 /** 文件列表单行固定高度，需与样式 .file-row height 保持一致 */
-const FILE_ROW_HEIGHT = 68;
+const FILE_ROW_HEIGHT = 52;
 /** 超过该条数后启用虚拟滚动 */
 const FILE_LIST_VIRTUALIZE_THRESHOLD = 80;
 
@@ -1670,6 +1671,11 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     [counts.dirs, counts.files, counts.total],
   );
 
+  // 会话目录在根目录下；进入子目录后不保留整列空白
+  const showConversationColumn =
+    (currentPath === '' && filter !== 'file') ||
+    entries.some((entry) => entry.conversation);
+
   const renderEntry = (entry: SandboxFileEntryRes) => {
     const ext = getExtension(entry);
     const kind = getFileKind(entry, ext);
@@ -1680,11 +1686,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       dropTargetPath === entry.path && canDropInto(draggingPaths, entry);
     const isDragging = draggingPaths.includes(entry.path);
     const isSelected = selectedPaths.has(entry.path);
-    const subtitle = entry.isDir
-      ? dict('PC.Pages.CloudComputerManage.itemCount', entry.childCount ?? 0)
-      : ext
+    const fileKindLabel = ext
       ? `${dict(KIND_LABEL_KEYS[kind])} · ${ext.toUpperCase()}`
       : dict(KIND_LABEL_KEYS[kind]);
+    const { conversation } = entry;
+    const conversationTopic =
+      conversation?.topic || dict('PC.Utils.ChatUtils.newConversation');
 
     return (
       <div
@@ -1842,9 +1849,46 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 }
               />
             )}
-            <span className={styles['entry-subtitle']}>{subtitle}</span>
+            {!entry.isDir && editingPath !== entry.path && (
+              <span className={styles['entry-subtitle']}>{fileKindLabel}</span>
+            )}
           </span>
         </div>
+        <div className={styles['count-cell']}>
+          {entry.isDir
+            ? dict(
+                'PC.Pages.CloudComputerManage.itemCount',
+                entry.childCount ?? 0,
+              )
+            : '-'}
+        </div>
+        {showConversationColumn && (
+          <div className={styles['conversation-cell']}>
+            {conversation ? (
+              <button
+                type="button"
+                className={styles['conversation-link']}
+                disabled={!conversation.id || !conversation.agentId}
+                // 阻止冒泡，避免跳转会话时同时进入文件夹
+                onClick={(event) => {
+                  event.stopPropagation();
+                  history.push(
+                    `/home/chat/${conversation.id}/${conversation.agentId}`,
+                  );
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <EllipsisTooltip
+                  className={styles['conversation-text']}
+                  text={conversationTopic}
+                  placement="top"
+                />
+              </button>
+            ) : (
+              '-'
+            )}
+          </div>
+        )}
         <div className={styles['size-cell']}>
           {entry.isDir ? '-' : formatBytes(entry.size)}
         </div>
@@ -2105,7 +2149,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
               <div
                 ref={tableCardRef}
-                className={styles['table-card']}
+                className={cx(styles['table-card'], {
+                  [styles['with-conversation']]: showConversationColumn,
+                })}
                 onContextMenu={handleOpenBlankContextMenu}
                 onMouseDown={handleBlankMouseDown}
               >
@@ -2127,6 +2173,14 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                     />
                   </span>
                   <span>{dict('PC.Pages.CloudComputerManage.columnName')}</span>
+                  <span className={styles['count-cell']}>
+                    {dict('PC.Pages.CloudComputerManage.columnItemCount')}
+                  </span>
+                  {showConversationColumn && (
+                    <span className={styles['conversation-cell']}>
+                      {dict('PC.Pages.CloudComputerManage.columnConversation')}
+                    </span>
+                  )}
                   <span className={styles['size-cell']}>
                     {dict('PC.Pages.CloudComputerManage.columnSize')}
                   </span>

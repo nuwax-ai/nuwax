@@ -3965,6 +3965,8 @@ export const EN_US: SystemLangMap = {
   "PC.Pages.CloudComputerManage.summary": "{0} items · {1} folders",
   "PC.Pages.CloudComputerManage.itemCount": "{0} items",
   "PC.Pages.CloudComputerManage.columnName": "Name",
+  "PC.Pages.CloudComputerManage.columnConversation": "Related chat",
+  "PC.Pages.CloudComputerManage.columnItemCount": "Items",
   "PC.Pages.CloudComputerManage.columnSize": "Size",
   "PC.Pages.CloudComputerManage.columnModified": "Modified",
   "PC.Pages.CloudComputerManage.selectAll": "Select all",

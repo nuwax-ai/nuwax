@@ -228,7 +228,17 @@ export async function uploadSandboxFiles(
   });
 }
 
-/** 沙箱文件条目 */
+/** 纯数字目录对应的会话 */
+export interface SandboxFileConversationRes {
+  /** 会话 id */
+  id: number;
+  /** 会话所属智能体 id */
+  agentId: number;
+  /** 会话标题 */
+  topic: string;
+}
+
+/** 沙箱文件条目（目录 / 文件 / 符号链接） */
 export interface SandboxFileEntryRes {
   /** 条目名 */
   name: string;
@@ -246,12 +256,14 @@ export interface SandboxFileEntryRes {
   extension: string | null;
   /** MIME 类型（.mp4 显式为 video/mp4）；目录为 null */
   mimeType: string | null;
-  /** 目录子项数（上限 1000 表示 ≥1000）；文件为 null，受保护目录为 null；搜索结果不带此字段 */
+  /** 目录子项数（与列表可见性口径一致，上限 1000 表示 ≥1000）；文件为 null，受保护目录为 null；搜索结果不带此字段 */
   childCount?: number | null;
   /** 是否隐藏项（. 开头） */
   isHidden: boolean;
   /** 是否受保护条目（harness 内部目录，不可读不可改） */
   isProtected: boolean;
+  /** 纯数字目录对应的会话；其他条目或无对应会话时为空 */
+  conversation?: SandboxFileConversationRes | null;
 }
 
 /** 重命名参数（同目录重命名，文件 / 目录通用；跨目录移动走 move） */
@@ -545,8 +557,10 @@ export interface SandboxFileListRes {
 }
 
 /**
- * 列出目录一层子项：目录在前、名称自然排序；一次返回完整元数据与 counts。
- * 隐藏项默认不返回；受保护条目带 isProtected=true（不可读不可改）；
+ * 列出目录一层子项：目录在前、名称自然排序（数字 < 中文拼音 < 英文）；
+ * 一次返回完整元数据（大小 / 修改时间 / 类型 / 子项数）与 counts。
+ * 隐藏项（. 开头）默认不返回，showHidden=true 时返回并带 isHidden；
+ * 受保护条目带 isProtected=true（不可读不可改）；
  * type 过滤与 limit 截断只影响 entries，counts 始终统计目录内全部可见条目。
  */
 export async function listSandboxFiles(

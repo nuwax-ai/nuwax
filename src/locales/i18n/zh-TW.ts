@@ -3740,6 +3740,8 @@ export const ZH_TW: SystemLangMap = {
   "PC.Pages.CloudComputerManage.summary": "{0} 項 · {1} 個資料夾",
   "PC.Pages.CloudComputerManage.itemCount": "{0} 項",
   "PC.Pages.CloudComputerManage.columnName": "名稱",
+  "PC.Pages.CloudComputerManage.columnConversation": "關聯會話",
+  "PC.Pages.CloudComputerManage.columnItemCount": "項目數",
   "PC.Pages.CloudComputerManage.columnSize": "大小",
   "PC.Pages.CloudComputerManage.columnModified": "修改時間",
   "PC.Pages.CloudComputerManage.selectAll": "全選",

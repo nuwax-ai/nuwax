@@ -3964,6 +3964,8 @@ export const ZH_CN: SystemLangMap = {
   "PC.Pages.CloudComputerManage.summary": "{0} 项 · {1} 个文件夹",
   "PC.Pages.CloudComputerManage.itemCount": "{0} 项",
   "PC.Pages.CloudComputerManage.columnName": "名称",
+  "PC.Pages.CloudComputerManage.columnConversation": "关联会话",
+  "PC.Pages.CloudComputerManage.columnItemCount": "项目数",
   "PC.Pages.CloudComputerManage.columnSize": "大小",
   "PC.Pages.CloudComputerManage.columnModified": "修改时间",
   "PC.Pages.CloudComputerManage.selectAll": "全选",

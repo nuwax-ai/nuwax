@@ -3718,6 +3718,8 @@ export const JA_JP: SystemLangMap = {
   "PC.Pages.CloudComputerManage.summary": "{0} 項目 · {1} フォルダー",
   "PC.Pages.CloudComputerManage.itemCount": "{0} 項目",
   "PC.Pages.CloudComputerManage.columnName": "名前",
+  "PC.Pages.CloudComputerManage.columnConversation": "関連会話",
+  "PC.Pages.CloudComputerManage.columnItemCount": "項目数",
   "PC.Pages.CloudComputerManage.columnSize": "サイズ",
   "PC.Pages.CloudComputerManage.columnModified": "更新日時",
   "PC.Pages.CloudComputerManage.selectAll": "すべて選択",

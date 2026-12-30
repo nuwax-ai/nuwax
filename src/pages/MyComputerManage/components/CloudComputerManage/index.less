@@ -246,9 +246,22 @@
   scrollbar-gutter: stable;
 }
 
+/* 表头与行共用列宽，保证各列对齐 */
+.table-header,
+.file-row {
+  grid-template-columns: 32px minmax(0, 1fr) 80px 90px 130px 76px;
+}
+
+/* 关联会话列占固定比例，超长主题单行省略 */
+.with-conversation {
+  .table-header,
+  .file-row {
+    grid-template-columns: 32px minmax(0, 1fr) 80px 25% 90px 130px 76px;
+  }
+}
+
 .table-header {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
   padding: 12px 20px;
@@ -277,12 +290,11 @@
 
 .file-row {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) 90px 130px 76px;
   align-items: center;
   gap: 12px;
-  height: 68px;
+  height: 52px;
   box-sizing: border-box;
-  padding: 12px 20px;
+  padding: 0 20px;
   border-bottom: 1px solid #f5f6f8;
   flex-shrink: 0;
   transition: background-color 0.15s ease;
@@ -313,19 +325,18 @@
 }
 
 .entry-icon {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 18px;
+  font-size: 16px;
   flex-shrink: 0;
 }
 
 .folder-icon {
-  background-color: #fff6e5;
-  color: #f59e0b;
+  color: #f5f5f5;
 }
 
 .file-icon-video {
@@ -360,8 +371,8 @@
 
 .name-block {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 8px;
   min-width: 0;
   flex: 1;
   overflow: hidden;
@@ -403,6 +414,8 @@
 }
 
 .entry-subtitle {
+  flex-shrink: 2;
+  min-width: 0;
   font-size: 12px;
   line-height: 18px;
   color: #9aa1ad;
@@ -422,6 +435,47 @@
   line-height: 18px;
 }
 
+.conversation-cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  color: #8a919e;
+  white-space: nowrap;
+}
+
+.conversation-link {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 400;
+  color: #1f2329;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:disabled {
+    color: #8a919e;
+    text-decoration: none;
+    cursor: default;
+  }
+}
+
+.conversation-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.count-cell,
 .size-cell,
 .modified-cell {
   justify-self: start;
@@ -475,22 +529,56 @@
   }
 }
 
-@container file-table (max-width: 560px) {
-  .table-header,
-  .file-row {
-    grid-template-columns: 28px minmax(0, 1fr) 72px 100px 56px;
-    gap: 6px;
-    padding: 12px 10px;
+@container file-table (max-width: 960px) {
+  .with-conversation {
+    .table-header,
+    .file-row {
+      grid-template-columns: 28px minmax(0, 1fr) 64px 25% 72px 110px 56px;
+      gap: 6px;
+      padding-right: 10px;
+      padding-left: 10px;
+    }
   }
 }
 
-@container file-table (max-width: 420px) {
+@container file-table (max-width: 760px) {
   .table-header,
   .file-row {
-    /* 窄容器仍给名称列留出图标和文字宽度，避免被勾选列挤没 */
-    grid-template-columns: 24px minmax(72px, 1fr) 80px 44px;
+    grid-template-columns: 28px minmax(0, 1fr) 64px 72px 100px 56px;
     gap: 6px;
-    padding: 12px 8px;
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .with-conversation {
+    .table-header,
+    .file-row {
+      grid-template-columns: 28px minmax(0, 1fr) 64px 22% 100px 56px;
+    }
+
+    .size-cell {
+      display: none;
+    }
+  }
+}
+
+@container file-table (max-width: 560px) {
+  .table-header,
+  .file-row {
+    grid-template-columns: 24px minmax(72px, 1fr) 56px 80px 44px;
+    padding-right: 8px;
+    padding-left: 8px;
+  }
+
+  .with-conversation {
+    .table-header,
+    .file-row {
+      grid-template-columns: 24px minmax(72px, 1fr) 56px 30% 44px;
+    }
+
+    .modified-cell {
+      display: none;
+    }
   }
 
   .size-cell {
@@ -499,6 +587,26 @@
 
   .name-cell {
     gap: 8px;
+  }
+}
+
+@container file-table (max-width: 420px) {
+  .table-header,
+  .file-row {
+    /* 窄容器仍给名称列留出图标和文字宽度，避免被勾选列挤没 */
+    grid-template-columns: 24px minmax(72px, 1fr) 80px 44px;
+  }
+
+  .with-conversation {
+    .table-header,
+    .file-row {
+      grid-template-columns: 24px minmax(72px, 1fr) 35% 44px;
+    }
+  }
+
+  .count-cell,
+  .entry-subtitle {
+    display: none;
   }
 }
 
