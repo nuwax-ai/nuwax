@@ -279,6 +279,8 @@ test('默认只要存在 test 分支就提取 dist，不校验是否比当前分
     assert.equal(resolved.commit, fixture.commit);
     assert.equal(resolved.branch, 'main');
     assert.equal(resolved.dirty, false);
+    assert.match(resolved.testCommit, /^[0-9a-f]{40}$/);
+    assert.match(resolved.testCommitAt, /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(
       fs.readFileSync(path.join(resolved.distDir, 'index.html'), 'utf8'),
       '<!doctype html><div>你好</div>\n',

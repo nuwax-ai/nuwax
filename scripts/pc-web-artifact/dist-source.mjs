@@ -151,11 +151,18 @@ export function extractTestDist(root, testRef) {
     if (!/^[0-9a-f]{40}$/.test(sourceCommit)) {
       throw new Error(`无法解析 ${testRef} 产物对应的源提交 ${distHash}`);
     }
+    const testCommit = runGit(root, ['rev-parse', testRef]);
+    const testCommitAt =
+      runGit(root, ['show', '-s', '--format=%cI', testRef], {
+        allowFailure: true,
+      }) || '未知';
     return {
       distDir,
       commit: sourceCommit,
       branch: testSourceBranch(root, testRef, sourceCommit),
       dirty: false,
+      testCommit,
+      testCommitAt,
       cleanup,
     };
   } catch (error) {

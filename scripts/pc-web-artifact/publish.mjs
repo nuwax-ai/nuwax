@@ -77,30 +77,42 @@ async function main() {
     return;
   }
   let artifact;
+  let testSource = null;
   if (options.build) {
     runBuild(ROOT);
     artifact = createArtifact({ root: ROOT });
   } else {
-    const source = resolveLatestTestDist(ROOT, {
+    testSource = resolveLatestTestDist(ROOT, {
       log: (message) => console.log(message),
     });
     try {
       console.log(
-        `[pc-web-artifact:publish] 已从${source.source}读取 dist（源提交 ${source.commit.slice(0, 12)}）`,
+        `[pc-web-artifact:publish] 已从${testSource.source}读取 dist（源提交 ${testSource.commit.slice(0, 12)}）`,
       );
       artifact = createArtifact({
         root: ROOT,
-        distDir: source.distDir,
-        commit: source.commit,
-        branch: source.branch,
-        dirty: source.dirty,
+        distDir: testSource.distDir,
+        commit: testSource.commit,
+        branch: testSource.branch,
+        dirty: testSource.dirty,
       });
     } finally {
-      source.cleanup();
+      testSource.cleanup();
     }
   }
+  if (testSource) {
+    console.log(
+      `[pc-web-artifact:publish] test 分支：${testSource.source} · 提交 ${testSource.testCommit.slice(0, 12)} · 打包时间 ${testSource.testCommitAt}`,
+    );
+  }
+  const versionText = [
+    artifact.versionInfo?.name,
+    artifact.versionInfo?.version,
+  ]
+    .filter(Boolean)
+    .join(' ');
   console.log(
-    `[pc-web-artifact:publish] 已生成 Build ${artifact.buildId} (${artifact.branch})`,
+    `[pc-web-artifact:publish] 产物信息：Build 号 ${artifact.buildId} · 版本号 ${versionText || '未知'} · 源分支 ${artifact.branch} · 源代码提交 ${artifact.commit.slice(0, 12)} · 构建时间 ${artifact.builtAt ?? '未知'}`,
   );
   console.log(
     `[pc-web-artifact:publish] zip: ${artifact.zipPath} (${artifact.size} bytes)`,

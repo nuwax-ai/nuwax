@@ -27,6 +27,8 @@ pnpm pc-web-artifact:publish -- --build      # 需要从零构建时：先跑 bu
 
 `--no-build` 仅作为旧参数兼容，等同默认行为。`--build` 会运行 `npm run build:prod:m`（主站构建 + 下载移动端 H5 到 `dist/m/`），并直接打包当前工作区的 `dist`，不读取 `test` 分支。
 
+打包输出会明确打印来源 `test` 分支、`test` 提交号与打包时间，以及产物的 Build 号、版本号、源分支、源代码提交和构建时间，便于确认本次上传的是哪一版 `test` 产物。
+
 默认流程的拒绝条件：
 
 - 内网远端没有 `test` 分支或拉取失败；无内网远端的本地仓库也没有本地 `test` 分支。
