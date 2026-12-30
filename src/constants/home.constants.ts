@@ -12,5 +12,5 @@ export const TENANT_CONFIG_INFO = 'TENANT_CONFIG_INFO';
 // 应用版本号存储 key
 export const APP_VERSION = 'APP_VERSION';
 
-// 会话流式恢复，以及未开伙伴或 IM WS 信道不通时的事件收集轮询基准间隔(ms)。
+// 会话流式恢复，以及未开伙伴时的事件收集轮询基准间隔(ms)。
 export const GLOBAL_POLLING_INTERVAL = 5000;

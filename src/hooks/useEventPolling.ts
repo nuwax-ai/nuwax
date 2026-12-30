@@ -24,7 +24,7 @@ import { Modal } from 'antd';
 import React, { useEffect, useRef, useSyncExternalStore } from 'react';
 import { useRequest } from 'umi';
 
-// 未开伙伴或 IM WS 实时信道不通时回退 5s；已开伙伴且 IM WS 已连通并订阅时降频到 30s。
+// 未开启伙伴时使用 5s；已开启伙伴时始终保持 30s（IM WS 断连由信道健康巡检自愈重连，不主动退回 5s）。
 const EVENT_POLLING_INTERVAL_FAST = GLOBAL_POLLING_INTERVAL;
 const EVENT_POLLING_INTERVAL_WITH_IM = 30_000;
 
@@ -32,16 +32,17 @@ export default function useEventPolling(): React.ReactElement | null {
   // 使用 Modal.useModal() 获取 modal 实例，支持动态主题
   const [modal, contextHolder] = Modal.useModal();
 
-  const { realtimeHealthy } = useSyncExternalStore(
+  const { partnerEnabled } = useSyncExternalStore(
     imRealtimeChannelState.subscribe,
     imRealtimeChannelState.getSnapshot,
     imRealtimeChannelState.getSnapshot,
   );
-  const pollingInterval = realtimeHealthy
+  const pollingInterval = partnerEnabled
     ? EVENT_POLLING_INTERVAL_WITH_IM
     : EVENT_POLLING_INTERVAL_FAST;
   const pollingIntervalRef = useRef(pollingInterval);
   pollingIntervalRef.current = pollingInterval;
+  const mountedPollingIntervalRef = useRef(pollingInterval);
   const prevPollingIntervalRef = useRef(pollingInterval);
   const prevIntervalGenerationRef = useRef(0);
 
@@ -213,6 +214,21 @@ export default function useEventPolling(): React.ReactElement | null {
               }
             }
           }
+        } else if (
+          pollingIntervalRef.current !== mountedPollingIntervalRef.current
+        ) {
+          // @ahooksjs/use-request@2.8.15 会将首次 config.pollingInterval 冻结在 run 闭包中；
+          // 周期已变化时，取消其旧定时器并改由 restartTimerRef 按最新周期续排。
+          const generation = generationRef.current;
+          pollingRef.current?.cancel();
+          clearRestartTimer();
+          restartTimerRef.current = setTimeout(() => {
+            restartTimerRef.current = null;
+            if (generation === generationRef.current && canPoll()) {
+              hasExecutedRef.current = true;
+              pollingRef.current?.run();
+            }
+          }, pollingIntervalRef.current);
         }
       },
       onError: () => {},
@@ -220,9 +236,9 @@ export default function useEventPolling(): React.ReactElement | null {
   );
   pollingRef.current = { run: startPolling, cancel: stopPolling };
 
-  // 伙伴启用状态或 IM WS 连通状态变化时动态切换轮询周期：
+  // 伙伴启用状态变化时动态切换轮询周期（IM WS 断连不退回 5s，由信道健康巡检自愈）：
   // 降级（30s→5s）立即补拉并切快；升级（5s→30s）重排到 30s 后。
-  // 请求在途或登录代次刚切换（synchronize 已重新起跑）时不重复触发。
+  // 请求在途时不 cancel，避免丢弃已发出的 batch 回包，由 onSuccess 按最新周期接管续排。
   useEffect(() => {
     const prevInterval = prevPollingIntervalRef.current;
     const prevGeneration = prevIntervalGenerationRef.current;

@@ -128,7 +128,7 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
     vi.useRealTimers();
   });
 
-  it('未开伙伴时真实 useRequest 每 5 秒轮询；开启伙伴并连上 IM 后切 30 秒，断开立即切回 5 秒', async () => {
+  it('未开伙伴时真实 useRequest 每 5 秒轮询；开启伙伴后保持 30 秒（IM 断开不退回 5 秒），关闭伙伴才切回 5 秒', async () => {
     login();
     renderHook(() => useEventPolling());
     await advance(0);
@@ -145,15 +145,28 @@ describe('全局通知真实 React / Umi request 生命周期', () => {
       await advance(interval - fastInterval);
       expect(collect).toHaveBeenCalledTimes(3);
 
+      // IM WS 断开时由信道健康巡检负责重连，batch 不主动退回 5 秒。
       act(() => {
         connListener?.('closed');
       });
+      await advance(fastInterval);
+      expect(collect).toHaveBeenCalledTimes(3);
+      await advance(interval - fastInterval);
+      expect(collect).toHaveBeenCalledTimes(4);
+
+      // 只有租户/菜单关闭伙伴时才切回 5 秒并立即补拉。
+      act(() => {
+        setPartnerAvailability({
+          workCommercialEdition: false,
+          hasImMenu: false,
+        });
+      });
       await advance(0);
-      expect(collect).toHaveBeenCalledTimes(4);
-      await advance(fastInterval - 1);
-      expect(collect).toHaveBeenCalledTimes(4);
-      await advance(1);
       expect(collect).toHaveBeenCalledTimes(5);
+      await advance(fastInterval - 1);
+      expect(collect).toHaveBeenCalledTimes(5);
+      await advance(1);
+      expect(collect).toHaveBeenCalledTimes(6);
     } finally {
       disposeIm();
     }

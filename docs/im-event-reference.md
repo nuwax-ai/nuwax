@@ -44,7 +44,7 @@ grep -nE "^\s+[A-Z_]+: [0-9]{4}," submodules/nuwax-im/nuwax-im-web/src/ws/protoc
 
 |  | batch 轮询 | IM 自定义事件 |
 | --- | --- | --- |
-| 入口 | `GET /api/notify/event/collect/batch`：未开伙伴或 IM WS 未连通时约每 5 秒一次；已开伙伴且 IM WS 已连通并完成订阅时约每 30 秒一次（已登录；客户端主窗口在后台继续，浏览器及独立窗口可见时运行） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
+| 入口 | `GET /api/notify/event/collect/batch`：未开伙伴时约每 5 秒一次；已开伙伴时固定约每 30 秒一次（IM WS 异常由信道巡检主动检测与自愈重连，不将 batch 退回 5 秒）（已登录；客户端主窗口在后台继续，浏览器及独立窗口可见时运行） | `window.__im.onCustomEvent(cb)`，对应 WS `MSG_CUSTOM_EVENT`(3007) |
 | 单条结构 | `data.eventList[]`：`{ type, event }` | `{ eventId, eventType, payload, ts }` |
 | 分发 | `eventBus.emit(type, event)` | `eventBus.emit(eventType, payload)` |
 | 消费标记 | 处理完调用 `GET /api/notify/event/clear` | 无（服务端不落库） |
