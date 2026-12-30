@@ -160,7 +160,14 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
                 onAuthExpiredChange?.(true);
                 stopRetry?.();
                 loadLog.authExpired();
-                void expireMicroAppSession(target, entry.name).catch((error) =>
+                void expireMicroAppSession(target, entry.name, {
+                  onRetained: () => {
+                    if (mounted) {
+                      authExpired = false;
+                      onAuthExpiredChange?.(false);
+                    }
+                  },
+                }).catch((error) =>
                   console.error('[micro-app] 认证跳转失败', error),
                 );
               }
@@ -324,6 +331,9 @@ const MicroAppHost: React.FC = () => {
   // 子应用滚动条统一「滚动时才出现」：样式锚点 styles.host + 本 hook 的事件委托
   const hostRef = useDelegatedScrollbarScrollShow();
   const imAuthExpiredRef = useRef(false);
+  const monitorRef = useRef<ReturnType<
+    typeof createImChannelHealthMonitor
+  > | null>(null);
   const resubscribedUnsubRef = useRef<(() => void) | undefined>();
   const partnerEnabled = workCommercialEdition && hasImMenu;
   // 已挂载实例在授权撤销或登出后也必须释放，不能仅隐藏路由出口。
@@ -381,7 +391,9 @@ const MicroAppHost: React.FC = () => {
       },
       prepareAuthSession: prepareMicroAppAuthSession,
     });
+    monitorRef.current = monitor;
     return () => {
+      monitorRef.current = null;
       monitor.dispose();
       resubscribedUnsubRef.current?.();
       resubscribedUnsubRef.current = undefined;
@@ -407,7 +419,11 @@ const MicroAppHost: React.FC = () => {
           onAuthExpiredChange={
             entry.name === 'nuwax-im-web'
               ? (expired) => {
+                  const wasExpired = imAuthExpiredRef.current;
                   imAuthExpiredRef.current = expired;
+                  if (wasExpired && !expired) {
+                    void monitorRef.current?.checkNow('interval');
+                  }
                 }
               : undefined
           }

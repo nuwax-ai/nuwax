@@ -211,12 +211,15 @@ describe('IM 信道健康巡检与自愈', () => {
     try {
       await monitor.checkNow('interval');
       expect(recoverConnection).toHaveBeenCalledTimes(1);
-      // 退避未满 60 秒不重试。
-      await vi.advanceTimersByTimeAsync(30_000);
+      // 第一次失败后退避 30 秒。
+      await vi.advanceTimersByTimeAsync(29_999);
       expect(recoverConnection).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(1);
       expect(recoverConnection).toHaveBeenCalledTimes(2);
-      await vi.advanceTimersByTimeAsync(60_000);
+      // 第二次失败后退避 60 秒，并升级 reload。
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(reloadMicroApp).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(30_000);
       expect(reloadMicroApp).toHaveBeenCalledOnce();
     } finally {
       monitor.dispose();
@@ -266,6 +269,61 @@ describe('IM 信道健康巡检与自愈', () => {
       }
     },
   );
+
+  it('多端踢线后短暂重连再被踢仍保留冷却，持续稳定连接满阈值才重置', async () => {
+    const recoverConnection = vi.fn(async () => true);
+    let connState: 'closed' | 'connected' = 'closed';
+    setChannelState('closed', true);
+    window.__im = {
+      customEventSubscriberCount: () => 1,
+      recoverConnection,
+      getHealthDiagnostics: () => ({
+        connState,
+        userId: '1',
+        kickedReason: connState === 'closed' ? 'too_many_devices' : null,
+        hasOpenSocket: connState === 'connected',
+        lastPongAt: Date.now(),
+        callActive: false,
+      }),
+    };
+    const monitor = createImChannelHealthMonitor(
+      createOptions({
+        kickedBackoffMs: [60_000, 180_000],
+        stableConnectionMs: 60_000,
+      }),
+    );
+    try {
+      await monitor.checkNow('interval');
+      expect(recoverConnection).toHaveBeenCalledTimes(1);
+
+      // 1 秒内短暂连接成功又被踢，不得立刻二次抢连。
+      connState = 'connected';
+      setChannelState('connected', true);
+      await vi.advanceTimersByTimeAsync(1_000);
+      connState = 'closed';
+      setChannelState('closed', true);
+      await monitor.checkNow('online');
+      expect(recoverConnection).toHaveBeenCalledTimes(1);
+
+      // 仍需等待 60s 冷却完成。
+      await vi.advanceTimersByTimeAsync(58_999);
+      expect(recoverConnection).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(recoverConnection).toHaveBeenCalledTimes(2);
+
+      // 第二次踢线冷却已升级为 180s；持续稳定 connected 满 60s 后冷却才重置。
+      connState = 'connected';
+      setChannelState('connected', true);
+      await monitor.checkNow('interval');
+      await vi.advanceTimersByTimeAsync(60_000);
+      connState = 'closed';
+      setChannelState('closed', true);
+      await monitor.checkNow('interval');
+      expect(recoverConnection).toHaveBeenCalledTimes(3);
+    } finally {
+      monitor.dispose();
+    }
+  });
 
   it.each([
     { kickedReason: 'account_disabled', rejectCode: null },

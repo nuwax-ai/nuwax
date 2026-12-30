@@ -27,6 +27,7 @@ export interface ImChannelHealthMonitorOptions {
   escalateReprobeMs?: number;
   normalBackoffMs?: readonly number[];
   kickedBackoffMs?: readonly number[];
+  stableConnectionMs?: number;
   now?: () => number;
 }
 
@@ -34,6 +35,7 @@ const DEFAULT_CHECK_INTERVAL_MS = 30_000;
 const DEFAULT_STALE_PONG_MS = 45_000;
 const DEFAULT_STALLED_CONNECTING_MS = 45_000;
 const DEFAULT_ESCALATE_REPROBE_MS = 120_000;
+const DEFAULT_STABLE_CONNECTION_MS = 60_000;
 const DEFAULT_NORMAL_BACKOFF_MS = [30_000, 60_000, 120_000, 300_000] as const;
 const DEFAULT_KICKED_BACKOFF_MS = [60_000, 180_000, 300_000] as const;
 
@@ -88,6 +90,8 @@ export function createImChannelHealthMonitor(
     options.escalateReprobeMs ?? DEFAULT_ESCALATE_REPROBE_MS;
   const normalBackoffMs = options.normalBackoffMs ?? DEFAULT_NORMAL_BACKOFF_MS;
   const kickedBackoffMs = options.kickedBackoffMs ?? DEFAULT_KICKED_BACKOFF_MS;
+  const stableConnectionMs =
+    options.stableConnectionMs ?? DEFAULT_STABLE_CONNECTION_MS;
   const now = options.now ?? (() => Date.now());
 
   let disposed = false;
@@ -95,27 +99,36 @@ export function createImChannelHealthMonitor(
   let lastConnState = imRealtimeChannelState.getSnapshot().connState;
   let unhealthySince: number | null =
     lastConnState === 'connected' ? null : now();
-  let lastRecoveryAt = 0;
+  let connectedSince: number | null =
+    lastConnState === 'connected' ? now() : null;
+  let lastNormalRecoveryAt = 0;
   let normalAttempt = 0;
+  let lastKickedRecoveryAt = 0;
   let kickedAttempt = 0;
   let consecutiveFailures = 0;
   let prevHostVisible = getHostVisibility();
 
-  const resetRecoveryState = () => {
+  const resetNormalRecoveryState = () => {
     unhealthySince = null;
-    lastRecoveryAt = 0;
+    lastNormalRecoveryAt = 0;
     normalAttempt = 0;
-    kickedAttempt = 0;
     consecutiveFailures = 0;
   };
 
+  const resetKickedCooldown = () => {
+    lastKickedRecoveryAt = 0;
+    kickedAttempt = 0;
+  };
+
   const canAttemptNormal = (ts: number) =>
-    lastRecoveryAt === 0 ||
-    ts - lastRecoveryAt >= backoffDelay(normalBackoffMs, normalAttempt);
+    lastNormalRecoveryAt === 0 ||
+    ts - lastNormalRecoveryAt >=
+      backoffDelay(normalBackoffMs, Math.max(0, normalAttempt - 1));
 
   const canAttemptKicked = (ts: number) =>
-    lastRecoveryAt === 0 ||
-    ts - lastRecoveryAt >= backoffDelay(kickedBackoffMs, kickedAttempt);
+    lastKickedRecoveryAt === 0 ||
+    ts - lastKickedRecoveryAt >=
+      backoffDelay(kickedBackoffMs, Math.max(0, kickedAttempt - 1));
 
   const runCheck = async (
     trigger: ImHealthCheckTrigger = 'interval',
@@ -138,7 +151,7 @@ export function createImChannelHealthMonitor(
 
       if (!options.isImMounted() || !im) {
         if (!canAttemptNormal(ts)) return;
-        lastRecoveryAt = ts;
+        lastNormalRecoveryAt = ts;
         normalAttempt += 1;
         if (!options.isImMounted()) {
           options.ensureMounted();
@@ -182,7 +195,13 @@ export function createImChannelHealthMonitor(
         trigger === 'online';
 
       if (diag.connState === 'connected') {
-        resetRecoveryState();
+        resetNormalRecoveryState();
+        if (connectedSince === null) {
+          connectedSince = ts;
+        } else if (ts - connectedSince >= stableConnectionMs) {
+          // 仅在持续稳定连接满阈值后重置多端踢线冷却，避免短暂重连绕过冷却导致互踢。
+          resetKickedCooldown();
+        }
         const stalePong =
           typeof diag.lastPongAt === 'number' &&
           diag.lastPongAt > 0 &&
@@ -199,6 +218,7 @@ export function createImChannelHealthMonitor(
       }
 
       if (unhealthySince === null) unhealthySince = ts;
+      connectedSince = null;
       const unhealthyMs = ts - unhealthySince;
 
       if (
@@ -218,7 +238,7 @@ export function createImChannelHealthMonitor(
           !diag.callActive &&
           canAttemptNormal(ts)
         ) {
-          lastRecoveryAt = ts;
+          lastNormalRecoveryAt = ts;
           normalAttempt += 1;
           if (consecutiveFailures >= 2 && !options.isImActive()) {
             consecutiveFailures = 0;
@@ -247,7 +267,7 @@ export function createImChannelHealthMonitor(
 
       if (diag.connState === 'idle') {
         if (diag.authProbe === 'probing' || !canAttemptNormal(ts)) return;
-        lastRecoveryAt = ts;
+        lastNormalRecoveryAt = ts;
         normalAttempt += 1;
         if (
           (typeof im.recoverConnection !== 'function' ||
@@ -288,7 +308,7 @@ export function createImChannelHealthMonitor(
 
       if (isKickedLimit(diag)) {
         if (!isForegroundVisible() || !canAttemptKicked(ts)) return;
-        lastRecoveryAt = ts;
+        lastKickedRecoveryAt = ts;
         kickedAttempt += 1;
         if (typeof im.recoverConnection === 'function') {
           const ok = await im
@@ -307,7 +327,7 @@ export function createImChannelHealthMonitor(
       }
 
       if (!canAttemptNormal(ts)) return;
-      lastRecoveryAt = ts;
+      lastNormalRecoveryAt = ts;
       normalAttempt += 1;
       if (options.prepareAuthSession) {
         const sessionOk = await options.prepareAuthSession().catch(() => true);
@@ -354,9 +374,13 @@ export function createImChannelHealthMonitor(
     if (nextState === lastConnState) return;
     lastConnState = nextState;
     if (nextState === 'connected') {
-      resetRecoveryState();
-    } else if (unhealthySince === null) {
-      unhealthySince = now();
+      resetNormalRecoveryState();
+      connectedSince = now();
+    } else {
+      connectedSince = null;
+      if (unhealthySince === null) {
+        unhealthySince = now();
+      }
     }
   });
 
@@ -370,9 +394,8 @@ export function createImChannelHealthMonitor(
     if (document.visibilityState === 'visible') void runCheck('visibility');
   };
   const onOnline = () => {
-    lastRecoveryAt = 0;
+    lastNormalRecoveryAt = 0;
     normalAttempt = 0;
-    kickedAttempt = 0;
     void runCheck('online');
   };
 

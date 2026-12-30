@@ -45,10 +45,13 @@ export function resolveMicroAppAuthTarget(raw: string): string | null {
 export async function expireMicroAppSession(
   raw: string,
   microApp?: string,
-  options?: { skipRecheck?: boolean },
+  options?: { skipRecheck?: boolean; onRetained?: () => void },
 ): Promise<void> {
   const target = resolveMicroAppAuthTarget(raw);
-  if (!target) return;
+  if (!target) {
+    options?.onRetained?.();
+    return;
+  }
   const expire = async () => {
     clearStoragePreservingUserPrefs();
     clearLoginStatusCache();
@@ -75,7 +78,7 @@ export async function expireMicroAppSession(
       void expire().catch((error) =>
         console.warn('[micro-app] 认证跳转失败', error),
       );
-    })
+    }, options?.onRetained)
   )
     return;
   await expire();

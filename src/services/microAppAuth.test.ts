@@ -49,7 +49,8 @@ describe('微应用会话失效', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('桌面会话仍有效时不清理或跳转', async () => {
+  it('桌面会话仍有效时不清理或跳转，并触发 onRetained', async () => {
+    const onRetained = vi.fn();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -62,14 +63,31 @@ describe('微应用会话失效', () => {
     await expireMicroAppSession(
       'https://login.example.com/login',
       'nuwax-im-web',
+      { onRetained },
     );
-    await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onRetained).toHaveBeenCalledOnce());
+    expect(fetch).toHaveBeenCalledOnce();
     expect(mocks.clearStorage).not.toHaveBeenCalled();
     expect(mocks.clear).not.toHaveBeenCalled();
     expect(mocks.navigate).not.toHaveBeenCalled();
   });
 
-  it('桌面会话确实失效时清理并跳转', async () => {
+  it('桌面复核网络失败时保留会话并触发 onRetained', async () => {
+    const onRetained = vi.fn();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('network')));
+    const { expireMicroAppSession } = await import('./microAppAuth');
+    await expireMicroAppSession(
+      'https://login.example.com/login',
+      'nuwax-im-web',
+      { onRetained },
+    );
+    await vi.waitFor(() => expect(onRetained).toHaveBeenCalledOnce());
+    expect(mocks.clearStorage).not.toHaveBeenCalled();
+    expect(mocks.navigate).not.toHaveBeenCalled();
+  });
+
+  it('桌面会话确实失效时清理并跳转，不触发 onRetained', async () => {
+    const onRetained = vi.fn();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({ status: 401, ok: false }),
@@ -78,6 +96,7 @@ describe('微应用会话失效', () => {
     await expireMicroAppSession(
       'https://login.example.com/login',
       'nuwax-im-web',
+      { onRetained },
     );
     await vi.waitFor(() =>
       expect(mocks.navigate).toHaveBeenCalledWith(
@@ -85,6 +104,7 @@ describe('微应用会话失效', () => {
         { force: true },
       ),
     );
+    expect(onRetained).not.toHaveBeenCalled();
     expect(mocks.clearStorage).toHaveBeenCalledOnce();
     expect(mocks.clear).toHaveBeenCalledWith(
       expect.objectContaining({
