@@ -58,28 +58,38 @@ export function createArtifact({
   root,
   distDir = path.join(root, 'dist'),
   outDir = path.join(root, 'artifacts/pc-web'),
+  commit: providedCommit,
+  branch: providedBranch,
+  dirty: providedDirty,
 } = {}) {
-  const commit = git(root, ['rev-parse', 'HEAD']).toLowerCase();
+  const commit = (
+    providedCommit ?? git(root, ['rev-parse', 'HEAD'])
+  ).toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(commit))
     throw new Error('无法取得当前 HEAD commit');
 
-  let branch = null;
-  try {
-    branch = git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']) || null;
-  } catch {
-    branch = null;
+  let branch = providedBranch ?? null;
+  if (!branch) {
+    try {
+      branch = git(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']) || null;
+    } catch {
+      branch = null;
+    }
   }
   if (!branch) throw new Error('当前是 detached HEAD，请在分支上执行');
 
   // 工作区允许有未提交改动，dirty 会写入 latest.json 供使用方识别。
-  const dirty = Boolean(
-    git(root, [
-      'status',
-      '--porcelain',
-      '--untracked-files=no',
-      '--ignore-submodules=none',
-    ]),
-  );
+  const dirty =
+    providedDirty !== undefined
+      ? Boolean(providedDirty)
+      : Boolean(
+          git(root, [
+            'status',
+            '--porcelain',
+            '--untracked-files=no',
+            '--ignore-submodules=none',
+          ]),
+        );
 
   const indexFile = path.join(distDir, 'index.html');
   if (
@@ -88,6 +98,17 @@ export function createArtifact({
     fs.statSync(indexFile).size === 0
   ) {
     throw new Error('dist/index.html 不存在或为空，请先构建生产产物');
+  }
+
+  const mobileIndexFile = path.join(distDir, 'm/index.html');
+  if (
+    !fs.existsSync(mobileIndexFile) ||
+    !fs.statSync(mobileIndexFile).isFile() ||
+    fs.statSync(mobileIndexFile).size === 0
+  ) {
+    throw new Error(
+      'dist/m/index.html 不存在或为空，请使用 npm run build:prod:m 构建（含移动端 H5 产物）',
+    );
   }
 
   const versionFile = path.join(distDir, 'version.json');

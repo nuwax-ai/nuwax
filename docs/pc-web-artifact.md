@@ -10,20 +10,31 @@
 pnpm pc-web-artifact:publish
 ```
 
-默认依次执行：
+主要使用场景：先通过 `deploy_test_clean.sh` 提测，`dist` 已提交在内网最新的 `test` 分支；随后直接读取该分支的 `dist` 打包同步到 S3，不重新构建，也不把 `dist` 检出到工作区。默认流程依次执行：
 
-1. 运行现有 `npm run build:prod`
-2. 校验 `dist` 后生成 zip
-3. 上传 zip 到 S3 并回读校验
-4. 最后上传全局 `latest.json`
+1. fetch 内网远端最新的 `test` 分支（`origin` 指向内网 GitLab 时直接使用 `origin`，也支持单独的 `gitlab` remote），读取并校验其中的 `dist`（要求包含 `dist/m/index.html`）后生成 zip
+2. 上传 zip 到 S3 并回读校验
+3. 最后上传全局 `latest.json`
 
 常用选项：
 
 ```bash
-pnpm pc-web-artifact:publish -- --no-build   # 不构建，直接使用现有 dist
-pnpm pc-web-artifact:publish -- --no-s3      # 只构建并生成本地 zip，不访问 S3
-pnpm pc-web-artifact:publish -- --dry-run    # 正常构建和打包，只打印上传计划
+pnpm pc-web-artifact:publish                 # 从最新 test 分支读取 dist 打包并同步 S3
+pnpm pc-web-artifact:publish -- --dry-run    # 只打包并打印上传计划，不访问 S3
+pnpm pc-web-artifact:publish -- --no-s3      # 只生成本地 zip，不访问 S3
+pnpm pc-web-artifact:publish -- --build      # 需要从零构建时：先跑 build:prod:m 再打包当前工作区 dist
 ```
+
+`--no-build` 仅作为旧参数兼容，等同默认行为。`--build` 会运行 `npm run build:prod:m`（主站构建 + 下载移动端 H5 到 `dist/m/`），并直接打包当前工作区的 `dist`，不读取 `test` 分支。
+
+打包输出会明确打印来源 `test` 分支、`test` 提交号与打包时间，以及产物的 Build 号、版本号、源分支、源代码提交和构建时间，便于确认本次上传的是哪一版 `test` 产物。
+
+默认流程的拒绝条件：
+
+- 内网远端没有 `test` 分支或拉取失败；无内网远端的本地仓库也没有本地 `test` 分支。
+- `test` 分支的 `dist` 缺少 `dist/m/index.html` 或 `dist/version.json`。
+
+可用 `NUWAX_PC_WEB_TEST_REMOTE` 指定拉取 `test` 的内网远端名。
 
 `pnpm` 会保留 `--` 分隔符，`npm run` 会吞掉，脚本两种写法都接受。
 
@@ -50,10 +61,10 @@ pnpm pc-web-artifact:download -- --url https://example.com/latest.json
 
 ## 约束
 
-- Build 号取当前 HEAD commit 的前 12 位；`latest.json` 中的 `version` 原样保存 `dist/version.json`。
-- 分支取当前 git 分支，记录在 `latest.json`；detached HEAD 直接报错。
-- 要求 `dist/index.html` 存在，且 `dist/version.json.gitHash` 匹配当前 HEAD。
-- 允许工作区存在未提交改动，`latest.json` 会用 `dirty: true` 标记；建议正式发布前提交源码。
+- 默认流程的 Build 号取 `test` 分支 `dist/version.json.gitHash` 对应的源提交前 12 位，`latest.json` 中的 `version` 原样保存 `dist/version.json`，不校验 `test` 是否比当前分支更新。`--build` 流程取当前 HEAD。
+- 默认流程的分支取产物对应的源分支（当前分支与源提交一致时取当前分支，否则从 test 分支提交信息解析），`--build` 取当前 git 分支；detached HEAD 直接报错。
+- 要求 `dist/index.html` 与 `dist/m/index.html` 存在且非空，且 `dist/version.json.gitHash` 与产物源提交一致。
+- `--build` 允许工作区存在未提交改动，`latest.json` 会用 `dirty: true` 标记；建议正式发布前提交源码。默认从 `test` 分支取已提交产物，记录 `dirty: false`。
 - 同一 Build 的远端 zip 已存在且 SHA-256 相同则复用；内容不同则拒绝覆盖。`dist/version.json` 含 `buildAt`，同一 commit 重新构建可能产生不同字节，需要新提交或删除远端旧 Build。
 
 ## S3 位置
@@ -117,6 +128,7 @@ node --test tests/pcWebArtifact.node.mjs
 ## 代码结构
 
 - `scripts/pc-web-artifact/artifact.mjs`：校验并生成 PC Web 产物 zip
+- `scripts/pc-web-artifact/dist-source.mjs`：拉取最新 `test` 分支并把其中的 `dist` 提取到临时目录
 - `scripts/pc-web-artifact/zip.mjs`：无额外依赖的 ZIP 写入
 - `scripts/pc-web-artifact/s3.mjs`：S3 上传、校验与 `latest.json`
 - `scripts/pc-web-artifact/publish.mjs`：发布命令入口
