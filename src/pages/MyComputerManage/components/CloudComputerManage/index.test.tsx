@@ -11,8 +11,12 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CloudComputerManage from './index';
 
 vi.mock('./index.less', () => ({ default: {} }));
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock('umi', () => ({ history: { push } }));
+const { openBusinessRouteWindow } = vi.hoisted(() => ({
+  openBusinessRouteWindow: vi.fn(),
+}));
+vi.mock('@/utils/hostBridge/openBusinessRouteWindow', () => ({
+  openBusinessRouteWindow,
+}));
 vi.mock('@/components/base/SvgIcon', () => ({ default: () => null }));
 vi.mock('@/components/custom/Loading', () => ({
   default: () => <div>PC.Common.Global.loading</div>,
@@ -233,8 +237,8 @@ it('仅展示云电脑，自动选中并加载当前目录列表', async () => {
   expect(screen.getByText('brief.md')).toBeInTheDocument();
 });
 
-it('点击关联会话主题跳转到对应会话，不进入文件夹', async () => {
-  push.mockReset();
+it('点击关联会话主题在新页签打开对应会话，不进入文件夹', async () => {
+  openBusinessRouteWindow.mockReset();
   listSandboxFiles.mockResolvedValue({
     ...listResponse,
     data: {
@@ -260,7 +264,7 @@ it('点击关联会话主题跳转到对应会话，不进入文件夹', async (
   fireEvent.keyDown(link, { key: 'Enter' });
   fireEvent.click(link);
   await act(async () => {});
-  expect(push).toHaveBeenCalledWith('/home/chat/1475021/57');
+  expect(openBusinessRouteWindow).toHaveBeenCalledWith('/home/chat/1475021/57');
   expect(listSandboxFiles).toHaveBeenCalledTimes(1);
 });
 

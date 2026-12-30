@@ -32,6 +32,7 @@ import {
 } from '@/services/sandboxResources';
 import type { RequestResponse } from '@/types/interfaces/request';
 import { getBusinessFileRequestAuth } from '@/utils/businessAuth';
+import { openBusinessRouteWindow } from '@/utils/hostBridge/openBusinessRouteWindow';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -72,7 +73,6 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { history } from 'umi';
 import { isOnlineGlobalComputer } from '../../useCloudComputers';
 import styles from './index.less';
 
@@ -1872,7 +1872,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 // 阻止冒泡，避免跳转会话时同时进入文件夹
                 onClick={(event) => {
                   event.stopPropagation();
-                  history.push(
+                  void openBusinessRouteWindow(
                     `/home/chat/${conversation.id}/${conversation.agentId}`,
                   );
                 }}
