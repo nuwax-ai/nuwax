@@ -15,6 +15,7 @@ import {
   publishArtifact,
   resolveS3Config,
 } from '../scripts/pc-web-artifact/s3.mjs';
+import { resolveLatestTestDist } from '../scripts/pc-web-artifact/dist-source.mjs';
 
 const OBJECT_PREFIX = 'nuwax-frontend/';
 const latestKey = `${OBJECT_PREFIX}latest.json`;
@@ -54,6 +55,8 @@ function createRepository(t) {
     '<!doctype html><div>你好</div>\n',
   );
   fs.writeFileSync(path.join(dist, 'assets/app.js'), 'console.log(42);\n');
+  fs.mkdirSync(path.join(dist, 'm'), { recursive: true });
+  fs.writeFileSync(path.join(dist, 'm/index.html'), '<div>mobile h5</div>\n');
   fs.writeFileSync(path.join(dist, '.DS_Store'), 'skip me');
   fs.writeFileSync(
     path.join(dist, 'version.json'),
@@ -166,7 +169,12 @@ test('zip 根目录是 dist 内容，不含 .DS_Store，且相同 dist 产物字
     .trim()
     .split('\n')
     .sort();
-  assert.deepEqual(entries, ['assets/app.js', 'index.html', 'version.json']);
+  assert.deepEqual(entries, [
+    'assets/app.js',
+    'index.html',
+    'm/index.html',
+    'version.json',
+  ]);
   assert.equal(
     execFileSync('unzip', ['-t', first.zipPath], {
       encoding: 'utf8',
@@ -182,6 +190,19 @@ test('zip 根目录是 dist 内容，不含 .DS_Store，且相同 dist 产物字
     fs.readFileSync(path.join(fixture.dist, 'index.html'), 'utf8'),
   );
   assert.equal(fs.existsSync(path.join(extracted, '.DS_Store')), false);
+});
+
+test('缺少 dist/m 移动端 H5 产物时拒绝打包', (t) => {
+  const fixture = createRepository(t);
+  fs.rmSync(path.join(fixture.dist, 'm'), { recursive: true, force: true });
+  assert.throws(
+    () =>
+      createArtifact({
+        root: fixture.root,
+        outDir: path.join(fixture.root, 'out'),
+      }),
+    /dist\/m\/index\.html 不存在或为空/,
+  );
 });
 
 test('来源不匹配和 detached HEAD 阻断，工作区脏只记录标记', (t) => {
@@ -221,6 +242,115 @@ test('来源不匹配和 detached HEAD 阻断，工作区脏只记录标记', (t
       }),
     /detached HEAD/,
   );
+});
+
+function publishTestBranch(fixture, sourceCommit) {
+  const version = JSON.parse(
+    fs.readFileSync(path.join(fixture.dist, 'version.json'), 'utf8'),
+  );
+  fs.writeFileSync(
+    path.join(fixture.dist, 'version.json'),
+    `${JSON.stringify({ ...version, gitHash: sourceCommit.slice(0, 12) }, null, 2)}\n`,
+  );
+  fixture.git(['checkout', '-b', 'test']);
+  fixture.git(['add', '-f', 'dist']);
+  fixture.git([
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '--no-verify',
+    '-m',
+    `chore(deploy): build test from main@${sourceCommit.slice(0, 9)}`,
+  ]);
+}
+
+test('默认从 test 分支提取 dist 并校验与当前分支的关系', (t) => {
+  const fixture = createRepository(t);
+  assert.throws(
+    () => resolveLatestTestDist(fixture.root, { env: {} }),
+    /未找到 test 分支/,
+  );
+
+  publishTestBranch(fixture, fixture.commit);
+  fixture.git(['checkout', 'main']);
+  fs.rmSync(fixture.dist, { recursive: true, force: true });
+  const resolved = resolveLatestTestDist(fixture.root, { env: {} });
+  try {
+    assert.equal(resolved.commit, fixture.commit);
+    assert.equal(resolved.branch, 'main');
+    assert.equal(resolved.dirty, false);
+    assert.equal(
+      fs.readFileSync(path.join(resolved.distDir, 'index.html'), 'utf8'),
+      '<!doctype html><div>你好</div>\n',
+    );
+    assert.equal(
+      fs.readFileSync(path.join(resolved.distDir, 'm/index.html'), 'utf8'),
+      '<div>mobile h5</div>\n',
+    );
+  } finally {
+    resolved.cleanup();
+  }
+
+  // test 产物来自当前分支之后的提交时拒绝发布。
+  fixture.git(['checkout', '-b', 'ahead']);
+  fs.writeFileSync(path.join(fixture.root, 'src/app.txt'), 'newer\n');
+  fixture.git(['add', '.']);
+  fixture.git(['-c', 'commit.gpgsign=false', 'commit', '-m', 'newer']);
+  const newer = fixture.git(['rev-parse', 'HEAD']);
+  fixture.git(['checkout', '-B', 'test']);
+  fs.mkdirSync(fixture.dist, { recursive: true });
+  fs.writeFileSync(
+    path.join(fixture.dist, 'index.html'),
+    '<!doctype html><div>newer</div>\n',
+  );
+  fs.mkdirSync(path.join(fixture.dist, 'm'), { recursive: true });
+  fs.writeFileSync(path.join(fixture.dist, 'm/index.html'), 'newer m\n');
+  fs.writeFileSync(
+    path.join(fixture.dist, 'version.json'),
+    `${JSON.stringify({ name: 'fixture-web', version: '9.8.7', gitHash: newer.slice(0, 12) }, null, 2)}\n`,
+  );
+  fixture.git(['add', '-f', 'dist']);
+  fixture.git([
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '--no-verify',
+    '-m',
+    `chore(deploy): build test from main@${newer.slice(0, 9)}`,
+  ]);
+  fixture.git(['checkout', 'main']);
+  assert.throws(
+    () => resolveLatestTestDist(fixture.root, { env: {} }),
+    /比当前分支更新/,
+  );
+});
+
+test('origin 指向内网 GitLab 时直接从 origin 拉取最新 test', (t) => {
+  const fixture = createRepository(t);
+  publishTestBranch(fixture, fixture.commit);
+  const remote = path.join(fixture.root, 'origin.git');
+  execFileSync('git', ['init', '--bare', remote], {
+    encoding: 'utf8',
+    stdio: 'pipe',
+  });
+  fixture.git(['remote', 'add', 'origin', remote]);
+  fixture.git(['push', 'origin', 'refs/heads/test:refs/heads/test']);
+  fixture.git(['checkout', 'main']);
+  fixture.git(['branch', '-D', 'test']);
+  fs.rmSync(fixture.dist, { recursive: true, force: true });
+
+  const resolved = resolveLatestTestDist(fixture.root, { env: {} });
+  try {
+    assert.equal(resolved.testRef, 'refs/remotes/origin/test');
+    assert.equal(resolved.commit, fixture.commit);
+    assert.equal(resolved.branch, 'main');
+    assert.equal(
+      fs.readFileSync(path.join(resolved.distDir, 'm/index.html'), 'utf8'),
+      '<div>mobile h5</div>\n',
+    );
+  } finally {
+    resolved.cleanup();
+  }
 });
 
 test('S3 默认配置复用 nuwax-packages 并隔离到 nuwax-frontend 前缀', () => {
@@ -554,23 +684,28 @@ test('下载文件校验失败时不保留目标 zip', async (t) => {
   assert.deepEqual(fs.readdirSync(outDir), []);
 });
 
-test('CLI 同时接受 npm 吞掉和 pnpm 保留的 -- 分隔符', () => {
+test('CLI 默认不构建，--build 才从零构建，同时接受 -- 分隔符', () => {
   assert.deepEqual(parsePublishArguments(['--no-s3']), {
     help: false,
-    noBuild: false,
+    build: false,
     noS3: true,
     dryRun: false,
   });
   assert.deepEqual(parsePublishArguments(['--', '--no-s3']), {
     help: false,
-    noBuild: false,
+    build: false,
     noS3: true,
     dryRun: false,
   });
-  assert.equal(parsePublishArguments([]).noBuild, false);
-  assert.equal(parsePublishArguments(['--no-build']).noBuild, true);
+  assert.equal(parsePublishArguments([]).build, false);
+  assert.equal(parsePublishArguments(['--build']).build, true);
+  assert.equal(parsePublishArguments(['--no-build']).build, false);
   assert.equal(parsePublishArguments(['--help']).help, true);
   assert.throws(() => parsePublishArguments(['publish']), /未知参数/);
+  assert.throws(
+    () => parsePublishArguments(['--build', '--no-build']),
+    /不能与 --no-build 同时使用/,
+  );
   assert.throws(
     () => parsePublishArguments(['--no-s3', '--dry-run']),
     /不能与 --dry-run/,
