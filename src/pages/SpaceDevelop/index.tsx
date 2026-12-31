@@ -98,6 +98,7 @@ const SpaceDevelop: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   // 当 select 改变时同步 URL
   const { aiOSCommercialEdition } = useCommercialEdition();
+  // 商用版过滤掉商用智能体
   const agentTypeOptions = AGENT_TYPE_LIST.filter(
     (item) => aiOSCommercialEdition || !isCommercialAgentType(item.value),
   );
