@@ -241,14 +241,14 @@
 /* 表头与行共用列宽，保证各列对齐 */
 .table-header,
 .file-row {
-  grid-template-columns: 32px minmax(0, 1fr) 80px 90px 130px 76px;
+  grid-template-columns: 32px minmax(0, 1fr) 80px 90px 156px 76px;
 }
 
 /* 关联会话列占固定比例，超长主题单行省略 */
 .with-conversation {
   .table-header,
   .file-row {
-    grid-template-columns: 32px minmax(0, 1fr) 80px 25% 90px 130px 76px;
+    grid-template-columns: 32px minmax(0, 1fr) 80px 25% 90px 156px 76px;
   }
 }
 
@@ -525,7 +525,7 @@
   .with-conversation {
     .table-header,
     .file-row {
-      grid-template-columns: 28px minmax(0, 1fr) 64px 25% 72px 110px 56px;
+      grid-template-columns: 28px minmax(0, 1fr) 64px 25% 72px 148px 56px;
       gap: 6px;
       padding-right: 10px;
       padding-left: 10px;
@@ -536,7 +536,7 @@
 @container file-table (max-width: 760px) {
   .table-header,
   .file-row {
-    grid-template-columns: 28px minmax(0, 1fr) 64px 72px 100px 56px;
+    grid-template-columns: 28px minmax(0, 1fr) 64px 72px 140px 56px;
     gap: 6px;
     padding-right: 10px;
     padding-left: 10px;
@@ -545,7 +545,7 @@
   .with-conversation {
     .table-header,
     .file-row {
-      grid-template-columns: 28px minmax(0, 1fr) 64px 22% 100px 56px;
+      grid-template-columns: 28px minmax(0, 1fr) 64px 22% 140px 56px;
     }
 
     .size-cell {
@@ -557,7 +557,7 @@
 @container file-table (max-width: 560px) {
   .table-header,
   .file-row {
-    grid-template-columns: 24px minmax(72px, 1fr) 56px 80px 44px;
+    grid-template-columns: 24px minmax(72px, 1fr) 56px 132px 44px;
     padding-right: 8px;
     padding-left: 8px;
   }
@@ -586,7 +586,7 @@
   .table-header,
   .file-row {
     /* 窄容器仍给名称列留出图标和文字宽度，避免被勾选列挤没 */
-    grid-template-columns: 24px minmax(72px, 1fr) 80px 44px;
+    grid-template-columns: 24px minmax(72px, 1fr) 132px 44px;
   }
 
   .with-conversation {

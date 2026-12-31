@@ -433,16 +433,13 @@ const formatGb = (bytes: number): string => {
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
 
+/** 修改时间固定展示完整年月日，避免当年文件只剩月日时分。 */
 const formatModified = (mtimeMs?: number | null): string => {
   if (mtimeMs === null || mtimeMs === undefined) return '-';
   const date = new Date(mtimeMs);
   if (Number.isNaN(date.getTime())) return '-';
   const monthDay = `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
   const hourMinute = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  const now = new Date();
-  if (date.getFullYear() === now.getFullYear()) {
-    return `${monthDay} ${hourMinute}`;
-  }
   return `${date.getFullYear()}-${monthDay} ${hourMinute}`;
 };
 
