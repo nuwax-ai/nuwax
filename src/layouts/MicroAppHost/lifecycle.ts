@@ -7,6 +7,9 @@ export interface MicroAppHandle {
 /** 同名应用先完整卸载再重挂，覆盖显式刷新和 React StrictMode 的异步竞态。 */
 export function createMicroAppLifecycleQueue() {
   const queues = new Map<string, Promise<void>>();
+  // Vite 微应用异步求值时读取 qiankun 的全局 window.proxy；不同应用
+  // 同时启动会互相覆盖该指针，导致生命周期注册到另一个应用的沙箱。
+  let startup: Promise<void> = Promise.resolve();
 
   return {
     acquire(
@@ -21,11 +24,18 @@ export function createMicroAppLifecycleQueue() {
       const released = new Promise<void>((resolve) => {
         release = resolve;
       });
-      const ready = previous.then(async () => {
-        if (disposed) return null;
-        handle = await load();
-        await handle.mountPromise;
-        return disposed ? null : handle;
+      const ready = previous.then(() => {
+        const current = startup.then(async () => {
+          if (disposed) return null;
+          handle = await load();
+          await handle.mountPromise;
+          return disposed ? null : handle;
+        });
+        startup = current.then(
+          () => undefined,
+          () => undefined,
+        );
+        return current;
       });
       let updateTail: Promise<unknown> = ready;
       const finished = released.then(async () => {

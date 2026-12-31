@@ -1,6 +1,7 @@
 import { TENANT_CONFIG_INFO } from '@/constants/home.constants';
 import { STORAGE_KEYS } from '@/constants/theme.constants';
 import { apiTenantConfig } from '@/services/account';
+import { syncTenantPartnerAvailability } from '@/services/imEventBridge';
 import { unifiedThemeService } from '@/services/unifiedThemeService';
 import type { TenantConfigInfo } from '@/types/interfaces/login';
 import { initializeWithFallback } from '@/utils/styleInitializer';
@@ -42,6 +43,7 @@ export default () => {
       setLoadEnd(true);
 
       if (!result) {
+        syncTenantPartnerAvailability(null);
         setLastConfigFetch({ at: Date.now(), ok: false });
         console.warn('Tenant configuration interface returned empty data');
         await initializeWithFallback('租户配置为空');
@@ -49,6 +51,7 @@ export default () => {
       }
 
       setTenantConfigInfo(result);
+      syncTenantPartnerAvailability(result);
       setLastConfigFetch({ at: Date.now(), ok: true });
       localStorage.setItem(TENANT_CONFIG_INFO, JSON.stringify(result));
       if (result.authType !== null) {
@@ -118,6 +121,7 @@ export default () => {
     if (!!tenantConfigInfoString) {
       const tenantConfigInfo = JSON.parse(tenantConfigInfoString);
       setTenantConfigInfo(tenantConfigInfo);
+      syncTenantPartnerAvailability(tenantConfigInfo);
       setFavicon(tenantConfigInfo.faviconUrl);
     }
   }, [setTenantConfigInfo]);

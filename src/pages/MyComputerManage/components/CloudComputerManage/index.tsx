@@ -32,6 +32,7 @@ import {
 } from '@/services/sandboxResources';
 import type { RequestResponse } from '@/types/interfaces/request';
 import { getBusinessFileRequestAuth } from '@/utils/businessAuth';
+import { openBusinessRouteWindow } from '@/utils/hostBridge/openBusinessRouteWindow';
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -72,6 +73,7 @@ import React, {
   useState,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { isOnlineGlobalComputer } from '../../useCloudComputers';
 import styles from './index.less';
 
 const { confirm } = Modal;
@@ -103,7 +105,7 @@ interface CloudComputerClipboardItem {
 let computerClipboard: CloudComputerClipboardItem | null = null;
 
 /** 文件列表单行固定高度，需与样式 .file-row height 保持一致 */
-const FILE_ROW_HEIGHT = 68;
+const FILE_ROW_HEIGHT = 52;
 /** 超过该条数后启用虚拟滚动 */
 const FILE_LIST_VIRTUALIZE_THRESHOLD = 80;
 
@@ -246,13 +248,31 @@ const TEXT_PREVIEW_EXTENSIONS = new Set([
   'cjs',
   'ts',
   'tsx',
+  'mts',
+  'cts',
+  'uts',
   'css',
   'less',
   'scss',
   'sass',
+  'styl',
+  'stylus',
+  'postcss',
+  'pcss',
   'html',
   'htm',
   'vue',
+  'nvue',
+  'uvue',
+  'wxml',
+  'wxss',
+  'wxs',
+  'axml',
+  'acss',
+  'sjs',
+  'swan',
+  'ttml',
+  'ttss',
   'xml',
   'yaml',
   'yml',
@@ -413,16 +433,13 @@ const formatGb = (bytes: number): string => {
 
 const pad2 = (value: number): string => String(value).padStart(2, '0');
 
+/** 修改时间固定展示完整年月日，避免当年文件只剩月日时分。 */
 const formatModified = (mtimeMs?: number | null): string => {
   if (mtimeMs === null || mtimeMs === undefined) return '-';
   const date = new Date(mtimeMs);
   if (Number.isNaN(date.getTime())) return '-';
   const monthDay = `${pad2(date.getMonth() + 1)}-${pad2(date.getDate())}`;
   const hourMinute = `${pad2(date.getHours())}:${pad2(date.getMinutes())}`;
-  const now = new Date();
-  if (date.getFullYear() === now.getFullYear()) {
-    return `${monthDay} ${hourMinute}`;
-  }
   return `${date.getFullYear()}-${monthDay} ${hourMinute}`;
 };
 
@@ -670,7 +687,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
   const counts = listMeta?.counts || { total: 0, dirs: 0, files: 0 };
 
-  // 加载云电脑列表（仅展示云沙箱 scope=GLOBAL）
+  // 加载云电脑列表（仅展示在线的云沙箱 scope=GLOBAL）
   useEffect(() => {
     const applyComputers = (cloudComputers: UserComputerDto[]) => {
       setComputers(cloudComputers);
@@ -703,9 +720,7 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
         const res = await getMyComputers();
         if (!active) return;
         if (res.code === SUCCESS_CODE) {
-          applyComputers(
-            (res.data || []).filter((item) => item.scope === 'GLOBAL'),
-          );
+          applyComputers((res.data || []).filter(isOnlineGlobalComputer));
         }
       } catch (error) {
         if (active) {
@@ -1653,6 +1668,11 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
     [counts.dirs, counts.files, counts.total],
   );
 
+  // 会话目录在根目录下；进入子目录后不保留整列空白
+  const showConversationColumn =
+    (currentPath === '' && filter !== 'file') ||
+    entries.some((entry) => entry.conversation);
+
   const renderEntry = (entry: SandboxFileEntryRes) => {
     const ext = getExtension(entry);
     const kind = getFileKind(entry, ext);
@@ -1663,11 +1683,12 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       dropTargetPath === entry.path && canDropInto(draggingPaths, entry);
     const isDragging = draggingPaths.includes(entry.path);
     const isSelected = selectedPaths.has(entry.path);
-    const subtitle = entry.isDir
-      ? dict('PC.Pages.CloudComputerManage.itemCount', entry.childCount ?? 0)
-      : ext
+    const fileKindLabel = ext
       ? `${dict(KIND_LABEL_KEYS[kind])} · ${ext.toUpperCase()}`
       : dict(KIND_LABEL_KEYS[kind]);
+    const { conversation } = entry;
+    const conversationTopic =
+      conversation?.topic || dict('PC.Utils.ChatUtils.newConversation');
 
     return (
       <div
@@ -1825,9 +1846,46 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                 }
               />
             )}
-            <span className={styles['entry-subtitle']}>{subtitle}</span>
+            {!entry.isDir && editingPath !== entry.path && (
+              <span className={styles['entry-subtitle']}>{fileKindLabel}</span>
+            )}
           </span>
         </div>
+        <div className={styles['count-cell']}>
+          {entry.isDir
+            ? dict(
+                'PC.Pages.CloudComputerManage.itemCount',
+                entry.childCount ?? 0,
+              )
+            : '-'}
+        </div>
+        {showConversationColumn && (
+          <div className={styles['conversation-cell']}>
+            {conversation ? (
+              <button
+                type="button"
+                className={styles['conversation-link']}
+                disabled={!conversation.id || !conversation.agentId}
+                // 阻止冒泡，避免跳转会话时同时进入文件夹
+                onClick={(event) => {
+                  event.stopPropagation();
+                  void openBusinessRouteWindow(
+                    `/home/chat/${conversation.id}/${conversation.agentId}`,
+                  );
+                }}
+                onKeyDown={(event) => event.stopPropagation()}
+              >
+                <EllipsisTooltip
+                  className={styles['conversation-text']}
+                  text={conversationTopic}
+                  placement="top"
+                />
+              </button>
+            ) : (
+              '-'
+            )}
+          </div>
+        )}
         <div className={styles['size-cell']}>
           {entry.isDir ? '-' : formatBytes(entry.size)}
         </div>
@@ -1983,9 +2041,6 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
       />
       <div className={styles.page}>
         <aside className={styles.sidebar}>
-          <div className={styles['sidebar-title']}>
-            {dict('PC.Pages.CloudComputerManage.sidebarTitle')}
-          </div>
           {computersLoading ? (
             <div className={styles['sidebar-loading']}>
               <Loading />
@@ -2088,7 +2143,9 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
 
               <div
                 ref={tableCardRef}
-                className={styles['table-card']}
+                className={cx(styles['table-card'], {
+                  [styles['with-conversation']]: showConversationColumn,
+                })}
                 onContextMenu={handleOpenBlankContextMenu}
                 onMouseDown={handleBlankMouseDown}
               >
@@ -2110,6 +2167,14 @@ const CloudComputerManage: React.FC<CloudComputerManageProps> = ({
                     />
                   </span>
                   <span>{dict('PC.Pages.CloudComputerManage.columnName')}</span>
+                  <span className={styles['count-cell']}>
+                    {dict('PC.Pages.CloudComputerManage.columnItemCount')}
+                  </span>
+                  {showConversationColumn && (
+                    <span className={styles['conversation-cell']}>
+                      {dict('PC.Pages.CloudComputerManage.columnConversation')}
+                    </span>
+                  )}
                   <span className={styles['size-cell']}>
                     {dict('PC.Pages.CloudComputerManage.columnSize')}
                   </span>

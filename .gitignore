@@ -12,6 +12,8 @@
 /dist
 # macOS 会在构建目录写入 .DS_Store。/dist 已忽略，提测脚本在 git add -f 前也会删掉它。
 /dist/.DS_Store
+# PC Web 编译产物 zip 属于本地发布产物，不进入功能分支。
+/artifacts/pc-web/
 /dist/**/.DS_Store
 /public/micro-apps/
 /.cache/micro-apps/
@@ -71,6 +73,8 @@ tasks/
 debug-shots/
 .deploy-worktree
 .dist-retention-snapshot
+# scripts/download-mobile-build.js 中断时可能残留的临时克隆目录
+/.tmp_mobile_build/
 
 # 仓内嵌套 git worktree；勿提交，且 Vitest 已 exclude worktrees/**
 worktrees/

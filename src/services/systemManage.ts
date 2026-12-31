@@ -43,6 +43,10 @@ import type {
   ResourceStatSummaryDTO,
   SandboxConfigItem,
   SandboxGlobalConfig,
+  SandboxPodOverviewQuery,
+  SandboxPodOverviewRes,
+  SandboxPodStopCommand,
+  SandboxPodStopRes,
   SaveConnectorOauthConfigParams,
   SaveConnectorOrderParams,
   SystemAgentListParams,
@@ -1561,6 +1565,32 @@ export async function apiTestSandboxConnectivity(
 ): Promise<RequestResponse<null>> {
   return request(`/api/system/sandbox/config/test/${id}`, {
     method: 'GET',
+  });
+}
+
+/**
+ * 管理端 Pod 概览：查询指定沙箱对应 rcoder 上的规格、健康、用量与事件。
+ * summary 为全量汇总，不受过滤参数影响。
+ */
+export async function apiGetSandboxPodOverview(
+  params: SandboxPodOverviewQuery,
+): Promise<RequestResponse<SandboxPodOverviewRes>> {
+  return request('/api/system/sandbox/config/pod/overview', {
+    method: 'GET',
+    params,
+  });
+}
+
+/**
+ * 管理端停止并销毁容器：K8s 删 STS + Service，PVC 保留；Docker 删容器。
+ * 容器不存在时幂等成功。409 / ERR_OPERATION_IN_PROGRESS 由请求层抛出，data 带持有者信息。
+ */
+export async function apiStopSandboxPod(
+  data: SandboxPodStopCommand,
+): Promise<RequestResponse<SandboxPodStopRes>> {
+  return request('/api/system/sandbox/config/pod/stop', {
+    method: 'POST',
+    data,
   });
 }
 

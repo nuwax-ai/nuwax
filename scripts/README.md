@@ -36,6 +36,8 @@
 | `../deploy_test.sh` | `bash deploy_test.sh` | 旧快速提测，dev → test |
 | `deploy/lib.sh` | 三个提测入口共用 | 重试、冲突处理、质量门与远端检查 |
 | `download-mobile-build.js` | `npm run build:m` / `build:prod:m` 尾段 | 下载 H5 产物到 `dist/m/`。默认分支见脚本 `DEFAULT_BRANCH`，可用 `MOBILE_BUILD_REPO` 和 `MOBILE_BUILD_BRANCH` 指定来源 |
+| `pc-web-artifact/publish.mjs` | `pnpm pc-web-artifact:publish` | 默认从内网最新 `test` 分支读取 `dist`（须含 `dist/m/`）生成 zip 并同步 S3 与 `latest.json`，无 `test` 分支时拒绝；`--build` 才先执行 `build:prod:m`，详见 [PC Web 编译产物](../docs/pc-web-artifact.md) |
+| `pc-web-artifact/download.mjs` | `pnpm pc-web-artifact:download` | 读取 `latest.json` 下载最新 zip 并校验大小和 SHA-256，无需 S3 凭证 |
 | `deploy-asset-retention.mjs` | 手动调用 | 历史资源保留工具，构建与提测均不调用 |
 
 ## 质量门与检查

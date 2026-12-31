@@ -1,26 +1,26 @@
 <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
   <path
-    d="M20 11.2V6.5C20 5.12 18.88 4 17.5 4H6.5C5.12 4 4 5.12 4 6.5V13.5C4 14.88 5.12 16 6.5 16H11"
+    d="M21.6 11.04V5.4C21.6 3.744 20.256 2.4 18.6 2.4H5.4C3.744 2.4 2.4 3.744 2.4 5.4V13.8C2.4 15.456 3.744 16.8 5.4 16.8H10.8"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.7"
+    stroke-width="2.04"
     stroke-linecap="round"
     stroke-linejoin="round"
     style="fill: none; stroke: currentColor"
   />
   <path
-    d="M9.5 16V19M6.8 19H12.2"
+    d="M9 16.8V20.4M5.76 20.4H12.24"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.7"
+    stroke-width="2.04"
     stroke-linecap="round"
     style="fill: none; stroke: currentColor"
   />
   <path
-    d="M16.7 11.6H18.5C19.3284 11.6 20 12.2716 20 13.1V18.8C20 19.6284 19.3284 20.3 18.5 20.3H16.7C15.8716 20.3 15.2 19.6284 15.2 18.8V13.1C15.2 12.2716 15.8716 11.6 16.7 11.6Z"
+    d="M17.64 11.52H19.8C20.7941 11.52 21.6 12.3259 21.6 13.32V20.16C21.6 21.1541 20.7941 21.96 19.8 21.96H17.64C16.6459 21.96 15.84 21.1541 15.84 20.16V13.32C15.84 12.3259 16.6459 11.52 17.64 11.52Z"
     fill="none"
     stroke="currentColor"
-    stroke-width="1.7"
+    stroke-width="2.04"
     stroke-linejoin="round"
     style="fill: none; stroke: currentColor"
   />

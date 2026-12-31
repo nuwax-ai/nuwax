@@ -1,6 +1,10 @@
 import useCommercialEdition from '@/hooks/useCommercialEdition';
 import { t } from '@/services/i18nRuntime';
-import { subscribeImEvents } from '@/services/imEventBridge';
+import { createImChannelHealthMonitor } from '@/services/imChannelHealth';
+import {
+  setPartnerAvailability,
+  subscribeImEvents,
+} from '@/services/imEventBridge';
 import { expireMicroAppSession } from '@/services/microAppAuth';
 import {
   getCurrentLoginStatus,
@@ -29,11 +33,20 @@ import useDelegatedScrollbarScrollShow from './useDelegatedScrollbarScrollShow';
 interface MicroAppInstanceProps {
   entry: MicroAppHostEntry;
   active: boolean;
+  onAuthExpiredChange?: (expired: boolean) => void;
+}
+
+class MicroAppSessionExpiredError extends Error {
+  constructor(message = '微应用会话已失效') {
+    super(message);
+    this.name = 'MicroAppSessionExpiredError';
+  }
 }
 
 const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
   entry,
   active,
+  onAuthExpiredChange,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef({ entry, active });
@@ -109,10 +122,22 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
 
     const lease = microAppLifecycleQueue.acquire(entry.name, async () => {
       loadLog.phase('session-sync');
-      if (!(await prepareMicroAppAuthSession())) {
-        throw new Error('微应用会话同步失败');
-      }
+      const sessionReady = await prepareMicroAppAuthSession();
       if (!mounted) throw new Error('微应用加载已取消');
+      if (!sessionReady) {
+        authExpired = true;
+        onAuthExpiredChange?.(true);
+        stopRetry?.();
+        loadLog.authExpired();
+        const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+        const target = `/login?redirect=${encodeURIComponent(returnPath)}`;
+        void expireMicroAppSession(target, entry.name, {
+          skipRecheck: true,
+        }).catch((error) =>
+          console.error('[micro-app] 会话同步失效认证跳转失败', error),
+        );
+        throw new MicroAppSessionExpiredError();
+      }
       loadLog.phase('qiankun-import');
       const { loadMicroApp } = await import('qiankun');
       if (!mounted) throw new Error('微应用加载已取消');
@@ -132,9 +157,17 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
             onAuthExpired: (target: string) => {
               if (mounted) {
                 authExpired = true;
+                onAuthExpiredChange?.(true);
                 stopRetry?.();
                 loadLog.authExpired();
-                void expireMicroAppSession(target, entry.name).catch((error) =>
+                void expireMicroAppSession(target, entry.name, {
+                  onRetained: () => {
+                    if (mounted) {
+                      authExpired = false;
+                      onAuthExpiredChange?.(false);
+                    }
+                  },
+                }).catch((error) =>
                   console.error('[micro-app] 认证跳转失败', error),
                 );
               }
@@ -158,6 +191,7 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
         if (handle && !lease.isDisposed()) {
           loadLog.finish('ready');
           if (entry.name === 'nuwax-im-web') {
+            onAuthExpiredChange?.(false);
             unsubscribeImEvents = subscribeImEvents();
           }
           setStatus('ready');
@@ -165,6 +199,10 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       },
       (error) => {
         if (!lease.isDisposed()) {
+          if (authExpired || error instanceof MicroAppSessionExpiredError) {
+            navigationEnabledRef.current = false;
+            return;
+          }
           loadLog.finish('failed');
           console.error('[micro-app] 加载失败', error);
           navigationEnabledRef.current = false;
@@ -219,6 +257,10 @@ const MicroAppInstance: React.FC<MicroAppInstanceProps> = ({
       })
       .catch((error) => {
         if (!lease.isDisposed()) {
+          if (error instanceof MicroAppSessionExpiredError) {
+            navigationEnabledRef.current = false;
+            return;
+          }
           console.error('[micro-app] 路由同步失败', error);
           navigationEnabledRef.current = false;
           setStatus('failed');
@@ -288,29 +330,75 @@ const MicroAppHost: React.FC = () => {
   );
   // 子应用滚动条统一「滚动时才出现」：样式锚点 styles.host + 本 hook 的事件委托
   const hostRef = useDelegatedScrollbarScrollShow();
-  // 已挂载实例在授权撤销后也必须释放，不能仅隐藏路由出口。
-  const allowedEntries = snapshot.entries.filter(
-    (entry) =>
-      (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
-      (entry.name !== 'nuwax-im-web' || hasImMenu),
-  );
+  const imAuthExpiredRef = useRef(false);
+  const monitorRef = useRef<ReturnType<
+    typeof createImChannelHealthMonitor
+  > | null>(null);
+  const resubscribedUnsubRef = useRef<(() => void) | undefined>();
+  const partnerEnabled = workCommercialEdition && hasImMenu;
+  // 已挂载实例在授权撤销或登出后也必须释放，不能仅隐藏路由出口。
+  const allowedEntries = loggedIn
+    ? snapshot.entries.filter(
+        (entry) =>
+          (workCommercialEdition || !isWorkCommercialApp(entry.name)) &&
+          (entry.name !== 'nuwax-im-web' || hasImMenu),
+      )
+    : [];
   const hasActiveEntry = allowedEntries.some(
     (entry) => entry.name === snapshot.activeName,
   );
 
   useEffect(() => {
-    const clear = () => microAppHostStore.invalidateAll();
+    setPartnerAvailability({ workCommercialEdition, hasImMenu });
+  }, [workCommercialEdition, hasImMenu]);
+
+  useEffect(() => {
+    const clear = () => {
+      imAuthExpiredRef.current = false;
+      resubscribedUnsubRef.current?.();
+      resubscribedUnsubRef.current = undefined;
+      microAppHostStore.invalidateAll();
+    };
     eventBus.on(EVENT_NAMES.AUTH_SESSION_CLEARED, clear);
     return () => eventBus.off(EVENT_NAMES.AUTH_SESSION_CLEARED, clear);
   }, []);
 
   useEffect(() => {
-    if (loggedIn && workCommercialEdition && hasImMenu) {
+    if (loggedIn && partnerEnabled) {
       microAppHostStore.ensureBackground('nuwax-im-web', '/instant-message');
     } else if (!loggedIn) {
+      imAuthExpiredRef.current = false;
       microAppHostStore.invalidateAll();
     }
-  }, [loggedIn, workCommercialEdition, hasImMenu]);
+  }, [loggedIn, partnerEnabled]);
+
+  useEffect(() => {
+    if (!loggedIn || !partnerEnabled) return;
+    const monitor = createImChannelHealthMonitor({
+      isPartnerEnabled: () => partnerEnabled,
+      isAuthExpired: () => imAuthExpiredRef.current,
+      isImMounted: () =>
+        microAppHostStore
+          .getSnapshot()
+          .entries.some((entry) => entry.name === 'nuwax-im-web'),
+      isImActive: () =>
+        microAppHostStore.getSnapshot().activeName === 'nuwax-im-web',
+      ensureMounted: () =>
+        microAppHostStore.ensureBackground('nuwax-im-web', '/instant-message'),
+      reloadMicroApp: () => microAppHostStore.reload('nuwax-im-web'),
+      resubscribe: () => {
+        resubscribedUnsubRef.current = subscribeImEvents();
+      },
+      prepareAuthSession: prepareMicroAppAuthSession,
+    });
+    monitorRef.current = monitor;
+    return () => {
+      monitorRef.current = null;
+      monitor.dispose();
+      resubscribedUnsubRef.current?.();
+      resubscribedUnsubRef.current = undefined;
+    };
+  }, [loggedIn, partnerEnabled]);
 
   return (
     <div
@@ -328,6 +416,17 @@ const MicroAppHost: React.FC = () => {
           key={`${entry.name}:${entry.generation}`}
           entry={entry}
           active={snapshot.activeName === entry.name}
+          onAuthExpiredChange={
+            entry.name === 'nuwax-im-web'
+              ? (expired) => {
+                  const wasExpired = imAuthExpiredRef.current;
+                  imAuthExpiredRef.current = expired;
+                  if (wasExpired && !expired) {
+                    void monitorRef.current?.checkNow('interval');
+                  }
+                }
+              : undefined
+          }
         />
       ))}
     </div>

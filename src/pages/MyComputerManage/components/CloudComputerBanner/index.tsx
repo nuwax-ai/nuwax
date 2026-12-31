@@ -227,12 +227,6 @@ const CloudComputerBanner: React.FC<CloudComputerBannerProps> = ({
                       : dict('PC.Pages.MyComputerManage.statusOffline')}
                   </span>
                 </div>
-                <div className={styles.spec}>
-                  {`${dict('PC.Pages.MyComputerManage.cloudSystemDisk')} ${
-                    item.description ||
-                    (disk ? formatGbText(disk.totalBytes, 0) : '--')
-                  }`}
-                </div>
               </div>
             </div>
             <div className={styles.metrics}>

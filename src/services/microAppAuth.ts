@@ -45,10 +45,13 @@ export function resolveMicroAppAuthTarget(raw: string): string | null {
 export async function expireMicroAppSession(
   raw: string,
   microApp?: string,
+  options?: { skipRecheck?: boolean; onRetained?: () => void },
 ): Promise<void> {
   const target = resolveMicroAppAuthTarget(raw);
-  if (!target) return;
-  const sourceHref = window.location.href;
+  if (!target) {
+    options?.onRetained?.();
+    return;
+  }
   const expire = async () => {
     clearStoragePreservingUserPrefs();
     clearLoginStatusCache();
@@ -61,14 +64,21 @@ export async function expireMicroAppSession(
     } catch (error) {
       console.warn('[micro-app] 宿主会话清理失败', error);
     }
-    if (window.location.href === sourceHref) await navigateToAuthUrl(target);
+    if (
+      !/^\/(?:login|verify-code|set-password|license-expired)(?:\/|$)/i.test(
+        window.location.pathname,
+      )
+    ) {
+      await navigateToAuthUrl(target, { force: true });
+    }
   };
   if (
+    !options?.skipRecheck &&
     recheckDesktopSession(() => {
       void expire().catch((error) =>
         console.warn('[micro-app] 认证跳转失败', error),
       );
-    })
+    }, options?.onRetained)
   )
     return;
   await expire();

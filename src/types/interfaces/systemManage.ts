@@ -869,6 +869,159 @@ export interface SandboxGlobalConfig {
   perUserCpuCores: number | string;
 }
 
+/** 管理端 Pod 概览查询：sandboxId 决定查哪台 rcoder */
+export interface SandboxPodOverviewQuery {
+  sandboxId: number;
+  userId?: string;
+  appId?: string;
+  projectId?: string;
+  /** computer-agent-runner / computer-normal-project / userapp / web-agent-runner */
+  serviceType?: string;
+  search?: string;
+  eventsLimit?: number;
+  limit?: number;
+  includeSidecars?: boolean;
+}
+
+export interface SandboxPodOverviewDegraded {
+  section?: string;
+  reason?: string;
+  detail?: string;
+}
+
+export interface SandboxPodOverviewSummary {
+  pods?: number;
+  running?: number;
+  notReady?: number;
+  restarted?: number;
+  oomKilledLast?: number;
+  withWarningEvents?: number;
+}
+
+export interface SandboxPodOverviewWorkload {
+  kind?: string;
+  name?: string;
+}
+
+export interface SandboxPodOverviewIdentity {
+  serviceType?: string;
+  userId?: string;
+  appId?: string;
+  projectId?: string;
+  podId?: string;
+}
+
+export interface SandboxPodOverviewVolume {
+  type?: string;
+  name?: string;
+  mountPath?: string;
+  capacityMb?: number | null;
+  hostPath?: string;
+}
+
+export interface SandboxPodOverviewContainer {
+  name?: string;
+  cpuRequestCores?: number;
+  cpuLimitCores?: number;
+  memRequestMb?: number;
+  memLimitMb?: number;
+}
+
+export interface SandboxPodOverviewSpec {
+  cpuRequestCores?: number;
+  cpuLimitCores?: number;
+  memRequestMb?: number;
+  memLimitMb?: number;
+  ephemeralStorageLimitMb?: number;
+  volumes?: SandboxPodOverviewVolume[];
+  containers?: SandboxPodOverviewContainer[];
+}
+
+export interface SandboxPodOverviewLastTermination {
+  reason?: string;
+  isOom?: boolean;
+  exitCode?: number;
+  finishedAt?: string;
+}
+
+export interface SandboxPodOverviewHealth {
+  restartCount?: number;
+  restartSource?: string;
+  waitingReason?: string;
+  detail?: string;
+  lastTermination?: SandboxPodOverviewLastTermination;
+}
+
+export interface SandboxPodOverviewUsage {
+  /** 文档旧字段：限制文案；现网 kubernetes 用量走 metrics 数值字段 */
+  limit?: string;
+  usage?: string;
+  description?: string;
+  source?: string;
+  window?: string;
+  cpuCores?: number | null;
+  cpuPercent?: number | null;
+  cpuPercentBasis?: string | null;
+  memUsedMb?: number | null;
+  memLimitMb?: number | null;
+  processCount?: number | null;
+}
+
+export interface SandboxPodOverviewEvent {
+  type?: string;
+  reason?: string;
+  message?: string;
+  timestamp?: string;
+  object?: string;
+  count?: number;
+}
+
+export interface SandboxPodOverviewPod {
+  name?: string;
+  podUid?: string;
+  phase?: string;
+  ready?: boolean;
+  node?: string;
+  ip?: string;
+  createdAt?: string;
+  workload?: SandboxPodOverviewWorkload;
+  identity?: SandboxPodOverviewIdentity;
+  spec?: SandboxPodOverviewSpec;
+  health?: SandboxPodOverviewHealth;
+  usage?: SandboxPodOverviewUsage;
+  events?: SandboxPodOverviewEvent[];
+}
+
+/** 管理端 Pod 概览：summary 为全量汇总，不受过滤影响 */
+export interface SandboxPodOverviewRes {
+  source?: string;
+  namespace?: string | null;
+  generatedAt?: string;
+  cacheAgeSeconds?: number;
+  degraded?: SandboxPodOverviewDegraded[];
+  summary?: SandboxPodOverviewSummary;
+  pods?: SandboxPodOverviewPod[];
+}
+
+/** 管理端停止并销毁容器：PVC 保留，下次 ensure 再挂回 */
+export interface SandboxPodStopCommand {
+  sandboxId: number;
+  /** 容器属主 user_id，computer 族标识符 */
+  userId: string;
+  /** 默认 computer-agent-runner */
+  serviceType?: string;
+  projectId?: string;
+  appId?: string;
+  /** userapp：dev 停开发容器，prod 为 scale-to-0 */
+  appStage?: string;
+}
+
+/** 停止结果：容器本就不存在时 wasExisting=false，仍视为成功 */
+export interface SandboxPodStopRes {
+  wasExisting?: boolean;
+  [key: string]: unknown;
+}
+
 /**
  * 沙盒选择项（用于电脑选择器下拉）
  */

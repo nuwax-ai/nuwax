@@ -15,21 +15,39 @@ export const languageMap: Record<string, string> = {
   // TypeScript/JavaScript
   ts: 'typescript',
   tsx: 'typescript',
+  mts: 'typescript',
+  cts: 'typescript',
+  uts: 'typescript', // uni-app x 脚本，按 TypeScript 高亮
   js: 'javascript',
   jsx: 'javascript',
   mjs: 'javascript',
   cjs: 'javascript',
+  wxs: 'javascript',
+  sjs: 'javascript',
 
   // 样式文件
   css: 'css',
   less: 'less',
   scss: 'scss',
   sass: 'scss',
+  styl: 'stylus',
+  stylus: 'stylus',
+  postcss: 'css',
+  pcss: 'css',
+  wxss: 'css',
+  acss: 'css',
+  ttss: 'css',
 
   // HTML和模板
   html: 'html',
   htm: 'html',
   vue: 'html', // Vue文件暂时使用HTML渲染
+  nvue: 'html', // uni-app 原生渲染页面，按 Vue 同样用 HTML 高亮
+  uvue: 'html', // uni-app x 单文件组件，按 Vue 同样用 HTML 高亮
+  wxml: 'xml',
+  axml: 'xml',
+  swan: 'xml',
+  ttml: 'xml',
 
   // 配置文件
   json: 'json',
@@ -259,7 +277,7 @@ export const javascriptCompilerOptions = {
 export const vueLanguageConfig = {
   // 自定义Vue语言的token provider
   id: 'vue',
-  extensions: ['.vue'],
+  extensions: ['.vue', '.nvue', '.uvue'],
   aliases: ['Vue', 'vue'],
 
   // 基础配置

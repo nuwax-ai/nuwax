@@ -43,6 +43,10 @@ export const FILE_CONSTANTS = {
     // 代码文件
     'ts',
     'tsx',
+    'mts',
+    'cts',
+    // uni-app x 脚本，语法接近 TypeScript，按源码预览
+    'uts',
     'js',
     'jsx',
     'mjs',
@@ -51,9 +55,27 @@ export const FILE_CONSTANTS = {
     'less',
     'scss',
     'sass',
+    'styl',
+    'stylus',
+    'postcss',
+    'pcss',
     'html',
     'htm',
     'vue',
+    // uni-app App 原生渲染页面，结构与 Vue SFC 相同
+    'nvue',
+    // uni-app x 单文件组件，结构与 Vue SFC 相同，按源码预览
+    'uvue',
+    // uni-app 混用的小程序原生页面 / 样式 / 脚本
+    'wxml',
+    'wxss',
+    'wxs',
+    'axml',
+    'acss',
+    'sjs',
+    'swan',
+    'ttml',
+    'ttss',
     'json',
     'jsonc',
     'yaml',
