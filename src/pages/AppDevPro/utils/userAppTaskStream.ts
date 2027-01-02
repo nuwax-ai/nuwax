@@ -1,6 +1,6 @@
 import { SUCCESS_CODE } from '@/constants/codes.constants';
 import type { RequestResponse } from '@/types/interfaces/request';
-import { fetchEventSource } from '@microsoft/fetch-event-source';
+import { fetchEventSource } from 'fetch-sse-kit';
 import { getUserAppTaskLogsStreamUrl } from '../services/appDevPro';
 import {
   UserAppTaskTypeEnum,
