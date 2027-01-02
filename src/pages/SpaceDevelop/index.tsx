@@ -94,9 +94,11 @@ const getFilterFromSearchParams = (params: URLSearchParams) => ({
  * 工作空间 - 应用开发
  */
 const SpaceDevelop: React.FC = () => {
-  // ✅ umi 中的 useSearchParams
+  // umi 中的 useSearchParams
   const [searchParams, setSearchParams] = useSearchParams();
+  // 当 select 改变时同步 URL
   const { aiOSCommercialEdition } = useCommercialEdition();
+  // 商用版过滤掉商用智能体
   const agentTypeOptions = AGENT_TYPE_LIST.filter(
     (item) => aiOSCommercialEdition || !isCommercialAgentType(item.value),
   );
