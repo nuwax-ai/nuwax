@@ -1,7 +1,4 @@
-import {
-  EventSourceMessage,
-  fetchEventSource,
-} from '@microsoft/fetch-event-source';
+import { SseMessage as EventSourceMessage, fetchEventSource } from 'fetch-sse-kit';
 import { getBusinessRequestAuth } from './businessAuth';
 
 export interface SSEOptions<T = any> {

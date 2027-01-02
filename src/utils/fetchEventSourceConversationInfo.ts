@@ -1,10 +1,7 @@
 // src/utils/sse.ts 仅仅在智能体会话中使用!!!!
 // src/models/conversationInfo.ts 仅仅在智能体会话中使用!!!!
 import { dict } from '@/services/i18nRuntime';
-import {
-  EventSourceMessage,
-  fetchEventSource,
-} from '@microsoft/fetch-event-source';
+import { SseMessage as EventSourceMessage, fetchEventSource } from 'fetch-sse-kit';
 import { getBusinessRequestAuth } from './businessAuth';
 
 export interface SSEOptions<T = any> {

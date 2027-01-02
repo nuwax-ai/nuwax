@@ -12,7 +12,7 @@ const { mockFetchEventSource } = vi.hoisted(() => ({
   mockFetchEventSource: vi.fn(),
 }));
 
-vi.mock('@microsoft/fetch-event-source', () => ({
+vi.mock('fetch-sse-kit', () => ({
   fetchEventSource: (...args: unknown[]) => mockFetchEventSource(...args),
 }));
 
